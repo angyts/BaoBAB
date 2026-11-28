@@ -34,7 +34,7 @@ The driver also retains simple `pixel`, `line`, `rect`, `fill` and `blit` helper
 - The assertion wait is bounded (default 2,000 ms); the overall BUSY timeout is bounded (default 30,000 ms).
 - A missing BUSY assertion or BUSY release raises an exception and marks the driver uninitialized.
 - The driver waits 2,000 ms after sending deep sleep, matching the longer bench sequence; do not reduce this delay without validating the specific panel.
-- A configurable 1,000 ms minimum interval is enforced after a completed refresh. This is a conservative software guard, not a manufacturer-published waveform timing limit. Adjust only after checking the exact panel's documented refresh guidance.
+- The default minimum interval between completed normal refreshes is 180,000 ms (180 seconds), following the normal-operation recommendation supplied from the manufacturer manual. A lower interval is an explicit override for testing or a separately qualified mode; do not reduce the normal default without panel-specific evidence.
 
 ## Host execution
 
