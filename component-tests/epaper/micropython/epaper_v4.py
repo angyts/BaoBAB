@@ -18,6 +18,14 @@ class BusyTimeout(EpaperError):
     pass
 
 
+class BusyCycleTimeout(BusyTimeout):
+    pass
+
+
+class RefreshIntervalError(EpaperError):
+    pass
+
+
 class EpaperV4:
     """V4 controller driver.
 
@@ -27,7 +35,8 @@ class EpaperV4:
     """
 
     def __init__(self, spi, cs, dc, rst, busy, width=WIDTH, height=HEIGHT,
-                 busy_active=1, sleep_ms=None, poll_ms=10, ticks_ms=None):
+                 busy_active=1, sleep_ms=None, poll_ms=10, ticks_ms=None,
+                 min_refresh_interval_ms=1000, busy_assert_timeout_ms=2000):
         self.spi = spi
         self.cs = cs
         self.dc = dc
@@ -39,6 +48,11 @@ class EpaperV4:
         self.frame_bytes = self.stride * height
         self.busy_active = busy_active
         self.poll_ms = poll_ms
+        self.min_refresh_interval_ms = min_refresh_interval_ms
+        self.busy_assert_timeout_ms = busy_assert_timeout_ms
+        self.last_refresh_started_ms = None
+        self.last_refresh_completed_ms = None
+        self._framebuf = None
         self._ticks_fn = ticks_ms
         if sleep_ms is not None:
             self._sleep_ms = sleep_ms
@@ -128,11 +142,56 @@ class EpaperV4:
         self.wait_idle(timeout_ms)
         self.initialized = True
 
+    def _enforce_refresh_interval(self):
+        """Enforce a configurable quiet interval after the last completed refresh.
+
+        This is a software guard, not a panel datasheet timing specification.
+        The actual controller BUSY cycle remains the primary completion signal.
+        """
+        if self.last_refresh_completed_ms is None:
+            return
+        elapsed = self._elapsed(self.last_refresh_completed_ms)
+        remaining = self.min_refresh_interval_ms - elapsed
+        if remaining > 0:
+            self._sleep_ms(remaining)
+
+    def wait_busy_cycle(self, timeout_ms=30000, assertion_timeout_ms=None):
+        """Require BUSY to assert after activation and then return inactive.
+
+        This detects a disconnected/incorrect BUSY line or a controller which
+        did not start the requested update. All waits are bounded.
+        """
+        if assertion_timeout_ms is None:
+            assertion_timeout_ms = self.busy_assert_timeout_ms
+        start = self._ticks_ms()
+        while self.busy.value() != self.busy_active:
+            if self._elapsed(start) >= assertion_timeout_ms:
+                raise BusyCycleTimeout(
+                    "e-paper BUSY did not assert within %d ms" % assertion_timeout_ms
+                )
+            self._sleep_ms(self.poll_ms)
+
+        while self.busy.value() == self.busy_active:
+            if self._elapsed(start) >= timeout_ms:
+                raise BusyTimeout(
+                    "e-paper BUSY did not release within %d ms" % timeout_ms
+                )
+            self._sleep_ms(self.poll_ms)
+        self._sleep_ms(10)
+
     def refresh(self, timeout_ms=30000):
+        self._enforce_refresh_interval()
         self._command(0x22)
         self._data(bytes((0xF7,)))
         self._command(0x20)
-        self.wait_idle(timeout_ms)
+        self.last_refresh_started_ms = self._ticks_ms()
+        try:
+            self.wait_busy_cycle(timeout_ms)
+        except Exception:
+            # A failed/ambiguous refresh must not be silently treated as complete.
+            self.initialized = False
+            raise
+        self.last_refresh_completed_ms = self._ticks_ms()
 
     def display(self, framebuffer=None, timeout_ms=30000):
         if not self.initialized:
@@ -151,8 +210,35 @@ class EpaperV4:
     def sleep(self):
         self._command(0x10)
         self._data(bytes((0x01,)))
-        self._sleep_ms(100)
+        # Preserve the 2 s post-sleep settling delay used in the original
+        # bench sequence. Do not shorten this without panel-specific evidence.
+        self._sleep_ms(2000)
         self.initialized = False
+
+    def framebuf(self):
+        """Return a MicroPython framebuf view backed by the driver's buffer.
+
+        The display stores pixels MSB-first within each byte, so MONO_HMSB
+        is the matching MicroPython format. The returned object shares the
+        same bytearray; changes are sent by display() / clear().
+        """
+        if self._framebuf is None:
+            try:
+                import framebuf
+            except ImportError:
+                raise EpaperError("MicroPython framebuf module is unavailable")
+            fmt = getattr(framebuf, "MONO_HMSB", None)
+            if fmt is None:
+                raise EpaperError("framebuf.MONO_HMSB is unavailable")
+            self._framebuf = framebuf.FrameBuffer(
+                self.buffer, self.width, self.height, fmt
+            )
+        return self._framebuf
+
+    def text(self, value, x=0, y=0, white=False):
+        """Render built-in 8x8 MicroPython framebuf text."""
+        fb = self.framebuf()
+        fb.text(value, x, y, 1 if white else 0)
 
     def fill(self, white=True):
         self.buffer[:] = bytes((0xFF if white else 0x00,)) * self.frame_bytes
