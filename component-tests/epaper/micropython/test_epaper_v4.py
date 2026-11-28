@@ -34,7 +34,6 @@ class SPI:
     def write(self, data):
         payload = bytes(data)
         self.writes.append(payload)
-        # The mock panel asserts BUSY when display update activation is sent.
         if payload == b"\x20" and self.busy_pin is not None:
             self.busy_pin.state = 1
             self.busy_pin.release_after_reads = 1
@@ -49,7 +48,7 @@ class FakeClock:
 
 
 class DriverTests(unittest.TestCase):
-    def make_driver(self, busy=0, min_refresh_interval_ms=1000):
+    def make_driver(self, busy=0, min_refresh_interval_ms=180000):
         self.spi = SPI()
         self.clock = FakeClock()
         self.pins = [Pin(1), Pin(1), Pin(1), Pin(busy)]
@@ -63,12 +62,12 @@ class DriverTests(unittest.TestCase):
         )
         return self.driver
 
-    def test_frame_geometry(self):
-        self.assertEqual(STRIDE, 16)
+    def test_frame_geometry_uses_128_pixel_stride_and_4000_bytes(self):
+        self.assertEqual(STRIDE, 128)
         self.assertEqual(FRAME_BYTES, 4000)
         self.assertEqual(len(self.make_driver().buffer), 4000)
 
-    def test_pixel_msb_first_and_clipping(self):
+    def test_mono_hlsb_pixel_order_and_clipping(self):
         d = self.make_driver()
         d.fill(True)
         d.pixel(0, 0, False)
@@ -76,14 +75,14 @@ class DriverTests(unittest.TestCase):
         d.pixel(8, 0, False)
         d.pixel(-1, 0, False)
         self.assertEqual(d.buffer[0], 0x7E)
-        self.assertEqual(d.buffer[1], 0x7F)
+        self.assertEqual(d.buffer[1], 0xFE)
         self.assertEqual(d.buffer[2], 0xFF)
 
-    def test_fill_and_rectangle(self):
+    def test_fill_and_rectangle_uses_16_byte_row_stride(self):
         d = self.make_driver()
         d.fill(False)
         d.rect(1, 1, 3, 2, True, filled=True)
-        self.assertEqual(d.buffer[16], 0x70)
+        self.assertEqual(d.buffer[16], 0x0E)
 
     def test_command_data_dc_and_cs(self):
         d = self.make_driver()
@@ -113,7 +112,7 @@ class DriverTests(unittest.TestCase):
             d.display()
         d.init()
         with self.assertRaises(ValueError):
-            d.display(bytearray(10))
+            d.display(bytearray(3999))
 
     def test_busy_idle_timeout_is_bounded(self):
         d = self.make_driver(busy=1)
@@ -135,39 +134,47 @@ class DriverTests(unittest.TestCase):
         self.assertIn(bytes((0xFF,)) * 4000, self.spi.writes[before:])
         self.assertIsNotNone(d.last_refresh_completed_ms)
 
-    def test_refresh_interval_guard(self):
+    def test_refresh_interval_defaults_to_180_seconds(self):
         d = self.make_driver()
         d.init()
         d.display()
         first_completed = self.clock.now
         d.display()
-        self.assertGreaterEqual(self.clock.now - first_completed, 1000)
+        self.assertGreaterEqual(self.clock.now - first_completed, 180000)
 
+    def test_refresh_interval_can_be_overridden_for_mock_tests(self):
+        d = self.make_driver(min_refresh_interval_ms=250)
+        d.init()
+        d.display()
+        completed = self.clock.now
+        d.display()
+        self.assertGreaterEqual(self.clock.now - completed, 250)
 
-    def test_framebuf_view_and_text_use_builtin_module(self):
+    def test_framebuf_view_uses_verified_mono_hlsb_and_128_stride(self):
         d = self.make_driver()
-        calls = []
+        instances = []
 
         class FakeFrameBuffer:
-            def __init__(self, buffer, width, height, fmt):
+            def __init__(self, buffer, width, height, fmt, stride):
                 self.buffer = buffer
                 self.width = width
                 self.height = height
                 self.fmt = fmt
+                self.stride = stride
+                instances.append(self)
 
             def text(self, value, x, y, colour):
-                calls.append((value, x, y, colour))
+                self.text_args = (value, x, y, colour)
 
-        fake_module = types.SimpleNamespace(
-            MONO_HMSB=7,
-            FrameBuffer=FakeFrameBuffer,
-        )
+        fake_module = types.SimpleNamespace(MONO_HLSB=11, FrameBuffer=FakeFrameBuffer)
         with patch.dict(sys.modules, {"framebuf": fake_module}):
             fb = d.framebuf()
-            d.text("Hello World", 2, 3, white=True)
+            d.text("Hello World", 2, 3, colour=0)
             self.assertIs(fb.buffer, d.buffer)
-            self.assertEqual((fb.width, fb.height, fb.fmt), (122, 250, 7))
-            self.assertEqual(calls, [("Hello World", 2, 3, 1)])
+            self.assertEqual((fb.width, fb.height, fb.fmt, fb.stride), (122, 250, 11, 128))
+            self.assertEqual(fb.text_args, ("Hello World", 2, 3, 0))
+            self.assertIs(fb, d.framebuf())
+            self.assertEqual(len(instances), 1)
 
     def test_sleep_marks_driver_uninitialized_and_waits(self):
         d = self.make_driver()
@@ -176,6 +183,11 @@ class DriverTests(unittest.TestCase):
         d.sleep()
         self.assertFalse(d.initialized)
         self.assertGreaterEqual(self.clock.now - before, 2000)
+
+    def test_refresh_requires_initialization(self):
+        d = self.make_driver()
+        with self.assertRaises(EpaperError):
+            d.refresh()
 
 
 if __name__ == "__main__":
