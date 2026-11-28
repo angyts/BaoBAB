@@ -54,3 +54,18 @@ The board signal called SDA is used as SPI MOSI/DIN here; it is not I2C SDA. PC1
 - Rectangle and diagonal-line geometry test.
 
 These are reported physical results from the original session. The new reusable driver itself has not yet been qualified on the physical display.
+
+
+## Framebuffer settings verified in the original geometry tests
+
+The working graphics setup supplied by the builder used:
+
+```python
+fb = framebuf.FrameBuffer(
+    buf, 122, 250, framebuf.MONO_HLSB, 128
+)
+```
+
+The final argument is a **128-pixel stride**, not a byte count. This corresponds to 16 bytes per row and a 4,000-byte framebuffer (16 x 250). Preserve this exact format when adapting the tested geometry/text code. The reusable driver now follows this format.
+
+The supplied manufacturer manual recommends a 180-second interval for normal refresh operation. The reusable driver's default normal-refresh interval is therefore 180,000 ms. Do not reduce it until a different waveform/refresh mode is independently qualified.
