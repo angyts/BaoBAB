@@ -1,0 +1,26 @@
+name: E-paper MicroPython host tests
+
+on:
+  push:
+    paths:
+      - "component-tests/epaper/micropython/**"
+      - ".github/workflows/epaper-micropython-tests.yml"
+  pull_request:
+    paths:
+      - "component-tests/epaper/micropython/**"
+      - ".github/workflows/epaper-micropython-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run mocked e-paper driver tests
+        working-directory: component-tests/epaper/micropython
+        run: python -m unittest -v
