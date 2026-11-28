@@ -1,11 +1,21 @@
-# Test Pi Hat Screen — physically demonstrated MicroPython setup
+# Test Pi Hat Screen — exact working MicroPython REPL
 
 Date: 2026-11-28
-Hardware path: blue V1.5 driver board + 2.13-inch V4-compatible e-paper, MicroPython SoftSPI.
+Hardware: blue V1.5 e-paper driver board, Dabao, 2.13-inch V4-compatible panel.
 
-## Exact SoftSPI configuration supplied from the successful bench session
+This is the verbatim setup supplied in the Test Pi Hat Screen conversation. It preserves the pin declarations and SPI constructor. It records the confirmed known-good configuration; it does not claim any later reusable-driver tests were physically run.
 
 ```python
+from machine import Pin, SoftSPI
+import time
+
+mosi = Pin(Pin.cpu.PC2, Pin.OUT, value=0)
+sck = Pin(Pin.cpu.PC0, Pin.OUT, value=0)
+cs = Pin(Pin.cpu.PC3, Pin.OUT, value=1)
+dc = Pin(Pin.cpu.PB2, Pin.OUT, value=0)
+rst = Pin(Pin.cpu.PB3, Pin.OUT, value=1)
+busy = Pin(Pin.cpu.PB4, Pin.IN)
+
 spi = SoftSPI(
     baudrate=100000,
     polarity=0,
@@ -18,41 +28,29 @@ spi = SoftSPI(
 )
 ```
 
-In that session, `mosi` was defined as PC2. PC1 is only passed to the SoftSPI `miso` parameter and is not the display MOSI signal. The physical pin map used in the successful setup:
+## Wiring
 
-| Blue V1.5 driver signal | Dabao pad | Dabao physical pin | Notes |
-|---|---|---:|---|
-| GND | GND | 3 | Common ground |
-| 3V3 | 3.3 V | 36 | Display logic supply |
-| SCK | PC0 | 14 | SoftSPI clock |
-| SDA / display DIN / MOSI | PC2 | 11 | SoftSPI MOSI |
-| CS1 | PC3 | 10 | Active-low chip select used in this setup |
-| DC | PB2 | 31 | Command/data |
-| RST | PB3 | 32 | Reset |
-| BUSY | PB4 | 34 | Busy input |
-| CS2 | — | — | Unconnected |
-| MISO input | PC1 | — | Assigned only as unused SoftSPI MISO input |
+| Display signal | Dabao pin | GPIO |
+|---|---:|---|
+| GND | 3 | GND |
+| 3V3 | 36 | 3.3 V |
+| SCK | 14 | PC0 |
+| SDA label / SPI MOSI (DIN) | 11 | PC2 |
+| CS1 | 10 | PC3 |
+| DC | 31 | PB2 |
+| RST | 32 | PB3 |
+| BUSY | 34 | PB4 |
+| CS2 | — | Unconnected |
+| MISO input argument | — | PC1 (unused input; not wired to display data) |
 
-The name "SDA" is reproduced from the user's signal label. Electrically, this is the SPI MOSI/DIN data signal in this SoftSPI setup, not I2C SDA. Use the blue V1.5 board's actual connector silkscreen and continuity checks when identifying the module end of the wire.
+The board signal called SDA is used as SPI MOSI/DIN here; it is not I2C SDA. PC1 is only passed as the unused MISO argument.
 
-## Physically observed results (builder-reported)
+## Verified in the original physical session
 
-- SoftSPI at 100 kHz, mode 0, 8-bit, MSB-first.
+- 100 kHz SoftSPI, polarity 0, phase 0, 8-bit, MSB first.
 - Full black refresh.
 - Full white refresh.
-- "Hello World" text.
+- Hello World.
 - Rectangle and diagonal-line geometry test.
 
-These are bench-reported visible results. This file records the supplied configuration and results; it is not an independent replay of the hardware test.
-
-## Hardware-variant separation
-
-This configuration is specifically the blue V1.5 MicroPython SoftSPI setup. It must not be conflated with:
-- The standard Waveshare HAT V4 / Dabao Xous SPIM2 wiring documented elsewhere, which uses PC1 as MOSI in the vendor SPI2 route.
-- The native SDK GPIO-bitbang experiment, which used PC2 as candidate MOSI.
-
-Different software transports and board variants explain why PC1 and PC2 appear in different experiments. Do not combine their pin mappings into one universal wiring table.
-
-## Remaining details
-
-The information supplied here does not include the literal assignments for `sck`, `mosi`, `cs`, `dc`, `rst` and `busy` before the SoftSPI construction, the exact Pin initialisation modes/pulls, or the complete successful REPL script. The physical Dabao header map above has been supplied explicitly. Recover and commit the rest of the REPL source verbatim when available; do not invent the missing declarations.
+These are reported physical results from the original session. The new reusable driver itself has not yet been qualified on the physical display.
