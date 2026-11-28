@@ -191,7 +191,7 @@ Leave XDA, XCL and INT disconnected for the first I2C identity test. The module 
 
 ## 8. Joystick and four push buttons — six-GPIO two-phase matrix
 
-This no-purchase arrangement supports five joystick actions and four push buttons using six GPIO signals. It preserves PB1 as the optional PWM output.
+This was a proposed no-purchase arrangement for the earlier standard HAT V4/Xous pin-allocation discussion, not a verified V1.5 MicroPython control layout. It must NOT be soldered unchanged with the blue V1.5 MicroPython display setup: PC2 and PC3 are already display MOSI and CS1 respectively. PB1 remains reserved for the optional PWM output.
 
 ### Matrix GPIO allocation
 
@@ -201,8 +201,8 @@ This no-purchase arrangement supports five joystick actions and four push button
 | Joystick UP / column 0 | PC12 | 2 | GPIO input with pull-up; verify SD/QSPI not active |
 | Joystick DOWN / column 1 | PC7 | 9 | GPIO input with pull-up; verify SD/QSPI not active |
 | Joystick LEFT / column 2 | PC9 | 6 | GPIO input with pull-up; verify ADC0 not active |
-| Joystick RIGHT / column 3 | PC2 | 11 | GPIO input with pull-up; e-paper write-only path does not use MISO |
-| Joystick CENTER / column 4 | PC3 | 10 | Shared electrical net with e-paper CS0; must be time-multiplexed in firmware |
+| Joystick RIGHT / column 3 | PC2 | 11 | **V1.5 conflict: PC2 is MOSI; do not connect a grounded joystick switch here** |
+| Joystick CENTER / column 4 | PC3 | 10 | **V1.5 conflict: PC3 is CS1; do not connect a grounded joystick switch here** |
 
 Avoid these known reservations:
 - PB13 / physical 16 and PB14 / physical 15 are UART2 console RX/TX; do not use.
@@ -222,8 +222,8 @@ The user's switch has six terminals (three on each side). Treat it as a common p
 | UP throw | PC12 / physical pin 2 | Green |
 | DOWN throw | PC7 / physical pin 9 | Green |
 | LEFT throw | PC9 / physical pin 6 | Green |
-| RIGHT throw | PC2 / physical pin 11 | Green |
-| CENTER throw | PC3 / physical pin 10 | Green |
+| RIGHT throw | PC2 / physical pin 11 | Green | **Do not use on V1.5 display harness: MOSI conflict** |
+| CENTER throw | PC3 / physical pin 10 | Green | **Do not use on V1.5 display harness: CS1 conflict** |
 
 Map the actual COM and throws with the switch unpowered. Do not infer the physical terminal order from package orientation.
 
@@ -236,7 +236,7 @@ Each push button bridges the PB5 scan row to one joystick column. They do **not*
 | Button 1 | PB5 / physical pin 35 (scan row) | PC12 / physical pin 2 | BACK |
 | Button 2 | PB5 / physical pin 35 (scan row) | PC7 / physical pin 9 | CONFIRM |
 | Button 3 | PB5 / physical pin 35 (scan row) | PC9 / physical pin 6 | MENU |
-| Button 4 | PB5 / physical pin 35 (scan row) | PC2 / physical pin 11 | CANCEL |
+| Button 4 | PB5 / physical pin 35 (scan row) | PC2 / physical pin 11 | CANCEL — **not compatible with V1.5 display harness without redesign** |
 
 Use green for all signal wires and label both ends. Joystick COM alone connects to black GND.
 
@@ -372,3 +372,45 @@ If no spare perfboard offcut or rigid insulating support is available, pause bef
 4. Check I2C pull-ups and idle levels before joining all I2C modules; then perform bounded identity reads for 0x5A and 0x69 (and 0x68 only if a separate DS3231 is physically present).
 5. Map the joystick COM/throws with continuity mode. The proposed six-GPIO two-phase matrix is documented in Section 8; confirm PC7/PC9/PC12 are not assigned to active SD/QSPI/ADC functions in the actual Xous image and implement the two-phase scanner before expecting button events.
 6. Test display, haptic, motion and audio individually before combined-load testing.
+7. **Do not solder the joystick/button matrix's PC2 or PC3 columns for the blue V1.5 MicroPython setup.** Reallocate those columns to genuinely free GPIOs or use a separately validated GPIO expander/isolation design.
+
+
+## 12. Blue V1.5 MicroPython SoftSPI setup — builder-confirmed bench configuration
+
+This is a separate, physically demonstrated display configuration, not the standard HAT V4/Xous SPIM2 table in Section 2 and not the native SDK GPIO-bitbang experiment.
+
+```python
+spi = SoftSPI(
+    baudrate=100000,
+    polarity=0,
+    phase=0,
+    bits=8,
+    firstbit=SoftSPI.MSB,
+    sck=sck,
+    mosi=mosi,
+    miso=Pin(Pin.cpu.PC1)
+)
+```
+
+The builder confirms `mosi` is PC2. PC1 is only used as the unused MISO argument. Pin allocation:
+
+| Blue V1.5 driver signal | Dabao pad | Physical pin |
+|---|---|---:|
+| GND | GND | 3 |
+| 3V3 | 3.3 V | 36 |
+| SCK | PC0 | 14 |
+| SDA label / SPI MOSI (DIN) | PC2 | 11 |
+| CS1 | PC3 | 10 |
+| DC | PB2 | 31 |
+| RST | PB3 | 32 |
+| BUSY | PB4 | 34 |
+| CS2 | Unconnected | — |
+| SoftSPI MISO argument | PC1 | Software input only |
+
+The builder reports visible full-black, full-white, Hello World, rectangle and diagonal-line tests at 100 kHz, mode 0, 8-bit, MSB-first. These are bench-reported functional tests; the full original REPL pin initialization declarations and photographs remain to be archived.
+
+### Mandatory control wiring hold
+
+The matrix allocation in Section 8 puts the joystick RIGHT column on PC2 and CENTER column on PC3, with CANCEL also using PC2. On this V1.5 display setup those pads are actively used for MOSI and CS1. A joystick switch can pull its pad to GND while the output is driven HIGH, creating a direct electrical conflict. Firmware time multiplexing alone is not an acceptable solution for a physically connected joystick contact that may remain pressed during display traffic.
+
+**Do not solder the current Section 8 joystick/button matrix unchanged with the V1.5 SoftSPI wiring.** Reallocate both PC2 and PC3 matrix contacts to unused, verified GPIOs, or use a separately designed and tested isolation/expander arrangement. Re-audit the complete available pin budget before soldering any controls.
