@@ -8,9 +8,9 @@ The original standard HAT+ investigation and the native SDK adapter are separate
 
 ## Wiring status — important distinction
 
-The working MicroPython REPL source and the exact V1.5 connector-to-Dabao wiring were not recoverable from the conversation text available for this reconstruction. The bench conversation contains a correction that the display data connection was referred to as SDA on PC1. This is a clue to verify against the actual REPL declaration and physical continuity, not a sufficient soldering specification by itself.
+The exact SoftSPI constructor and Dabao physical pin mapping have since been supplied by the builder and are recorded in the correction section below. The literal initialisation statements that assign the sck, mosi, cs, dc, rst and busy Pin objects are still missing. The display data signal is labelled SDA on the blue V1.5 board but is used as SPI MOSI/DIN on PC2, not PC1.
 
-PC2 is used by the later experimental native SDK GPIO-bitbang adapter. That experiment is a different code/hardware track and must not be substituted as the MicroPython V1.5 pin map. The standard HAT V4 wiring plan in hardware/WIRING_PLAN.md identifies PC1 as SPIM2 MOSI.
+PC2 is also used by the later experimental native SDK GPIO-bitbang adapter, but that is a separate test track from the demonstrated MicroPython SoftSPI setup. The standard HAT V4 wiring plan in hardware/WIRING_PLAN.md identifies PC1 as SPIM2 MOSI for that separate Xous hardware route.
 
 Before permanent soldering, transcribe the successful SoftSPI constructor and every GPIO assignment from the original bench REPL, check labels on the blue driver board, and continuity-test the actual header. Record each signal explicitly as MOSI/DIN, SCK/CLK, CS, DC, RST and BUSY. Do not conflate I2C SDA with SPI DIN/MOSI without checking how the working code named and used the pin.
 
