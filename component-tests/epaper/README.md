@@ -50,3 +50,12 @@ Before power-on, check the 3V3/5V/GND rails and signal continuity, and inspect f
 ## MicroPython V1.5 baseline
 
 The successful MicroPython SoftSPI smoke test on the blue V1.5 driver board is documented separately in [KNOWN_GOOD_2026-11-28.md](KNOWN_GOOD_2026-11-28.md). The reusable, board-independent V4 driver and host tests are in [micropython/](micropython/); see its README and [API/qualification notes](MICROPYTHON_BASELINE_AND_API.md). The exact bench REPL pin declarations and SPI frequency are still required before this driver can be wired to the physical board. Do not substitute the experimental native SDK PC2 GPIO mapping for the standard HAT V4 PC1 SPIM2 MOSI mapping.
+
+
+## Separate blue V1.5 MicroPython wiring (not the HAT V4 SPIM2 table above)
+
+The physically demonstrated MicroPython SoftSPI setup is documented in [micropython/KNOWN_GOOD_SOFTSPI_2026-11-28.md](micropython/KNOWN_GOOD_SOFTSPI_2026-11-28.md). It uses PC0/SCK (Dabao physical 14), PC2/MOSI (physical 11), PC3/CS1 (physical 10), PB2/DC (31), PB3/RST (32), PB4/BUSY (34), 3V3 (36) and GND (3). PC1 is passed only as an unused MISO input. SoftSPI is 100 kHz, polarity 0, phase 0, 8-bit, MSB-first.
+
+Do not confuse this blue V1.5 MicroPython wiring with the standard HAT V4/Xous SPIM2 mapping above, which uses PC1 as MOSI. The native SDK GPIO-bitbang experiment is also separate.
+
+**Joystick warning:** the older matrix proposal uses PC2 and PC3 as joystick/button columns. Those pads are MOSI and CS1 on the demonstrated V1.5 setup. The old matrix must not be soldered unchanged onto the V1.5 configuration.
