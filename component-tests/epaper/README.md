@@ -45,3 +45,8 @@ The RESET jumper was found open during continuity testing and was repaired. The 
 ## Safety
 
 Before power-on, check the 3V3/5V/GND rails and signal continuity, and inspect for solder bridges. Keep the 3V3 and 5V rails separate. Do not connect MAX98357A OUT+ or OUT- to GND. Verify the HAT is the V4 board matching the linked manual before using this plan.
+
+
+## MicroPython V1.5 baseline
+
+The successful MicroPython SoftSPI smoke test on the blue V1.5 driver board is documented separately in [KNOWN_GOOD_2026-11-28.md](KNOWN_GOOD_2026-11-28.md). The reusable, board-independent V4 driver and host tests are in [micropython/](micropython/); see its README and [API/qualification notes](MICROPYTHON_BASELINE_AND_API.md). The exact bench REPL pin declarations and SPI frequency are still required before this driver can be wired to the physical board. Do not substitute the experimental native SDK PC2 GPIO mapping for the standard HAT V4 PC1 SPIM2 MOSI mapping.
