@@ -49,3 +49,8 @@ The host tests are mocked and do not exercise physical GPIO, SPI waveforms, BUSY
 ## Outstanding hardware qualification
 
 Fast and partial refresh are deliberately not implemented in this reusable driver yet. The vendor code includes separate paths, but these require exact panel validation, waveform timing checks and evidence of acceptable image quality before exposing them as supported API operations. The complete physical qualification checklist is in [../MICROPYTHON_BASELINE_AND_API.md](../MICROPYTHON_BASELINE_AND_API.md).
+
+
+## Continuous integration
+
+The repository workflow `.github/workflows/epaper-micropython-tests.yml` runs this mocked host suite on relevant pushes and pull requests. It does not test physical pins, the panel, BUSY voltage levels, power integrity or display image quality.
