@@ -10,21 +10,24 @@ static uint64_t busy_start;
 static bool waiting;
 static bool dc;
 static bool reset_low;
+static uint64_t reset_started, reset_duration, spi_started, spi_duration;
+static unsigned bytes_sent, busy_high, busy_low;
+static void number(uint64_t n){char b[24];unsigned i=0;do{b[i++]=(char)(48+n%10);n/=10;}while(n);while(i){tud_cdc_write(&b[--i],1);}tud_cdc_write_flush();}
 static bool activation, seen;
 static uint64_t activated;
 static void usb_poll(void){dcd_corigine_poll_pending_events(0);tud_task();}
 static void say(const char *s){uint32_t n=0; while(s[n]!='\0') ++n; tud_cdc_write(s,n);tud_cdc_write_flush();usb_poll();}
 static void put(unsigned p,bool v){gpio_put(ports[p],pins[p],v);}
 static bool get(unsigned p){return gpio_get(ports[p],pins[p]);}
-void DEV_Digital_Write(UWORD p,UBYTE v){if(!failed){put(p,v!=0);if(p==0)reset_low=!v;if(p==1)dc=v!=0;if(p==2 && v && activation){activated=millis();seen=get(3);}}}
+void DEV_Digital_Write(UWORD p,UBYTE v){if(!failed){put(p,v!=0);if(p==0){if(!v){reset_started=millis();reset_low=true;}else if(reset_low){reset_duration=millis()-reset_started;reset_low=false;}}if(p==1)dc=v!=0;if(p==2 && v && activation){activated=millis();seen=get(3);}}}
 UBYTE DEV_Digital_Read(UWORD p){
  if(failed)return 0;
- bool h=get(p);uint64_t now=millis();
+ bool h=get(p);if(h)busy_high++;else busy_low++;uint64_t now=millis();
  if(activation){if(h)seen=true;if(seen&&!h){activation=false;waiting=false;say("BUSY cycle observed\r\n");return 0;}if((!seen&&now-activated>=2000)||now-activated>=30000){failed=true;say("Activation BUSY failure\r\n");return 0;}return 1;}
  if(!h){waiting=false;return 0;}if(!waiting){waiting=true;busy_start=now;}if(now-busy_start>=30000){failed=true;say("BUSY timeout\r\n");return 0;}return 1;
 }
 /* Mode 0, MSB first: vendor DEV_SPI_SendData bit order, CS owned by V4. */
-void DEV_SPI_WriteByte(UBYTE v){if(failed)return;UBYTE original=v;for(unsigned i=0;i<8;i++){put(5,0);put(4,(v&0x80)!=0);put(5,1);v<<=1;}put(5,0);if(!dc&&original==0x20){activation=true;seen=false;activated=millis();} }
+void DEV_SPI_WriteByte(UBYTE v){if(failed)return;UBYTE original=v;spi_started=millis();for(unsigned i=0;i<8;i++){put(5,0);put(4,(v&0x80)!=0);put(5,1);v<<=1;}put(5,0);spi_duration+=millis()-spi_started;bytes_sent++;if(!dc&&original==0x20){activation=true;seen=false;activated=millis();} }
 void DEV_Delay_ms(UDOUBLE ms){if(failed)return;if(reset_low){delay_ms(ms);return;}while(ms--){delay_ms(1);usb_poll();}}
 #include "EPD_2in13_V4.c"
 static void setup(void){for(unsigned p=0;p<6;p++){gpio_init(ports[p],pins[p]);if(p!=3){put(p,p==0||p==2);gpio_set_dir(ports[p],pins[p],true);}}}
@@ -45,14 +48,27 @@ static bool preflight(void){
 }
 static uint8_t image[4000];
 static void command(char c){
- if(c=='?'){say("PC2 native V4 diagnostics v2: g GPIO, b black, w white, t full, f fast, p partial, ? help\r\n");return;}
+ if(c=='?'){say("PC2 native V4 diagnostics v3: g GPIO, b black, w white, t full, f fast, p partial, d DC hold, m MOSI hold, k SCK hold, c CS hold, r reset probe, s BUSY sample, ? help\r\n");return;}
+ if(c=='d'||c=='m'||c=='k'||c=='c'){
+ setup();unsigned p=c=='d'?1:c=='m'?4:c=='k'?5:2;
+ say("Holding LOW 5 seconds, then HIGH 5 seconds; measure now\r\n");
+ put(p,0);for(unsigned i=0;i<5000;i++){delay_ms(1);usb_poll();}
+ put(p,1);say("HIGH now\r\n");for(unsigned i=0;i<5000;i++){delay_ms(1);usb_poll();}
+ release();say("Released\r\n");return;
+ }
+ if(c=='r'||c=='s'){
+ setup();unsigned hi=0,lo=0;uint64_t start=millis();
+ if(c=='r'){put(0,0);delay_ms(2);put(0,1);say("Reset pulse elapsed ms: ");number(millis()-start);say("\r\n");}
+ for(unsigned i=0;i<2000;i++){if(get(3))hi++;else lo++;delay_ms(1);usb_poll();}
+ say("BUSY HIGH samples: ");number(hi);say(" LOW samples: ");number(lo);say("\r\n");release();return;
+ }
  if(c!='g'&&c!='b'&&c!='w'&&c!='t'&&c!='f'&&c!='p')return;
- failed=false;waiting=false;activation=false;seen=false;reset_low=false;setup();
+ failed=false;waiting=false;activation=false;seen=false;reset_low=false;reset_duration=0;spi_duration=0;bytes_sent=0;busy_high=0;busy_low=0;setup();
  if(!preflight()){say("GPIO FAIL; no refresh\r\n");release();return;}say("GPIO PASS\r\n");
  if(c=='g'){release();return;}
  for(unsigned i=0;i<4000;i++)image[i]=((i/256+i%16/2)&1)?0xff:0;
  if(c=='f'){EPD_2in13_V4_Init_Fast();if(!failed)EPD_2in13_V4_Display_Fast(image);}
  else {EPD_2in13_V4_Init();if(!failed&&(c=='w'||c=='t')){say("white\r\n");EPD_2in13_V4_Clear();DEV_Delay_ms(2000);}if(!failed&&(c=='b'||c=='t')){say("black\r\n");EPD_2in13_V4_Clear_Black();DEV_Delay_ms(2000);}if(!failed&&c=='t'){say("pattern\r\n");EPD_2in13_V4_Display(image);}if(!failed&&c=='p'){EPD_2in13_V4_Display_Base(image);for(unsigned i=0;i<160;i++)image[i]=0xff;if(!failed)EPD_2in13_V4_Display_Partial(image);}}
  if(!failed){EPD_2in13_V4_Sleep();DEV_Delay_ms(2000);}
- release();say(failed?"FAILED; disconnect display power\r\n":"Sequence ended; verify visible refresh\r\n");
+ say("RESET low ms (software): ");number(reset_duration);say("\r\nSPI bytes: ");number(bytes_sent);say(" summed byte ms (coarse): ");number(spi_duration);say("\r\nBUSY HIGH polls: ");number(busy_high);say(" LOW polls: ");number(busy_low);say("\r\n");release();say(failed?"FAILED; disconnect display power\r\n":"Sequence ended; verify visible refresh\r\n");
 }
