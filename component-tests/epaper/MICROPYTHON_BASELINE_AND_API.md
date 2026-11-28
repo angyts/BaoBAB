@@ -9,7 +9,7 @@ From the Test Pi Hat Screen bench session:
 - The blue V1.5 driver board and Waveshare 2.13-inch V4-compatible protocol were driven from MicroPython using SoftSPI.
 - The display successfully performed black and white refreshes.
 - A legible "Hello World" message was displayed.
-- The session included debugging of a miswired pin. The user later clarified that the working SDA connection was PC1.
+- The exact successful V1.5 SoftSPI setup is now supplied: 100,000 baud, polarity 0, phase 0, 8 bits, MSB first; MOSI is PC2, while PC1 is only passed as the unused MISO pin object.
 - A prior attempt resulted in a black display; a subsequent successful refresh returned the panel to white and normal operation.
 - The user specifically observed repeated flashing during refresh and ultimately confirmed visible output.
 
@@ -19,9 +19,9 @@ This is a successful functional smoke test, not a full electrical qualification 
 
 There are three different tracks in this repository:
 
-1. Standard Waveshare 2.13-inch e-Paper HAT V4 on the Dabao/Xous board. Its canonical wiring and earlier pin experiments are documented in README.md and hardware/WIRING_PLAN.md. That wiring identifies PC1 as MOSI.
+1. Standard Waveshare 2.13-inch e-Paper HAT V4 on the Dabao/Xous SPIM2 route. Its separate canonical wiring plan uses PC1 as MOSI.
 2. Native Dabao SDK test. The committed experimental adapter uses PC2 as a GPIO bit-banged MOSI candidate and tests GPIO holds/BUSY and the unchanged vendor C protocol. Its history is not proof that PC2 is the correct MOSI for the standard HAT's SPIM2 mapping.
-3. Blue V1.5 driver board driven by MicroPython SoftSPI. This is the path that produced the visible black/white/Hello World success in the builder's bench session. The precise physical pin map must be transcribed from the working REPL and the actual board connector before soldering.
+3. Blue V1.5 driver board driven by MicroPython SoftSPI. This is the path that produced the visible black/white/Hello World, rectangle and diagonal-line tests. The supplied mapping is PC0/SCK pin 14, PC2/MOSI pin 11, PC3/CS1 pin 10, PB2/DC pin 31, PB3/RST pin 32, PB4/BUSY pin 34, 3V3 pin 36 and GND pin 3. PC1 is only the unused SoftSPI MISO argument. CS2 is unconnected. See KNOWN_GOOD_SOFTSPI_2026-11-28.md.
 
 Never transplant pin numbers between these variants without checking the exact board markings, source code and continuity measurements.
 
@@ -90,7 +90,9 @@ Do not perform rapid repeated full refreshes beyond the panel vendor's operating
 
 ## Wiring documentation gate
 
-Do not mark a new pin map "confirmed" until the exact working SoftSPI constructor and pin declarations are recovered from the bench REPL or device files and cross-checked against the physical header labels. In particular, the recovered conversational clue says SDA was PC1; that must be checked against the actual source and board. Do not conflate the word SDA (I2C data) with DIN/MOSI (SPI data-in to the display controller): these are different signal names and buses. Confirm the pin's actual role from the MicroPython code and continuity trace.
+The builder has supplied the successful SoftSPI constructor and Dabao physical pin assignments for the blue V1.5 setup. The source pin objects still need to be checked against actual connector labels before soldering. In the supplied nomenclature, the signal called SDA is used as SPI DIN/MOSI on PC2; it is not I2C SDA. PC1 is only the unused MISO input. Keep this distinct from the standard HAT V4/Xous SPIM2 route on PC1 and the native GPIO-bitbang experiment.
+
+The older joystick matrix proposal uses PC2 and PC3 as columns. That conflicts with this V1.5 setup's MOSI and CS1 signals. Do not solder the old matrix on this hardware combination. Reallocate the controls or design/test an isolation scheme first.
 
 ## Missing artifacts to preserve from the bench machine
 
