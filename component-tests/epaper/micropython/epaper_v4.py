@@ -1,13 +1,14 @@
 # MicroPython-compatible Waveshare 2.13-inch V4 driver.
-# Hardware pin creation is deliberately left to the board-specific caller.
-# Protocol follows the Waveshare V4 vendor driver; verify the exact panel variant.
+# Blue V1.5 / MicroPython baseline: see KNOWN_GOOD_SOFTSPI_2026-11-28.md.
 
 import time
 
 WIDTH = 122
 HEIGHT = 250
-STRIDE = (WIDTH + 7) // 8
-FRAME_BYTES = STRIDE * HEIGHT
+# framebuf stride is specified in pixels. 128 pixels = 16 bytes per row.
+STRIDE = 128
+STRIDE_BYTES = STRIDE // 8
+FRAME_BYTES = STRIDE_BYTES * HEIGHT
 
 
 class EpaperError(Exception):
@@ -22,21 +23,30 @@ class BusyCycleTimeout(BusyTimeout):
     pass
 
 
-class RefreshIntervalError(EpaperError):
-    pass
-
-
 class EpaperV4:
-    """V4 controller driver.
+    """Waveshare V4-style controller using the verified MONO_HLSB layout.
 
     spi: object exposing write(bytes-like)
     cs, dc, rst, busy: Pin-like objects exposing value([new_value])
-    sleep_ms: optional delay callback (defaults to time.sleep_ms or time.sleep)
+    The 128-pixel framebuf stride is 16 bytes per row; the 122-pixel visible
+    image remains a 4,000-byte panel transfer.
     """
 
     def __init__(self, spi, cs, dc, rst, busy, width=WIDTH, height=HEIGHT,
-                 busy_active=1, sleep_ms=None, poll_ms=10, ticks_ms=None,
-                 min_refresh_interval_ms=1000, busy_assert_timeout_ms=2000):
+                 stride=STRIDE, busy_active=1, sleep_ms=None, poll_ms=10,
+                 ticks_ms=None, min_refresh_interval_ms=180000,
+                 busy_assert_timeout_ms=2000):
+        if width <= 0 or height <= 0:
+            raise ValueError("width and height must be positive")
+        if stride < width or stride % 8:
+            raise ValueError("stride must be >= width and byte-aligned")
+        if width == WIDTH and height == HEIGHT and stride != STRIDE:
+            raise ValueError("the verified 122x250 layout uses a 128-pixel stride")
+        if poll_ms <= 0:
+            raise ValueError("poll_ms must be positive")
+        if min_refresh_interval_ms < 0:
+            raise ValueError("minimum refresh interval cannot be negative")
+
         self.spi = spi
         self.cs = cs
         self.dc = dc
@@ -44,8 +54,9 @@ class EpaperV4:
         self.busy = busy
         self.width = width
         self.height = height
-        self.stride = (width + 7) // 8
-        self.frame_bytes = self.stride * height
+        self.stride = stride  # pixels, as required by framebuf.FrameBuffer
+        self.stride_bytes = stride // 8
+        self.frame_bytes = self.stride_bytes * height
         self.busy_active = busy_active
         self.poll_ms = poll_ms
         self.min_refresh_interval_ms = min_refresh_interval_ms
@@ -54,15 +65,16 @@ class EpaperV4:
         self.last_refresh_completed_ms = None
         self._framebuf = None
         self._ticks_fn = ticks_ms
+
         if sleep_ms is not None:
             self._sleep_ms = sleep_ms
         elif hasattr(time, "sleep_ms"):
             self._sleep_ms = time.sleep_ms
         else:
             self._sleep_ms = lambda ms: time.sleep(ms / 1000.0)
+
         self.buffer = bytearray([0xFF] * self.frame_bytes)
         self.initialized = False
-
         self.cs.value(1)
         self.dc.value(1)
         self.rst.value(1)
@@ -75,7 +87,7 @@ class EpaperV4:
         return int(time.monotonic() * 1000)
 
     def _elapsed(self, start):
-        if hasattr(time, "ticks_diff"):
+        if hasattr(time, "ticks_diff") and self._ticks_fn is None:
             return time.ticks_diff(self._ticks_ms(), start)
         return self._ticks_ms() - start
 
@@ -96,13 +108,12 @@ class EpaperV4:
             self.cs.value(1)
 
     def wait_idle(self, timeout_ms=30000):
-        """Wait for BUSY to become inactive; always bounded."""
+        """Wait for BUSY inactive, with a bounded timeout."""
         start = self._ticks_ms()
         while self.busy.value() == self.busy_active:
             if self._elapsed(start) >= timeout_ms:
                 raise BusyTimeout("e-paper BUSY remained active for %d ms" % timeout_ms)
             self._sleep_ms(self.poll_ms)
-        # Vendor driver waits a further 10 ms after BUSY release.
         self._sleep_ms(10)
 
     def reset(self):
@@ -114,39 +125,41 @@ class EpaperV4:
         self._sleep_ms(20)
 
     def init(self, timeout_ms=30000):
+        self.initialized = False
         self.reset()
         self.wait_idle(timeout_ms)
         self._command(0x12)  # software reset
         self.wait_idle(timeout_ms)
 
-        self._command(0x01)  # driver output control
+        self._command(0x01)
         self._data(bytes((0xF9, 0x00, 0x00)))
-        self._command(0x11)  # data entry mode
+        self._command(0x11)
         self._data(bytes((0x03,)))
-        self._command(0x44)  # X RAM address window
+        self._command(0x44)
         self._data(bytes((0x00, (self.width - 1) >> 3)))
-        self._command(0x45)  # Y RAM address window
+        self._command(0x45)
         self._data(bytes((0x00, 0x00,
                           (self.height - 1) & 0xFF,
                           (self.height - 1) >> 8)))
-        self._command(0x4E)  # X address counter
+        self._command(0x4E)
         self._data(bytes((0x00,)))
-        self._command(0x4F)  # Y address counter
+        self._command(0x4F)
         self._data(bytes((0x00, 0x00)))
-        self._command(0x3C)  # border waveform
+        self._command(0x3C)
         self._data(bytes((0x05,)))
-        self._command(0x21)  # display update control
+        self._command(0x21)
         self._data(bytes((0x00, 0x80)))
-        self._command(0x18)  # internal temperature sensor
+        self._command(0x18)
         self._data(bytes((0x80,)))
         self.wait_idle(timeout_ms)
         self.initialized = True
 
     def _enforce_refresh_interval(self):
-        """Enforce a configurable quiet interval after the last completed refresh.
+        """Default to 180 s between completed normal refreshes.
 
-        This is a software guard, not a panel datasheet timing specification.
-        The actual controller BUSY cycle remains the primary completion signal.
+        The 180 s interval follows the panel-manual recommendation supplied
+        by the builder. Do not reduce it for fast/partial modes until the
+        exact waveform mode has been qualified against its panel guidance.
         """
         if self.last_refresh_completed_ms is None:
             return
@@ -156,11 +169,7 @@ class EpaperV4:
             self._sleep_ms(remaining)
 
     def wait_busy_cycle(self, timeout_ms=30000, assertion_timeout_ms=None):
-        """Require BUSY to assert after activation and then return inactive.
-
-        This detects a disconnected/incorrect BUSY line or a controller which
-        did not start the requested update. All waits are bounded.
-        """
+        """Require BUSY to assert after activation and then return inactive."""
         if assertion_timeout_ms is None:
             assertion_timeout_ms = self.busy_assert_timeout_ms
         start = self._ticks_ms()
@@ -180,6 +189,8 @@ class EpaperV4:
         self._sleep_ms(10)
 
     def refresh(self, timeout_ms=30000):
+        if not self.initialized:
+            raise EpaperError("call init() before refresh()")
         self._enforce_refresh_interval()
         self._command(0x22)
         self._data(bytes((0xF7,)))
@@ -188,7 +199,6 @@ class EpaperV4:
         try:
             self.wait_busy_cycle(timeout_ms)
         except Exception:
-            # A failed/ambiguous refresh must not be silently treated as complete.
             self.initialized = False
             raise
         self.last_refresh_completed_ms = self._ticks_ms()
@@ -204,57 +214,53 @@ class EpaperV4:
         self.refresh(timeout_ms)
 
     def clear(self, white=True, timeout_ms=30000):
-        self.buffer[:] = bytes((0xFF if white else 0x00,)) * self.frame_bytes
+        self.fill(white)
         self.display(timeout_ms=timeout_ms)
 
     def sleep(self):
+        if not self.initialized:
+            raise EpaperError("cannot sleep an uninitialised display")
         self._command(0x10)
         self._data(bytes((0x01,)))
-        # Preserve the 2 s post-sleep settling delay used in the original
-        # bench sequence. Do not shorten this without panel-specific evidence.
+        # Keep the 2-second settling delay from the working bench sequence.
         self._sleep_ms(2000)
         self.initialized = False
+        self._framebuf = None
 
     def framebuf(self):
-        """Return a MicroPython framebuf view backed by the driver's buffer.
-
-        The display stores pixels MSB-first within each byte, so MONO_HMSB
-        is the matching MicroPython format. The returned object shares the
-        same bytearray; changes are sent by display() / clear().
-        """
+        """Return a MONO_HLSB FrameBuffer using the verified 128-pixel stride."""
         if self._framebuf is None:
             try:
                 import framebuf
             except ImportError:
                 raise EpaperError("MicroPython framebuf module is unavailable")
-            fmt = getattr(framebuf, "MONO_HMSB", None)
+            fmt = getattr(framebuf, "MONO_HLSB", None)
             if fmt is None:
-                raise EpaperError("framebuf.MONO_HMSB is unavailable")
+                raise EpaperError("framebuf.MONO_HLSB is unavailable")
             self._framebuf = framebuf.FrameBuffer(
-                self.buffer, self.width, self.height, fmt
+                self.buffer, self.width, self.height, fmt, self.stride
             )
         return self._framebuf
 
-    def text(self, value, x=0, y=0, white=False):
-        """Render built-in 8x8 MicroPython framebuf text."""
-        fb = self.framebuf()
-        fb.text(value, x, y, 1 if white else 0)
+    def text(self, value, x=0, y=0, colour=0):
+        """Render built-in framebuf text; 0=black, 1=white."""
+        self.framebuf().text(value, x, y, colour)
 
     def fill(self, white=True):
         self.buffer[:] = bytes((0xFF if white else 0x00,)) * self.frame_bytes
 
     def pixel(self, x, y, white):
+        """Fallback pixel helper matching MONO_HLSB bit order."""
         if x < 0 or y < 0 or x >= self.width or y >= self.height:
             return
-        index = y * self.stride + (x >> 3)
-        mask = 0x80 >> (x & 7)
+        index = y * self.stride_bytes + (x >> 3)
+        mask = 1 << (x & 7)
         if white:
             self.buffer[index] |= mask
         else:
             self.buffer[index] &= (~mask) & 0xFF
 
     def line(self, x0, y0, x1, y1, white):
-        # Integer Bresenham line drawing.
         dx = abs(x1 - x0)
         sx = 1 if x0 < x1 else -1
         dy = -abs(y1 - y0)
@@ -290,11 +296,11 @@ class EpaperV4:
             self.line(x + width - 1, y, x + width - 1, y + height - 1, white)
 
     def blit(self, x, y, image, image_width, image_height):
-        """Copy a packed MSB-first 1bpp image; 1 bits are white."""
-        source_stride = (image_width + 7) // 8
-        if len(image) != source_stride * image_height:
+        """Copy packed MONO_HLSB pixels (least-significant bit first)."""
+        source_stride_bytes = (image_width + 7) // 8
+        if len(image) != source_stride_bytes * image_height:
             raise ValueError("source image has incorrect byte length")
         for iy in range(image_height):
             for ix in range(image_width):
-                bit = image[iy * source_stride + (ix >> 3)] & (0x80 >> (ix & 7))
+                bit = image[iy * source_stride_bytes + (ix >> 3)] & (1 << (ix & 7))
                 self.pixel(x + ix, y + iy, bool(bit))
