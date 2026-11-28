@@ -106,3 +106,44 @@ The older joystick matrix proposal uses PC2 and PC3 as columns. That conflicts w
 - Scope/meter readings if collected.
 
 Once these are supplied, split the code into tested transport/driver/graphics modules, add host-side framebuffer tests, and mark only the directly repeated hardware tests as passed.
+
+
+## Supplied original SoftSPI and physical pin map
+
+The builder supplied the successful SoftSPI constructor:
+
+```python
+spi = SoftSPI(
+    baudrate=100000,
+    polarity=0,
+    phase=0,
+    bits=8,
+    firstbit=SoftSPI.MSB,
+    sck=sck,
+    mosi=mosi,
+    miso=Pin(Pin.cpu.PC1)
+)
+```
+
+In that REPL, `mosi` was defined as PC2. PC1 was assigned only to the unused MISO argument. The associated pin map is Dabao physical 14=PC0/SCK; physical 11=PC2/MOSI (the blue board signal was labelled SDA); physical 10=PC3/CS1; physical 31=PB2/DC; physical 32=PB3/RST; physical 34=PB4/BUSY; physical 36=3V3; physical 3=GND; CS2 unconnected.
+
+The blue V1.5 bench track is therefore distinct from the standard Waveshare HAT V4/Xous SPIM2 mapping (PC1 MOSI) and distinct from the native SDK PC2 GPIO-bitbang test. The original pin object initializations preceding the SoftSPI constructor remain unavailable.
+
+## Framebuffer implementation choice
+
+Use the MicroPython built-in `framebuf` module for normal text and geometric drawing where available. The driver now exposes `epd.framebuf()`, returning a FrameBuffer sharing the driver's memory with `framebuf.MONO_HMSB`. Panel pixel convention is 1=white and 0=black. For example:
+
+```python
+fb = epd.framebuf()
+fb.fill(1)
+fb.text("Hello World", 2, 2, 0)
+fb.rect(4, 20, 110, 40, 0)
+fb.line(0, 60, 121, 100, 0)
+epd.display()
+```
+
+Custom pixel/line/rectangle/blit helpers remain available as a fallback, but built-in framebuf is the preferred MicroPython graphics API. Text is not implemented by a project-specific font renderer.
+
+## Refresh safety behavior in current driver
+
+The driver now requires BUSY to assert after update activation and subsequently release, with bounded assertion and total timeouts. It enforces a configurable 1,000 ms quiet interval after a completed refresh (a conservative software guard, not a panel datasheet timing guarantee). Deep sleep now retains the 2,000 ms post-command delay used in the supplied bench sequence rather than the earlier 100 ms delay. Fast and partial refresh remain unsupported/outstanding pending exact-panel validation.
