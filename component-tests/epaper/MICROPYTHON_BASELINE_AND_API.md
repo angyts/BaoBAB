@@ -13,7 +13,7 @@ From the Test Pi Hat Screen bench session:
 - A prior attempt resulted in a black display; a subsequent successful refresh returned the panel to white and normal operation.
 - The user specifically observed repeated flashing during refresh and ultimately confirmed visible output.
 
-This is a successful functional smoke test, not a full electrical qualification or endurance test. The actual successful REPL source, exact MicroPython firmware build, SPI frequency, GPIO constructor arguments, display module identity label/photo and test logs are not present in the recoverable conversation excerpt. Do not invent these values or claim this document is a byte-for-byte recovery of the test program.
+This is a successful functional smoke test, not a full electrical qualification or endurance test. The complete GPIO declaration block and SoftSPI constructor supplied by the builder are archived verbatim in `micropython/KNOWN_GOOD_SOFTSPI_2026-11-28.md`. The firmware build, display board photograph and serial logs remain to be archived.
 
 ## Keep hardware variants separate
 
@@ -67,7 +67,7 @@ All BUSY waits must be bounded and raise a useful timeout exception. A timeout m
 - `blit(x, y, image)`
 - `framebuffer()`
 
-Keep the physical framebuffer format explicit: 122x250, row-major, MSB-first pixels, 16-byte stride. Width is not byte-aligned, so the final byte of each row contains unused padding bits; drawing code must clip coordinates and avoid allowing those bits to bleed into the next row.
+Keep the physical framebuffer and MicroPython framebuf contract explicit: visible size 122x250; MicroPython constructor uses `framebuf.MONO_HLSB` with an explicit stride of 128 pixels. Since the stride is a pixel count, it corresponds to 16 bytes per row, not 128 bytes. The backing buffer and panel write remain 16 x 250 = 4,000 bytes. The 6 padding pixels in each row are not visible.
 
 ## Qualification plan — not yet claimed as run
 
@@ -131,7 +131,7 @@ The blue V1.5 bench track is therefore distinct from the standard Waveshare HAT 
 
 ## Framebuffer implementation choice
 
-Use the MicroPython built-in `framebuf` module for normal text and geometric drawing where available. The driver now exposes `epd.framebuf()`, returning a FrameBuffer sharing the driver's memory with `framebuf.MONO_HMSB`. Panel pixel convention is 1=white and 0=black. For example:
+Use the MicroPython built-in `framebuf` module for normal text and geometric drawing where available. The driver now exposes `epd.framebuf()`, returning a FrameBuffer sharing the driver's memory with `framebuf.MONO_HLSB` and explicit stride 128. Panel pixel convention is 1=white and 0=black. For example:
 
 ```python
 fb = epd.framebuf()
@@ -146,4 +146,4 @@ Custom pixel/line/rectangle/blit helpers remain available as a fallback, but bui
 
 ## Refresh safety behavior in current driver
 
-The driver now requires BUSY to assert after update activation and subsequently release, with bounded assertion and total timeouts. It enforces a configurable 1,000 ms quiet interval after a completed refresh (a conservative software guard, not a panel datasheet timing guarantee). Deep sleep now retains the 2,000 ms post-command delay used in the supplied bench sequence rather than the earlier 100 ms delay. Fast and partial refresh remain unsupported/outstanding pending exact-panel validation.
+The driver now requires BUSY to assert after update activation and subsequently release, with bounded assertion and total timeouts. It defaults to a 180,000 ms (180-second) quiet interval between completed normal refreshes, following the manufacturer-manual guidance supplied by the builder. An override exists for automated tests and separately qualified modes. Deep sleep now retains the 2,000 ms post-command delay used in the supplied bench sequence rather than the earlier 100 ms delay. Fast and partial refresh remain unsupported/outstanding pending exact-panel validation.
