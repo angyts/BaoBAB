@@ -1,5 +1,6 @@
 /* BaoBAB native SDK adapter. Vendor protocol included unchanged. */
 #include "bao.h"
+#include "hardware/bio.h"
 #include "tusb.h"
 #include "dcd_corigine_udc.h"
 #include "DEV_Config.h"
@@ -30,7 +31,19 @@ UBYTE DEV_Digital_Read(UWORD p){
 void DEV_SPI_WriteByte(UBYTE v){if(failed)return;UBYTE original=v;spi_started=millis();for(unsigned i=0;i<8;i++){put(5,0);put(4,(v&0x80)!=0);put(5,1);v<<=1;}put(5,0);spi_duration+=millis()-spi_started;bytes_sent++;if(!dc&&original==0x20){activation=true;seen=false;activated=millis();} }
 void DEV_Delay_ms(UDOUBLE ms){if(failed)return;if(reset_low){delay_ms(ms);return;}while(ms--){delay_ms(1);usb_poll();}}
 #include "EPD_2in13_V4.c"
-static void setup(void){for(unsigned p=0;p<6;p++){gpio_init(ports[p],pins[p]);if(p!=3){put(p,p==0||p==2);gpio_set_dir(ports[p],pins[p],true);}}}
+static void setup(void){
+ /* SDK bio_unmap_pin clears PIOSEL and restores GPIO AF.
+    PC0/2/3 correspond to BIO16/18/19 in SDK and board documentation.
+    Do not touch unrelated BIO channels or increase pad current. */
+ for(unsigned p=0;p<6;p++)gpio_set_dir(ports[p],pins[p],false);
+ bio_unmap_pin(16);bio_unmap_pin(18);bio_unmap_pin(19);
+ static const unsigned order[]={2,0,1,4,5,3};
+ for(unsigned i=0;i<6;i++){
+  unsigned p=order[i];gpio_init(ports[p],pins[p]);
+  if(p==3){gpio_set_schmitt(ports[p],pins[p],true);continue;}
+  put(p,p==0||p==2);gpio_set_dir(ports[p],pins[p],true);
+ }
+}
 static void release(void){put(2,1);put(5,0);put(4,0);put(1,0);put(0,0);for(unsigned p=0;p<6;p++)gpio_set_dir(ports[p],pins[p],false);}
 static bool preflight(void){
  static const char *names[]={"RST","DC","CS","BUSY","MOSI PC2","SCK"};
@@ -48,7 +61,7 @@ static bool preflight(void){
 }
 static uint8_t image[4000];
 static void command(char c){
- if(c=='?'){say("PC2 native V4 diagnostics v3: g GPIO, b black, w white, t full, f fast, p partial, d DC hold, m MOSI hold, k SCK hold, c CS hold, r reset probe, s BUSY sample, ? help\r\n");return;}
+ if(c=='?'){say("PC2 native V4 diagnostics v4: g GPIO, b black, w white, t full, f fast, p partial, d DC hold, m MOSI hold, k SCK hold, c CS hold, r reset probe, s BUSY sample, ? help\r\n");return;}
  if(c=='d'||c=='m'||c=='k'||c=='c'){
  setup();unsigned p=c=='d'?1:c=='m'?4:c=='k'?5:2;
  say("Holding LOW 5 seconds, then HIGH 5 seconds; measure now\r\n");
