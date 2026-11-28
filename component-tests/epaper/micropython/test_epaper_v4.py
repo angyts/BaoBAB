@@ -1,4 +1,7 @@
+import sys
+import types
 import unittest
+from unittest.mock import patch
 
 from epaper_v4 import (
     EpaperV4, BusyTimeout, BusyCycleTimeout, EpaperError,
@@ -139,6 +142,32 @@ class DriverTests(unittest.TestCase):
         first_completed = self.clock.now
         d.display()
         self.assertGreaterEqual(self.clock.now - first_completed, 1000)
+
+
+    def test_framebuf_view_and_text_use_builtin_module(self):
+        d = self.make_driver()
+        calls = []
+
+        class FakeFrameBuffer:
+            def __init__(self, buffer, width, height, fmt):
+                self.buffer = buffer
+                self.width = width
+                self.height = height
+                self.fmt = fmt
+
+            def text(self, value, x, y, colour):
+                calls.append((value, x, y, colour))
+
+        fake_module = types.SimpleNamespace(
+            MONO_HMSB=7,
+            FrameBuffer=FakeFrameBuffer,
+        )
+        with patch.dict(sys.modules, {"framebuf": fake_module}):
+            fb = d.framebuf()
+            d.text("Hello World", 2, 3, white=True)
+            self.assertIs(fb.buffer, d.buffer)
+            self.assertEqual((fb.width, fb.height, fb.fmt), (122, 250, 7))
+            self.assertEqual(calls, [("Hello World", 2, 3, 1)])
 
     def test_sleep_marks_driver_uninitialized_and_waits(self):
         d = self.make_driver()
