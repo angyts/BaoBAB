@@ -27,7 +27,7 @@ class EpaperV4:
     """
 
     def __init__(self, spi, cs, dc, rst, busy, width=WIDTH, height=HEIGHT,
-                 busy_active=1, sleep_ms=None, poll_ms=10):
+                 busy_active=1, sleep_ms=None, poll_ms=10, ticks_ms=None):
         self.spi = spi
         self.cs = cs
         self.dc = dc
@@ -39,6 +39,7 @@ class EpaperV4:
         self.frame_bytes = self.stride * height
         self.busy_active = busy_active
         self.poll_ms = poll_ms
+        self._ticks_fn = ticks_ms
         if sleep_ms is not None:
             self._sleep_ms = sleep_ms
         elif hasattr(time, "sleep_ms"):
@@ -53,6 +54,8 @@ class EpaperV4:
         self.rst.value(1)
 
     def _ticks_ms(self):
+        if self._ticks_fn is not None:
+            return self._ticks_fn()
         if hasattr(time, "ticks_ms"):
             return time.ticks_ms()
         return int(time.monotonic() * 1000)
