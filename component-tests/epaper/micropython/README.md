@@ -10,7 +10,7 @@ The driver accepts caller-supplied SPI and Pin-like objects. It does not silentl
 
 ## MicroPython built-in framebuf
 
-The driver exposes `framebuf()`, returning a `framebuf.FrameBuffer` backed by the same 4,000-byte buffer, using `framebuf.MONO_HLSB` to match the panel's MSB-first horizontal pixel layout.
+The driver exposes `framebuf()`, returning a `framebuf.FrameBuffer` backed by the same 4,000-byte buffer, using `framebuf.MONO_HLSB` and the explicit 128-pixel row stride from the physical baseline. The stride is in pixels: 128 pixels = 16 bytes per row. The 122x250 backing buffer remains 4,000 bytes.
 
 Example:
 
