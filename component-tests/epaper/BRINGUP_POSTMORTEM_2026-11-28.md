@@ -1,6 +1,6 @@
 # E-paper bring-up postmortem and hardware development policy
 
-Date: 2026-11-28 (Singapore). Status: display not operational; Xous recovered. Based on builder's bench logs and measurements, not a completed electrical qualification.
+Date: 2026-11-28 (Singapore). Scope: historical standard Waveshare HAT V4 / Xous bring-up. At the time of these measurements that HAT V4 display path was not operational and Xous was recovered. This is NOT the status of the separate blue V1.5 MicroPython SoftSPI setup, which subsequently produced visible black, white, Hello World, rectangle and diagonal-line tests. See KNOWN_GOOD_SOFTSPI_2026-11-28.md for that distinct setup. The observations below are not a completed electrical qualification.
 
 ## Evidence and conclusions
 
@@ -99,3 +99,13 @@ Use open prototype with a supporting front carrier: screen/HAT centered, joystic
 - [Prototype BOM](../../hardware/BOM.md)
 
 Next: power audit and non-destructive mechanical inspection; no further display refresh until electrical interface and sleep behavior are verified.
+
+
+## Separate successful blue V1.5 MicroPython test track
+
+The later blue V1.5 driver-board test used MicroPython SoftSPI at 100 kHz, polarity 0, phase 0, 8-bit, MSB-first. The builder supplied MOSI=PC2 (Dabao physical pin 11), MISO argument=PC1 (unused input only), SCK=PC0 (14), CS1=PC3 (10), DC=PB2 (31), RESET=PB3 (32), BUSY=PB4 (34), 3V3=36 and GND=3. CS2 was left unconnected.
+
+The builder reports visible full-black, full-white, Hello World, rectangle and diagonal-line results. This success applies to the blue V1.5 + MicroPython SoftSPI configuration only; it does not invalidate the earlier HAT V4/Xous measurements or establish compatibility between driver boards and panel assemblies.
+
+The old joystick matrix proposal assigned PC2 and PC3 as switch columns. Those two pads are MOSI and CS1 in this working V1.5 configuration. Do not solder that matrix unchanged. The direct joystick switch-to-GND connections can load or short active SPI outputs while held; a software scan phase does not provide electrical isolation.
+
