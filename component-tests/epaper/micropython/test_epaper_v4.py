@@ -60,8 +60,7 @@ class DriverTests(unittest.TestCase):
         d = self.make_driver()
         d.fill(False)
         d.rect(1, 1, 3, 2, True, filled=True)
-        self.assertEqual(d.buffer[1 * 16], 0x00)
-        self.assertEqual(d.buffer[16], 0x70)
+        self.assertEqual(d.buffer[16], 0x70)  # three white pixels at x=1..3
 
     def test_command_data_dc_and_cs(self):
         d = self.make_driver()
