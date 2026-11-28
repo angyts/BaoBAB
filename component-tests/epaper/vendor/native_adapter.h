@@ -12,7 +12,7 @@ static bool dc;
 static bool activation, seen;
 static uint64_t activated;
 static void usb_poll(void){dcd_corigine_poll_pending_events(0);tud_task();}
-static void say(const char *s){tud_cdc_write_str(s);tud_cdc_write_flush();usb_poll();}
+static void say(const char *s){uint32_t n=0; while(s[n]!='\0') ++n; tud_cdc_write(s,n);tud_cdc_write_flush();usb_poll();}
 static void put(unsigned p,bool v){gpio_put(ports[p],pins[p],v);}
 static bool get(unsigned p){return gpio_get(ports[p],pins[p]);}
 void DEV_Digital_Write(UWORD p,UBYTE v){if(!failed){put(p,v!=0);if(p==1)dc=v!=0;if(p==2 && v && activation){activated=millis();seen=get(3);}}}
