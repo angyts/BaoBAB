@@ -1,6 +1,6 @@
 import unittest
 
-from epaper_v4 import EpaperV4, BusyTimeout, EpaperError, FRAME_BYTES, STRIDE
+from epaper_v4 import EpaperV4, BusyTimeout, BusyCycleTimeout, EpaperError, FRAME_BYTES, STRIDE
 
 
 class Pin:
