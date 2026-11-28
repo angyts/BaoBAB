@@ -42,3 +42,44 @@ The following original bench artifacts still need to be copied verbatim from the
 - Exact blue V1.5 board markings and connector labels.
 
 Do not claim these artifacts were recovered or claim full hardware qualification until they are available and independently checked.
+
+
+## Correction: exact blue V1.5 MicroPython SoftSPI setup supplied by builder
+
+This section supersedes the earlier sentence that treated PC1 as the likely MicroPython MOSI. The builder has now supplied the actual successful SoftSPI configuration:
+
+```python
+spi = SoftSPI(
+    baudrate=100000,
+    polarity=0,
+    phase=0,
+    bits=8,
+    firstbit=SoftSPI.MSB,
+    sck=sck,
+    mosi=mosi,
+    miso=Pin(Pin.cpu.PC1)
+)
+```
+
+In that working implementation, `mosi` was defined as PC2. PC1 is only the unused MISO input object. The complete supplied Dabao mapping is:
+
+| Blue V1.5 driver signal | Dabao pad | Dabao physical pin |
+|---|---|---:|
+| GND | GND | 3 |
+| 3V3 | 3.3 V | 36 |
+| SCK | PC0 | 14 |
+| SDA / display DIN / MOSI | PC2 | 11 |
+| CS1 | PC3 | 10 |
+| DC | PB2 | 31 |
+| RST | PB3 | 32 |
+| BUSY | PB4 | 34 |
+| CS2 | — | Unconnected |
+| SoftSPI MISO argument | PC1 | Software input only; not connected to display data |
+
+The name SDA is the label supplied for this connection; it is electrically the SPI MOSI/DIN signal in this driver setup, not I2C SDA. The exact setup is also preserved in [micropython/KNOWN_GOOD_SOFTSPI_2026-11-28.md](micropython/KNOWN_GOOD_SOFTSPI_2026-11-28.md).
+
+Builder-reported visible tests on this setup: full black, full white, Hello World, rectangle and diagonal-line geometry. These are physically observed bench results as reported by the builder, not independently rerun by this repository update.
+
+## Soldering warning — joystick matrix conflict
+
+The currently proposed joystick matrix assigns PC2 (RIGHT/CANCEL column) and PC3 (CENTER column). In the demonstrated V1.5 display setup, those exact pads are MOSI and CS1. Therefore the current matrix wiring is NOT compatible as a simultaneous permanent connection. Do not solder the joystick/button matrix according to the old Section 8 table until those two columns are reallocated or a properly designed hardware isolation/multiplexing scheme is validated. PC2 is especially unsafe to share with a directly grounded joystick contact while it is an SPI MOSI output. See the V1.5 conflict warning added to hardware/WIRING_PLAN.md.
