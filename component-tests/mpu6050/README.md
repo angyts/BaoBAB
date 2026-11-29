@@ -3,7 +3,7 @@
 **Builder-reported marking:** `ITG/MPU6050`  
 **Identified sensor family:** InvenSense MPU-6050-class six-axis IMU (three-axis accelerometer + three-axis gyroscope)  
 **Breakout manufacturer/revision:** not established from the marking alone.  
-**BaoBAB hardware test status:** not yet tested on the shared MicroPython I2C bus.
+**BaoBAB hardware test status:** module has been connected and its green LED is illuminated. This is consistent with board power, but is not proof of I2C communication. MicroPython identity and motion diagnostics are now the next bench step.
 
 This note distinguishes the MPU-6050 IC specification from common GY-521-style breakout implementations. Clone boards may use different regulators, pull-up values and AD0 straps.
 
