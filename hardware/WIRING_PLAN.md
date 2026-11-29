@@ -85,7 +85,7 @@ Dabao I2C0 is PB12/SDA on physical pin 26 and PB11/SCL on physical pin 27. The s
 | Pin 27 / PB11 / SCL | GY-521 SCL | Blue | Shared bus |
 | 3V3 bus | GY-521 VCC | Red | Use 3.3 V for this prototype |
 | GND bus | GY-521 GND | Black | Common ground |
-| 3V3 bus | GY-521 AD0 | Red | Tie HIGH to select 0x69; verify the module pin before soldering |
+| GND bus | ITG/MPU6050 module AD0 | Black | Tie LOW to select 0x68; AD0 is a logic/address input, not a power pin |
 | Pin 26 / PB12 / SDA | External DS3231 SDA, **only if a separate RTC module is actually present** | Green | Not part of the standard HAT in the linked manual |
 | Pin 27 / PB11 / SCL | External DS3231 SCL, **only if a separate RTC module is actually present** | Blue | Not part of the standard HAT in the linked manual |
 | 3V3/GND bus | External DS3231 VCC/GND, if fitted | Red/Black | Confirm exact RTC breakout supply requirements first |
@@ -95,10 +95,11 @@ Dabao I2C0 is PB12/SDA on physical pin 26 and PB11/SCL on physical pin 27. The s
 | Device | 7-bit address | How selected | Evidence |
 |---|---:|---|---|
 | DRV2605L | **0x5A** | Fixed device address | TI DRV2605L datasheet |
-| MPU-6050 / GY-521 | **0x68** when AD0 LOW; **0x69** when AD0 HIGH | AD0 is the address LSB | TDK/InvenSense register map |
-| DS3231 RTC, if a separate DS3231 is present | **0x68** | Fixed address | Analog Devices DS3231 datasheet |
+| ITG/MPU6050 (MPU-6050) | **0x68 in this build** | AD0 tied LOW to GND | TDK/InvenSense register map |
+| MPU-6050 alternative | **0x69** | AD0 tied HIGH to the module's logic supply | TDK/InvenSense register map |
+| DS3231 RTC, if a separate DS3231 is fitted | **0x68** | Fixed address | Analog Devices DS3231 datasheet |
 
-Therefore the proposed shared bus is address-distinct **only when MPU6050 AD0 is HIGH** if a DS3231 is also present: DRV2605L 0x5A, DS3231 0x68, MPU6050 0x69. The supplied standard e-Paper HAT manual/schematic does not show an onboard RTC, so an RTC must be treated as a separate, as-yet-unidentified module unless the physical board has a clearly identifiable RTC chip and backup battery.
+**Selected wiring for the current BaoBAB build:** AD0 -> GND, giving the MPU-6050 address 0x68. The DRV2605L remains at 0x5A, so these two do not conflict. The supplied standard e-Paper HAT V4 manual/schematic does not show an onboard RTC. If a separate DS3231 at 0x68 is added later, change the MPU-6050 address to 0x69 by tying AD0 HIGH to the module's logic supply. That is a logic-level strap, not a second power feed; do not add another Dabao 3.3V supply wire solely for AD0.
 
 I2C electrical checks before connecting all modules:
 
@@ -177,17 +178,86 @@ The salvaged green PCB in the user's photo has an unidentified controller IC and
 
 Leave the breakout's IN pin unconnected for the initial I2C-controlled use. Do not connect either motor output directly to a Dabao GPIO. Motor voltage/current rating and 3.3 V regulator headroom remain unverified; test short pulses and watch for supply droop or heating.
 
-## 7. GY-521 MPU6050 motion module
+## 7. ITG/MPU6050 motion module (MPU-6050)
 
-| Dabao connection | GY-521 pin | Colour |
+The builder reports the module marking **ITG/MPU6050**. This identifies an InvenSense/TDK MPU-6050-class six-axis IMU (three-axis accelerometer plus three-axis gyroscope). The breakout-board manufacturer and exact revision are not established from that marking alone. A common GY-521-style breakout exposes an 8-pin header labelled VCC, GND, SCL, SDA, XDA, XCL, AD0 and INT; verify the actual silkscreen on this board before soldering.
+
+### Current Dabao wiring — one power feed only
+
+| Dabao connection | Module pin | Colour | Purpose |
+|---|---|---|---|
+| Physical pin 36 / 3V3 bus | VCC | Red | The module's single external supply input |
+| Physical pin 3 / GND bus | GND | Black | Common ground |
+| Physical pin 26 / PB12 / I2C0 SDA | SDA | Green | Shared I2C data |
+| Physical pin 27 / PB11 / I2C0 SCL | SCL | Blue | Shared I2C clock |
+| Physical pin 3 / GND bus | AD0 | Black | Tie address-select LOW; selects 7-bit address 0x68 |
+
+**There is only one red 3.3V power wire to the module: Dabao 3V3 -> module VCC. AD0 is not a second VCC pin and must not be wired to a second 3.3V supply.** For this build, AD0 is strapped LOW to GND with a short black wire. If the board has an existing AD0 pull-down, an explicit GND strap still gives a defined LOW level; confirm the module's AD0 pad label before soldering.
+
+### Chip supplies versus breakout supply
+
+The bare MPU-6050 IC has two supply domains:
+- **VDD:** operating range 2.375V to 3.46V.
+- **VLOGIC:** digital I/O reference, 1.71V up to VDD.
+
+AD0 is a digital address input, not either supply. A common GY-521-style breakout presents one external VCC input and uses its board-level power circuitry/regulator to provide the IC rails. The exact regulator and pull-up layout can vary among clones. The marking ITG/MPU6050 alone does not identify the breakout regulator.
+
+Before permanently committing power:
+1. Identify the regulator marking on this exact module, if present.
+2. With the proposed 3.3V input applied, measure the regulated sensor rail if accessible. The IC VDD must remain within 2.375–3.46V.
+3. Measure SDA and SCL idle HIGH levels relative to module GND. They must be safe for Dabao (approximately 3.3V, never 5V).
+4. Inspect the pull-ups on this board and the DRV2605L board. Their parallel resistance adds; clone values vary.
+
+### AD0 and I2C address
+
+The MPU-6050 address is 7-bit binary `1101000` (0x68) when AD0=0 and `1101001` (0x69) when AD0=1. AD0 is the address least-significant bit; it is not a power input.
+
+- **Current BaoBAB wiring:** AD0 -> GND, address 0x68.
+- **If a separate DS3231 at 0x68 is added later:** tie AD0 HIGH to the module's logic supply to select 0x69. Do not tie AD0 to 5V.
+- The standard Waveshare e-Paper HAT V4 manual/schematic used in this project does not show an onboard DS3231.
+
+The WHO_AM_I register (0x75) returns 0x68 for the MPU-6050 family regardless of AD0. It identifies the device family; it does not report which bus address strap is selected.
+
+### Other module pins
+
+| Module pin | Function | Initial connection |
 |---|---|---|
-| Physical pin 36 / 3V3 | VCC | Red |
-| Physical pin 3 / GND | GND | Black |
-| Physical pin 26 / PB12 / SDA | SDA | Green |
-| Physical pin 27 / PB11 / SCL | SCL | Blue |
-| 3V3 bus | AD0 | Red |
+| XDA | Auxiliary I2C master data | Leave open |
+| XCL | Auxiliary I2C master clock | Leave open |
+| INT | Interrupt output | Leave open for initial polling |
+| AD0 | I2C address input | GND in current build |
 
-Leave XDA, XCL and INT disconnected for the first I2C identity test. The module is marked GY-521 and MPU6050 in the supplied photos. Its exact clone circuitry and onboard pull-up arrangement still need inspection; use 3.3 V and verify the I2C idle level before connecting the shared bus.
+### First MicroPython test
+
+Use Dabao I2C0 at 100 kHz. The test below reads WHO_AM_I, wakes the device from its power-on sleep state, and reads the 14-byte sensor output block. It does not calibrate the sensor or change full-scale ranges.
+
+```python
+from machine import I2C
+import time
+
+i2c = I2C(0, freq=100000)
+addr = 0x68
+
+who = i2c.readfrom_mem(addr, 0x75, 1)[0]
+print("WHO_AM_I:", hex(who))
+print("Expected 0x68:", who == 0x68)
+
+# PWR_MGMT_1: clear SLEEP and select the internal clock.
+i2c.writeto_mem(addr, 0x6B, bytes([0x00]))
+time.sleep_ms(100)
+
+raw = i2c.readfrom_mem(addr, 0x3B, 14)
+print("14-byte sensor sample:", [hex(v) for v in raw])
+```
+
+A stationary, approximately level sensor should show gravity mostly on one accelerometer axis (sign and axis depend on mounting orientation). Gyroscope readings include bias and noise and are not expected to be exactly zero. Decode adjacent byte pairs as big-endian signed 16-bit values before converting them to physical units. Calibrate offsets and confirm axis orientation before using measurements in gameplay.
+
+### References
+
+- [TDK/InvenSense MPU-6000/MPU-6050 Product Specification, Rev 3.4](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet1.pdf) — IC supply ranges, VLOGIC, pin definitions and I2C address table.
+- [TDK/InvenSense MPU-6000/MPU-6050 Register Map, Rev 4.2](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf) — WHO_AM_I, PWR_MGMT_1 and sensor data registers.
+- [Brno University of Technology 2024 thesis appendix B, GY-521 schematic](https://www.vut.cz/www_base/zav_prace_soubor_verejne.php?file_id=268035) — representative breakout schematic only; not proof every clone matches this board.
+- [Dabao physical pinout](https://github.com/baochip/dabao/blob/main/docs/pinout/pins.csv) — physical pins 26/27 and 36/3.
 
 ## 8. Joystick and four push buttons — six-GPIO two-phase matrix
 

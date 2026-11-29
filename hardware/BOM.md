@@ -12,7 +12,7 @@
 | Salvaged miniature speaker | Voice output | Disconnected DC resistance measured 8.7 ohms; nominal impedance/power rating not confirmed from marking |
 | DRV2605L breakout | I2C haptic controller | Present; previously identified successfully and user reported motor vibration |
 | 1027 coin ERM vibration motor | Haptic actuator | Present; voltage/current rating and combined regulator headroom still to verify |
-| GY-521 / MPU6050 breakout | Accelerometer and gyroscope | Visually identified from board marking; not yet tested on shared I2C bus |
+| ITG/MPU6050 motion breakout (GY-521-style header expected) | 3-axis accelerometer + 3-axis gyroscope | Builder reports ITG/MPU6050 marking. Exact breakout revision/regulator/pull-ups unverified. See [component note](../component-tests/mpu6050/README.md). Planned: one 3V3 feed to VCC; AD0 to GND for address 0x68. Not yet tested on shared I2C bus |
 | RTC | Timekeeping | No RTC appears in the standard HAT V4 manual/schematic supplied. Treat any RTC as a separate module until its actual part number/board is identified |
 | 2.54 mm perfboard, headers, insulated wire | Prototype wiring | Present; colour convention documented in [hardware/WIRING_PLAN.md](WIRING_PLAN.md) |
 | Multimeter | Electrical checks | Required for continuity, resistance and voltage checks |
