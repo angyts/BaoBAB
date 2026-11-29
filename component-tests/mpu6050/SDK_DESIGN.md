@@ -124,13 +124,14 @@ SDK design requirements:
 - [x] Datasheet and register map reviewed.
 - [x] Address plan checked against DRV2605L.
 - [x] MicroPython diagnostic script prepared.
-- [ ] WHO_AM_I = 0x68 on hardware.
-- [ ] Repeated stable identity reads.
+- [x] WHO_AM_I = 0x68 on Baochip MicroPython hardware.
+- [ ] Repeated stable identity reads (ten WHO_AM_I reads; not yet captured for MPU).
 - [ ] Correct VCC and sensor-rail voltage measured.
 - [ ] SDA/SCL idle voltage and pull-up equivalent measured.
-- [ ] Wake and configuration readback pass.
-- [ ] Raw accelerometer/temperature/gyro samples plausible.
-- [ ] Motion changes readings on all three axes.
+- [x] Wake operation: PWR_MGMT_1 0x40 -> 0x01 readback.
+- [x] Default configuration readback: CONFIG 0x00, SMPLRT_DIV 0x00, GYRO_CONFIG 0x00, ACCEL_CONFIG 0x00, USER_CTRL 0x00.
+- [x] Plausible raw accelerometer/temperature/gyroscope burst.
+- [x] Motion caused substantial changes in raw acceleration snapshots; controlled individual X/Y/Z axis validation remains pending.
 - [ ] Datasheet self-test passes.
 - [ ] Noise, bias, sample-rate and FIFO/interrupt qualification.
 

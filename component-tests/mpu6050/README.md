@@ -128,8 +128,11 @@ Do not change calibration, full-scale ranges or DMP settings in the initial smok
 - [ ] Module VCC and regulated sensor-rail voltage measured.
 - [ ] SDA/SCL pull-up HIGH level and combined resistance checked.
 - [ ] AD0-to-GND continuity checked.
-- [ ] WHO_AM_I reads 0x68 on the BaoBAB MicroPython bus.
-- [ ] 14-byte sample changes plausibly when the board is moved.
+- [x] WHO_AM_I read returned 0x68 on the Baochip MicroPython I2C0 bus.
+- [x] PWR_MGMT_1 changed from 0x40 (sleep) to 0x01 (awake) and read back correctly.
+- [x] Default CONFIG, SMPLRT_DIV, GYRO_CONFIG and ACCEL_CONFIG were read; gyro/accel ranges were 0x00 (default ±250 dps / ±2g).
+- [x] 14-byte sensor burst returned plausible signed accelerometer, temperature and gyroscope values.
+- [x] Two movement snapshots showed substantial raw acceleration changes; controlled per-axis validation remains pending.
 - [ ] Offset calibration and axis mapping documented.
 
 ## References
