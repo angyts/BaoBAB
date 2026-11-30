@@ -157,20 +157,46 @@ Do not connect VIN or run tone playback until:
 
 When the source is ready, connect GND and the three signal wires with power OFF; then power the amplifier from 3.3V. Start with a short, low-level test, not a continuously looping tone. Keep the GAIN strap unchanged initially. Stop if the module or speaker heats, distorts abnormally, or the rail droops.
 
-## 9. Acceptance record to fill
+## 9. Bench results — 2026-11-30
+
+The builder reports that the DC voltage and continuity checks passed for the three candidate pins and temporary wiring. Exact numerical voltages were not supplied, so this log records pass/fail only and does not invent readings.
+
+MicroPython output:
+
+```text
+DIN: 0
+LRC: 0
+BCLK: 0
+...
+bclk.value() -> 1
+```
+
+The user then probed the current firmware:
+
+```text
+I2S available: False
+PWM available: True
+```
+
+The machine module exports I2C, PWM, Pin, RTC, SPI, SoftI2C, SoftSPI, WDT and other runtime functions, but no I2S class. This proves that this MicroPython build does not expose a native `machine.I2S` API. It does not rule out the SoC's separate UDMA I2S peripheral being driven by Xous firmware, nor does it provide an I2S stream from Python GPIO.
+
+The static GPIO and continuity tests establish DC pin operation and wire continuity only. They do not establish I2S waveform timing or audio output.
+
+## 10. Acceptance record to fill
 
 | Item | Result |
 |---|---|
 | Current MicroPython firmware/build | Pending |
-| PC8 / pin 7 LOW voltage | Pending |
-| PC8 / pin 7 HIGH voltage | Pending |
-| PC10 / pin 5 LOW voltage | Pending |
-| PC10 / pin 5 HIGH voltage | Pending |
-| PC11 / pin 4 LOW voltage | Pending |
-| PC11 / pin 4 HIGH voltage | Pending |
-| Signal-wire continuity (power off) | Pending |
-| Cross-signal / rail shorts (power off) | Pending |
-| `machine.I2S` availability | Pending |
+| PC8 / pin 7 LOW voltage | User reports passed; numeric voltage not recorded |
+| PC8 / pin 7 HIGH voltage | User reports passed; numeric voltage not recorded |
+| PC10 / pin 5 LOW voltage | User reports passed; numeric voltage not recorded |
+| PC10 / pin 5 HIGH voltage | User reports passed; numeric voltage not recorded |
+| PC11 / pin 4 LOW voltage | User reports passed; numeric voltage not recorded |
+| PC11 / pin 4 HIGH voltage | User reports passed; numeric voltage not recorded |
+| Signal-wire continuity (power off) | User reports passed |
+| Cross-signal / rail shorts (power off) | User reports continuity checks passed; individual resistance readings not recorded |
+| `machine.I2S` availability | **False** in current MicroPython firmware |
+| `machine.PWM` availability | **True** in current MicroPython firmware |
 | Measured BCLK/LRCLK/DIN waveform | Pending |
 | Audible low-level test | Pending |
 
