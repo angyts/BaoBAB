@@ -52,7 +52,8 @@ def verify_log(text: str) -> dict[str, int]:
     fifo_refill_pauses = 0
     last_bclk_cycle: int | None = None
     last_bclk_level: int | None = None
-    ws_at_last_fall: int | None = None
+    ws_before_last_fall: int | None = None
+    ws_after_last_fall: int | None = None
 
     for cycle in sorted(grouped):
         changes = grouped[cycle]
@@ -88,15 +89,26 @@ def verify_log(text: str) -> dict[str, int]:
                 # every stereo frame. That frame-boundary low interval is
                 # longer than an ordinary in-slot low pulse even when FIFO
                 # data is already available. Validate it separately.
-                # The interval immediately BEFORE edge 64, 128, ... is the
-                # stereo-frame boundary. Classify using the upcoming edge
-                # number, not the count of already-observed edges.
-                at_frame_boundary = current_rising_edge_number % 64 == 0
+                # The boundary interval is between rising edges 64 and 65
+                # (128 and 129, ...). The WS transition from right to left is
+                # applied at the BCLK falling edge that starts the next
+                # delay-bit low phase, so inspect the WS value both before and
+                # after that same-cycle GPIO update.
+                at_frame_boundary = (
+                    current_rising_edge_number > 1
+                    and (current_rising_edge_number - 1) % 64 == 0
+                )
                 if at_frame_boundary:
-                    if ws_at_last_fall != 1 or state[WS] != 0 or state[DIN] != 0:
+                    if (
+                        ws_before_last_fall != 1
+                        or ws_after_last_fall != 0
+                        or state[WS] != 0
+                        or state[DIN] != 0
+                    ):
                         raise AssertionError(
                             f"Invalid stereo-frame boundary ({duration} cycles): "
-                            f"WS at preceding BCLK fall={ws_at_last_fall}, "
+                            f"WS before boundary fall={ws_before_last_fall}, "
+                            f"WS after boundary fall={ws_after_last_fall}, "
                             f"WS at next BCLK rise={state[WS]}, DIN={state[DIN]}"
                         )
                     if duration > MAX_ALLOWED_BATCH_PAUSE:
@@ -116,7 +128,8 @@ def verify_log(text: str) -> dict[str, int]:
         elif old == 1 and new == 0:
             if last_bclk_cycle is not None and last_bclk_level == 1:
                 high_pulses.append(cycle - last_bclk_cycle)
-            ws_at_last_fall = state[WS]
+            ws_before_last_fall = before[WS]
+            ws_after_last_fall = state[WS]
 
         last_bclk_cycle = cycle
         last_bclk_level = new
