@@ -11,10 +11,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 from typing import Callable
 
@@ -101,6 +99,7 @@ def run_case(
     root: Path,
     output_dir: Path,
     predicate: Callable[[str], None] | None = None,
+    expected_fifo_refill_pauses: int = 0,
 ) -> tuple[bool, str]:
     config_path = output_dir / f"{name}.json"
     log_path = output_dir / f"{name}.log"
@@ -127,6 +126,11 @@ def run_case(
         return False, "internal runner error: no waveform patterns or result predicate"
     try:
         result = verify_log(text, patterns)
+        if result["fifo_refill_pauses"] != expected_fifo_refill_pauses:
+            raise AssertionError(
+                f"FIFO refill pauses {result['fifo_refill_pauses']} != "
+                f"expected {expected_fifo_refill_pauses}"
+            )
         token = result_token(text)
         if token is None:
             raise AssertionError("BIO completion FIFO returned no token")
@@ -174,22 +178,24 @@ def main() -> int:
         results.append((f"single-frame {name}", ok, detail))
         print(f"[{'PASS' if ok else 'FAIL'}] single-frame {name}: {detail}")
 
-    # 2. Seven consecutive low-amplitude 440 Hz PCM samples in one FIFO fill.
-    # This validates the PCM bitstream, not audible speaker output.
+    # 2. One 64-sample, peak-512 segment of a 440 Hz sine at 48 kHz.
+    # The current kernel's max frame count is 64; feed seven-word FIFO chunks.
+    # This is a digital PCM serialization test, not a claim of audible sound.
     tone = [
-        ("tone440", round(512 * math.sin(2 * math.pi * 440 * n / 48_000)))
-        for n in range(7)
+        (f"tone440-{n}", round(512 * math.sin(2 * math.pi * 440 * n / 48_000)))
+        for n in range(64)
     ]
     ok, detail = run_case(
-        "tone440-seven-frame-window",
-        single_batch_config(tone, args.binary),
+        "tone440-64-sample-stream",
+        make_config(FCLK_MHZ, QUANTUM_HZ, 7, patterns=tone),
         tone,
         sim=sim,
         root=root,
         output_dir=output_dir,
+        expected_fifo_refill_pauses=9,
     )
-    results.append(("440 Hz PCM sample window", ok, detail))
-    print(f"[{'PASS' if ok else 'FAIL'}] 440 Hz PCM sample window: {detail}")
+    results.append(("64-sample 440 Hz PCM stream", ok, detail))
+    print(f"[{'PASS' if ok else 'FAIL'}] 64-sample 440 Hz PCM stream: {detail}")
 
     # 3. Deliberately starve FIFO1 between two frames. The same waveform
     # verifier checks the sample order and legal LOW-clock resume boundary.
@@ -201,6 +207,7 @@ def main() -> int:
         sim=sim,
         root=root,
         output_dir=output_dir,
+        expected_fifo_refill_pauses=1,
     )
     results.append(("FIFO starvation/resume", ok, detail))
     print(f"[{'PASS' if ok else 'FAIL'}] FIFO starvation/resume: {detail}")
@@ -215,6 +222,7 @@ def main() -> int:
         sim=sim,
         root=root,
         output_dir=output_dir,
+        expected_fifo_refill_pauses=5,
     )
     results.append(("40-pattern chunked stream", ok, detail))
     print(f"[{'PASS' if ok else 'FAIL'}] 40-pattern chunked stream: {detail}")
@@ -227,6 +235,8 @@ def main() -> int:
                 raise AssertionError(
                     f"frame count {expected}: expected BAD_FRAME_COUNT, got {token}"
                 )
+            if re.search(r"gpio_out\[27\]:", text):
+                raise AssertionError("invalid frame count unexpectedly toggled BCLK")
         ok, detail = run_case(
             f"invalid-frame-count-{count}",
             invalid_count_config(count, args.binary),
