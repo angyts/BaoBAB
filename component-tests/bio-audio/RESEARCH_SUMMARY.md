@@ -378,3 +378,20 @@ Implementation source in the same directory includes BIO clock, PCM audio, GPIO 
 
 ### Amplifier
 - https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98357A-MAX98357B.pdf
+
+
+## 11. Community guidance and BIO I2S simulator
+
+A 26 November discussion supplied by the user adds an important distinction:
+- Armstrong Subero recommends PWM plus a low-pass filter and an analogue-input amplifier as a simple low-cost audio-out path for beeps/tones/voice prompts.
+- Bunnie clarifies that the dedicated UDMA I2S pins are not bonded out in the Baochip package, but BIO can generate I2S on suitable Port B/Port C pins. He points to https://github.com/baochip/bio-sim/tree/main/sw/i2s.
+
+The linked `bio-sim/sw/i2s` example was inspected. It is an **I2S receiver**: BIO drives WS/BCLK, configures SD as input, samples it through x21, and writes captured words to FIFO0. Its Python client emulates an external I2S microphone. It is a reference for BIO clocks, Philips I2S alignment and simulation, but not a drop-in speaker transmitter. For MAX98357A playback, BIO must drive all three signals (BCLK, LRCLK/WS and DIN/SD) as outputs.
+
+The user's current PC8/PC10/PC11 Port C wiring remains consistent with the BIO-based approach. The PWM alternative would require an analogue-input amplifier; the existing MAX98357A expects digital I2S and must not be fed filtered PWM as though it were an analogue input.
+
+### Revised one-flash workflow
+
+Make bio-sim simulation a required pre-flash gate: simulate all-zero, all-one, 0x55, 0xAA, walking-one, walking-zero and PRBS patterns; verify constant bit-cell timing, balanced BCLK high/low duration, 32-bit slots, 64 clocks per stereo frame, one-bit I2S delay, MSB-first order and exact reconstructed samples. Run the BIO erratum checker on generated assembly.
+
+Then include a bounded `i2sdiag` command suite in one Xous firmware build: resource/pin tests, clock lifecycle, deterministic patterns, internal timing/pad sampling, conservative short tones, a sequential selftest and report command. Every target test needs bounded FIFO waits/timeouts and reliable stop/deinit/pin-clear/resource-release cleanup. Internal checks must never be described as proof of the physical waveform at the MAX98357A or of audible sound.
