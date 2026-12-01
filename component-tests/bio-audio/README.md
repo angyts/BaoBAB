@@ -4,6 +4,45 @@
 
 **Status (updated 2026-12-01):** clock-only BIO test completed; GPIO pad readback passed 4/4; user reports all three static far-end line-hold voltage checks passed; BIO 440 Hz PCM/FIFO path completed and released resources, but user heard no audible sound at PCM amplitudes 512, 1024, 2048 and 4096. Dynamic I2S waveforms have not been measured. See [RESEARCH_SUMMARY.md](RESEARCH_SUMMARY.md) for the consolidated test ledger and architecture decisions.
 
+## Unified multi-backend audio suite
+
+The unified console command is implemented in `audiosuite_cmd.rs`. Install it once into the local Xous checkout (the existing BIO-I2S audio modules must already be installed):
+
+```bash
+cd ~/Documents/Code/BaoBAB
+git pull
+
+cd ~/Documents/Code/xous-core
+python3 ~/Documents/Code/BaoBAB/component-tests/bio-audio/install_audiosuite.py "$PWD"
+git diff --check
+git status --short
+git diff
+cargo xtask dabao dabao-console
+```
+
+This makes one Xous image with the following command surface:
+
+```text
+audiosuite help
+audiosuite status
+audiosuite all
+audiosuite bio-i2s
+audiosuite udma-i2s
+audiosuite pwm
+audiosuite bio-pwm
+audiosuite gpio-tone
+```
+
+`audiosuite all` makes one bounded attempt through the currently wired BIO-I2S / MAX98357A path, then reports every other backend. The output states `TRANSFER COMPLETE` when the BIO FIFO/kernel work completes; it explicitly does **not** label that as audible success. A human listening check and preferably a scope/logic-analyser capture are still required.
+
+The other backends currently report `SKIP` with their precise prerequisite:
+- UDMA-I2S: no Xous TX driver and dedicated master-pad header routing is unverified.
+- Hardware PWM: requires a PB1 PWM output, RC low-pass and an analogue-input amplifier. It cannot drive the MAX98357A's digital DIN input.
+- BIO-PWM: requires a validated BIO PWM generator, free output pin, filter and analogue amplifier.
+- GPIO tone: requires a separate safe output and suitable piezo/amplifier; never connect a speaker directly to a GPIO.
+
+**One firmware, one `audiosuite all` run; unavailable backends are not silently counted as passes.** This first command integration does not claim all five audio output engines are implemented. It provides the common CLI and a usable current-hardware BIO-I2S attempt while identifying which backend code and hardware support remain to be added.
+
 ## 1. Verified wiring
 
 | MAX98357A | Dabao |
