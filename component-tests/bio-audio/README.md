@@ -474,3 +474,19 @@ Interpretation:
 - The earlier source audit identified non-uniform, data-dependent instruction timing in the BIO serializer. Therefore valid BCLK pulse widths, duty cycle and DIN setup/hold at the MAX98357A input remain unverified.
 
 **Do not increase the PCM amplitude or repeatedly run louder tones yet.** The next decisive test is to capture BCLK, LRCLK and DIN at the MAX98357A input pins during playback with an oscilloscope or logic analyser. Verify the actual clock frequency, duty cycle, 32-bit channel slots, I2S one-bit data delay, and stable DIN around the sampling edge. If no analyser is available, the current multimeter can only check static levels and cannot validate MHz I2S timing. A quiet-room listening check at the same low amplitude may help distinguish masking by ambient noise, but a negative result still cannot distinguish software timing from amplifier configuration or speaker problems.
+
+
+## 21. Quiet-environment repeat — still no audible output (2026-12-01)
+
+The user repeated the bounded `i2sclock tone440 512` attempt and still could not hear sound. This follows the previously recorded successful software completion and resource release. Audible output remains **not working / not confirmed**; do not attribute the silence solely to ambient noise.
+
+The current transmitter source (`i2s_audio_kernel.rs`) contains data-dependent control flow inside each serial bit cell:
+
+- `and` + `beq` followed by either the one-bit path (`mv x22`; `j`) or zero-bit path (`mv x23`).
+- Both paths then proceed to the BCLK rising edge, but they have different instruction counts.
+- Consequently, the time from one BCLK edge to the next is data-dependent; the serializer does not establish a fixed, balanced bit period.
+- The reported BCLK/LRCLK are calculated from the target quantum/divider and must not be treated as measured frequencies.
+
+The MAX98357A samples serial data on the BCLK rising edge and requires standard I2S framing, including a one-BCLK delay after the LRCLK transition. A completed FIFO transfer is not proof that these electrical timing requirements are met. See the Analog Devices datasheet: https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98357A-MAX98357B.pdf
+
+**Decision:** no further amplitude increases or repeated playback attempts until the serializer timing is corrected and/or the live signals are captured with a logic analyser/oscilloscope. A multimeter cannot validate MHz BCLK pulse widths or DIN setup/hold. Before future playback, remeasure SD_MODE to amplifier GND because earlier reported SD_MODE readings in the session were inconsistent (0.27 V and 1.5 V); determine the board's actual state against the breakout schematic/datasheet rather than guessing.
