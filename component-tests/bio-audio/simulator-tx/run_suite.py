@@ -261,7 +261,7 @@ def main() -> int:
         ],
     }
     summary_path = output_dir / "summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\\n")
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"\\nSUITE RESULT: {passed}/{len(results)} cases passed")
     print(f"Machine-readable summary: {summary_path}")
     print(f"Detailed logs: {output_dir}")
