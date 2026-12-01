@@ -26,13 +26,14 @@ mkdir -p bio-sim/sw/i2s_tx
 cp BaoBAB/component-tests/bio-audio/simulator-tx/main.c bio-sim/sw/i2s_tx/main.c
 
 cd bio-sim/sw
-python3 -m ziglang build -Dmodule=i2s_tx -Demit-listing=true
+python3 -m ziglang build -Dmodule=i2s_tx -Demit-listing=false
 
 python3 ~/Documents/Code/BaoBAB/component-tests/bio-audio/simulator-tx/generate_config.py \\
   --output ~/Documents/Code/bio-sim/configs/baobab-i2s-tx.jsonc
 
 cd ~/Documents/Code/bio-sim
-./container-run configs/baobab-i2s-tx.jsonc 2>&1 | tee /tmp/baobab-i2s-tx.log
+./container-run configs/baobab-i2s-tx.jsonc \
+  > /tmp/baobab-i2s-tx.log 2> /tmp/baobab-i2s-tx-progress.log
 \`\`\`
 
 Use \`./simulate\` instead of \`./container-run\` if you built the local Verilator executable.
@@ -53,8 +54,9 @@ The self-test validates only the Python verifier. A real simulator pass is requi
 3. One zero I2S delay bit after every WS transition.
 4. Exact MSB-first reconstruction of all supplied sample patterns.
 5. Fifteen zero pad bits after each 16-bit sample.
-6. BCLK intervals uniform within one PCLK divider quantum.
-7. High/low intervals balanced within one PCLK divider quantum.
+6. BCLK high-pulse widths are consistent within two fclk cycles.
+7. BCLK low-pulse widths within each frame are consistent within two fclk cycles.
+8. Any FIFO refill pause occurs with BCLK held LOW, WS changing from right (1) to left (0), and DIN low. The verifier reports these frame-boundary pauses separately; they are harness gaps, not continuous audio output.
 
 The target quantum defaults to 6.144 MHz: ideal BCLK 3.072 MHz and ideal LRCLK 48 kHz for 64 BCLK periods/frame. The simulator trace—not the requested divider—decides whether those values are achieved.
 
