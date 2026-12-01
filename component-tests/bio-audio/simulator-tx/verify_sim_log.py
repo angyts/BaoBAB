@@ -15,9 +15,11 @@ EVENT_RE = re.compile(
     r"\[mon\]\s+cyc=(\d+).*gpio_out\[(24|26|27)\]:\s*([01])\s*->\s*([01])"
 )
 BCLK, WS, DIN = 27, 26, 24
-MAX_NORMAL_HALF_CYCLE = 250
+EXPECTED_QUANTUM_CYCLES = 114  # ceil(700 MHz / 6.144 MHz)
+FRAME_BOUNDARY_QUANTUMS = 2
 MAX_ALLOWED_BATCH_PAUSE = 20_000
 PULSE_TOLERANCE_CYCLES = 2
+FRAME_BOUNDARY_TOLERANCE_CYCLES = 4
 MIN_PULSE_CYCLES = 11  # 15 ns at 700 MHz.
 
 
@@ -58,9 +60,10 @@ def verify_log(
     last_bclk_cycle: int | None = None
     last_bclk_level: int | None = None
     ws_before_last_fall: int | None = None
-    ws_high_seen_before_clock = False
-    ws_fell_after_initial_high = False
+    ws_high_cycle: int | None = None
+    ws_fall_cycle: int | None = None
     falling_edges = 0
+    frame_boundary_normal: list[int] = []
 
     for cycle in sorted(grouped):
         changes = grouped[cycle]
@@ -82,9 +85,9 @@ def verify_log(
         for pin, old, new in changes:
             if pin == WS:
                 if old == 0 and new == 1:
-                    ws_high_seen_before_clock = True
-                elif old == 1 and new == 0 and ws_high_seen_before_clock:
-                    ws_fell_after_initial_high = True
+                    ws_high_cycle = cycle
+                elif old == 1 and new == 0 and ws_high_cycle is not None:
+                    ws_fall_cycle = cycle
             state[pin] = new
 
         bclk_changes = [(old, new) for pin, old, new in changes if pin == BCLK]
@@ -95,10 +98,14 @@ def verify_log(
         if old == 0 and new == 1:
             current_rising_edge_number = len(observed) + 1
             if current_rising_edge_number == 1 and require_startup_ws:
-                if not ws_high_seen_before_clock or not ws_fell_after_initial_high:
+                if (
+                    ws_high_cycle is None
+                    or ws_fall_cycle is None
+                    or not (ws_high_cycle < ws_fall_cycle < cycle)
+                ):
                     raise AssertionError(
-                        "Startup framing: LRCLK must be observed HIGH, then LOW "
-                        "before the first BCLK rising edge"
+                        "Startup framing: LRCLK must transition LOW->HIGH->LOW "
+                        "strictly before the first BCLK rising edge"
                     )
             observed.append((state[WS], state[DIN]))
             if last_bclk_cycle is not None and last_bclk_level == 0:
@@ -127,18 +134,27 @@ def verify_log(
                             f"WS before park fall={ws_before_last_fall}, "
                             f"WS at next BCLK rise={state[WS]}, DIN={state[DIN]}"
                         )
-                    if duration > MAX_ALLOWED_BATCH_PAUSE:
-                        raise AssertionError(
-                            f"Frame-boundary low interval too long: {duration} cycles"
-                        )
                     frame_boundary_gaps += 1
-                    if duration > MAX_NORMAL_HALF_CYCLE:
+                    nominal_boundary = FRAME_BOUNDARY_QUANTUMS * EXPECTED_QUANTUM_CYCLES
+                    if duration > nominal_boundary + FRAME_BOUNDARY_TOLERANCE_CYCLES:
+                        if duration > MAX_ALLOWED_BATCH_PAUSE:
+                            raise AssertionError(
+                                f"FIFO frame-boundary pause too long: {duration} cycles"
+                            )
                         fifo_refill_pauses += 1
+                    else:
+                        if abs(duration - nominal_boundary) > FRAME_BOUNDARY_TOLERANCE_CYCLES:
+                            raise AssertionError(
+                                f"Unexpected frame-boundary low interval: {duration} cycles; "
+                                f"expected about {nominal_boundary}"
+                            )
+                        frame_boundary_normal.append(duration)
                 else:
-                    if duration > MAX_NORMAL_HALF_CYCLE:
+                    if abs(duration - EXPECTED_QUANTUM_CYCLES) > PULSE_TOLERANCE_CYCLES:
                         raise AssertionError(
-                            f"Unexpected low-clock pause inside I2S frame "
-                            f"({duration} cycles at edge {len(observed)})"
+                            f"Unexpected in-frame BCLK LOW interval {duration} cycles; "
+                            f"expected {EXPECTED_QUANTUM_CYCLES} +/- "
+                            f"{PULSE_TOLERANCE_CYCLES}"
                         )
                     low_pulses.append(duration)
         elif old == 1 and new == 0:
@@ -170,13 +186,17 @@ def verify_log(
 
     if not high_pulses or not low_pulses:
         raise AssertionError("Insufficient normal BCLK pulse measurements")
-    if max(high_pulses) - min(high_pulses) > PULSE_TOLERANCE_CYCLES:
+    bad_high = [p for p in high_pulses if abs(p - EXPECTED_QUANTUM_CYCLES) > PULSE_TOLERANCE_CYCLES]
+    if bad_high:
         raise AssertionError(
-            f"BCLK high pulse varies: {min(high_pulses)}..{max(high_pulses)} fclk cycles"
+            f"BCLK HIGH pulse outside {EXPECTED_QUANTUM_CYCLES} +/- "
+            f"{PULSE_TOLERANCE_CYCLES} cycles: min={min(high_pulses)}, max={max(high_pulses)}"
         )
-    if max(low_pulses) - min(low_pulses) > PULSE_TOLERANCE_CYCLES:
+    bad_low = [p for p in low_pulses if abs(p - EXPECTED_QUANTUM_CYCLES) > PULSE_TOLERANCE_CYCLES]
+    if bad_low:
         raise AssertionError(
-            f"BCLK low pulse varies: {min(low_pulses)}..{max(low_pulses)} fclk cycles"
+            f"BCLK LOW pulse outside {EXPECTED_QUANTUM_CYCLES} +/- "
+            f"{PULSE_TOLERANCE_CYCLES} cycles: min={min(low_pulses)}, max={max(low_pulses)}"
         )
     if min(high_pulses) < MIN_PULSE_CYCLES or min(low_pulses) < MIN_PULSE_CYCLES:
         raise AssertionError(
@@ -194,7 +214,10 @@ def verify_log(
         "bclk_high_pulses": len(high_pulses),
         "bclk_low_pulses": len(low_pulses),
         "frame_boundary_low_intervals": frame_boundary_gaps,
+        "normal_frame_boundary_intervals": len(frame_boundary_normal),
         "fifo_refill_pauses": fifo_refill_pauses,
+        "frame_boundary_low_min_fclk": min(frame_boundary_normal) if frame_boundary_normal else 0,
+        "frame_boundary_low_max_fclk": max(frame_boundary_normal) if frame_boundary_normal else 0,
         "bclk_high_median_fclk": high_median,
         "bclk_low_median_fclk": low_median,
         "duty_high_percent": high_median * 100 // (high_median + low_median),
@@ -204,6 +227,7 @@ def verify_log(
 def synthetic_log() -> str:
     """Synthetic verifier test: five safe batch gaps and same-cycle pin changes."""
     cycle = 0
+    quantum = EXPECTED_QUANTUM_CYCLES
     # The verifier models reset GPIO output as all-low. The real program
     # explicitly moves WS/LRCLK HIGH before the first FIFO word is consumed.
     state = {BCLK: 0, WS: 0, DIN: 0}
@@ -231,7 +255,7 @@ def synthetic_log() -> str:
                 # Match emit_bit(): lower BCLK and establish DIN/WS first.
                 # At the first bit of a slot, WS may change while BCLK is
                 # already LOW; only after another quantum does BCLK rise.
-                cycle += 100
+                cycle += quantum
                 record(BCLK, 0)
                 record(DIN, bit)
                 record(WS, ws)
@@ -254,7 +278,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.self_test:
         report = verify_log(synthetic_log())
-        print("Verifier self-test: PASS (40 complete frames, 39 frame boundaries, 5 FIFO refill gaps)")
+        print("Verifier self-test: PASS (40 frames, 39 normal frame boundaries, 5 FIFO refill gaps)")
         print(report)
         return
     if not args.log:
