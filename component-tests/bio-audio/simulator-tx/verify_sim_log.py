@@ -80,6 +80,7 @@ def verify_log(text: str) -> dict[str, int]:
         old, new = bclk_changes[0]
 
         if old == 0 and new == 1:
+            completed_edges_before_this_rise = len(observed)
             observed.append((state[WS], state[DIN]))
             if last_bclk_cycle is not None and last_bclk_level == 0:
                 duration = cycle - last_bclk_cycle
@@ -87,7 +88,7 @@ def verify_log(text: str) -> dict[str, int]:
                 # every stereo frame. That frame-boundary low interval is
                 # longer than an ordinary in-slot low pulse even when FIFO
                 # data is already available. Validate it separately.
-                at_frame_boundary = len(observed) % 64 == 0
+                at_frame_boundary = completed_edges_before_this_rise > 0 and completed_edges_before_this_rise % 64 == 0
                 if at_frame_boundary:
                     if ws_at_last_fall != 1 or state[WS] != 0 or state[DIN] != 0:
                         raise AssertionError(
