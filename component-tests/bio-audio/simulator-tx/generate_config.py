@@ -28,8 +28,8 @@ def make_config(
         raise ValueError("chunk_frames must be between 1 and 7 (FIFO sample depth)")
     if not pattern_list:
         raise ValueError("patterns must not be empty")
-    if len(pattern_list) > 64:
-        raise ValueError("the current BIO probe accepts at most 64 frames")
+    if len(pattern_list) > 128:
+        raise ValueError("the current BIO probe accepts at most 128 frames")
     fclk_hz = int(round(fclk_mhz * 1_000_000))
     qperiod = math.ceil(fclk_hz / quantum_hz)
     commands: list[dict] = [
