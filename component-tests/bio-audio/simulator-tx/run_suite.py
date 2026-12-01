@@ -195,7 +195,7 @@ def main() -> int:
         expected_fifo_refill_pauses=15,
     )
     results.append(("110-sample 440 Hz PCM cycle", ok, detail))
-    print(f"[{'PASS' if ok else 'FAIL'}] 64-sample 440 Hz PCM stream: {detail}")
+    print(f"[{'PASS' if ok else 'FAIL'}] 110-sample 440 Hz PCM cycle: {detail}")
 
     # 3. Deliberately starve FIFO1 between two frames. The same waveform
     # verifier checks the sample order and legal LOW-clock resume boundary.
