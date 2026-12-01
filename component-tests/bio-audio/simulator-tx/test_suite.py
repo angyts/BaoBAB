@@ -74,10 +74,11 @@ class ConfigAndVerifierTests(unittest.TestCase):
             if command["cmd"] == "fifo_write"
         )
         self.assertEqual(first_data_write["data"], [64])
-        sample_batches = [
+        fifo_writes = [
             command["data"] for command in cfg["commands"]
-            if command["cmd"] == "fifo_write" and len(command["data"]) > 1
+            if command["cmd"] == "fifo_write"
         ]
+        sample_batches = fifo_writes[1:]  # skip the frame-count control word
         self.assertEqual([len(batch) for batch in sample_batches],
                          [7, 7, 7, 7, 7, 7, 7, 7, 7, 1])
 
