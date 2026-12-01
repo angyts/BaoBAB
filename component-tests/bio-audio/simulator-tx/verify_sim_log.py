@@ -259,11 +259,11 @@ def synthetic_log() -> str:
                 record(BCLK, 0)
                 record(DIN, bit)
                 record(WS, ws)
-                cycle += 100
+                cycle += quantum
                 record(BCLK, 1)
 
         # In the real probe BCLK is parked LOW after each completed frame.
-        cycle += 100
+        cycle += quantum
         record(BCLK, 0)
         if (frame_index + 1) % 7 == 0 and frame_index + 1 < len(PATTERNS):
             cycle += 1_500  # bounded FIFO refill gap while BCLK remains LOW
