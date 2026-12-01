@@ -254,3 +254,24 @@ Invalid frame-count coverage now tests 0 and 129 (just above MAX_FRAMES=128). Th
 
 
 The 2026-12-01 revision supersedes the earlier 64-sample/invalid-65 descriptions above: the current C probe accepts up to 128 frames, the tone vector is 110 samples, and the invalid upper-bound test is 129.
+
+
+## 26. Test-suite log review — 2026-12-01
+
+The uploaded `baobab-i2s-suite.zip` contained all 45 case logs and progress logs. Independent analysis found:
+
+- The two invalid-frame-count cases (0 and 129) returned `0xBAD00001` and emitted no BCLK edges. These are the two passing cases reported in the user's 2/45 result.
+- All 40 isolated single-frame pattern cases emitted exactly 64 BCLK rising and 64 falling edges. LRCLK startup was observed as LOW→HIGH→LOW before the first BCLK rising edge, and DIN/LRCLK sampled on all 64 rising edges exactly reconstructed the requested 16-bit sample in both 32-bit slots. The data/framing path therefore passed for these isolated cases.
+- All 40 isolated pattern cases failed BCLK pulse timing: HIGH pulse widths ranged from 49 to 115 fclk cycles; LOW pulse widths ranged from 61 to 115 cycles. The anomaly positions were the same across all 40 sample patterns, indicating loop/scheduling latency rather than a sample-value-specific data error. A median of 114 cycles does not make these traces acceptable.
+- The deliberate two-frame starvation case produced 128 rising and falling edges (both frames' edge counts), but its pulse timing remains subject to the same strict verifier and is not a pass.
+- The 110-sample tone and 40-pattern chunked logs were generated with the first sample batch written **after** the BIO core's `start` command. In those logs, BCLK toggled at cycle 1 before the expected WS startup transitions. This was a test-harness ordering flaw: the single-frame and FIFO-starvation configs preload their data before `start`, and their startup sequence is correct. The streaming generator is corrected to preload its first sample batch before starting the BIO core.
+- The 110-sample run produced 7,026/7,040 rising edges: its first seven-frame batch produced 448 edges, the next fourteen seven-frame batches produced 447 each, and the final five-frame batch produced 320. The 40-pattern run similarly produced 448 edges in its first seven-frame window, 447 in each of the next four windows, and 320 in the final five-frame window. The per-window budget is increased from 32 to 34 quantum periods (one additional full BCLK period) to cover the repeatable one-edge shortfall. This is a test-run budget correction, not a claim that the BIO serializer is fixed.
+- The runner now writes `summary.json` in the output directory, so the case-by-case pass/fail result and first failure reason are retained alongside the individual logs.
+
+### Engineering conclusion
+
+The single-frame traces show data/framing can be correct when the sample is preloaded, but the bit-cell timing is not deterministic. The C loop performs loop-counter/sample-shift work between the HIGH GPIO update of one bit and the LOW update of the next bit. The existing compiler barrier only precomputes the current bit's LOW/HIGH GPIO words; it does not precompute the *next* bit before the current BCLK rising edge. The BIO kernel should be redesigned to pipeline the next DIN/WS value before raising BCLK, or use a fixed instruction schedule/explicit BIO assembly. Do not weaken the pulse-width acceptance criteria.
+
+The streaming trace's missing initial LRCLK transition is attributed to the observed runner command order and will be checked again after preloading the first chunk before `start`. The 34-quantum run budget must also be re-evaluated against the fresh trace.
+
+No physical firmware was flashed as part of this test run. The transmitter remains unqualified for audible playback.
