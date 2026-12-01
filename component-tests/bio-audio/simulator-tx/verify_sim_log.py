@@ -21,9 +21,9 @@ PULSE_TOLERANCE_CYCLES = 2
 MIN_PULSE_CYCLES = 11  # 15 ns at 700 MHz.
 
 
-def expected_bits() -> list[tuple[int, int]]:
+def expected_bits(patterns: list[tuple[str, int]] = PATTERNS) -> list[tuple[int, int]]:
     result: list[tuple[int, int]] = []
-    for _, sample in PATTERNS:
+    for _, sample in patterns:
         for ws in (0, 1):
             bits = [0]
             bits.extend((sample >> bit) & 1 for bit in range(15, -1, -1))
@@ -32,7 +32,12 @@ def expected_bits() -> list[tuple[int, int]]:
     return result
 
 
-def verify_log(text: str) -> dict[str, int]:
+def verify_log(
+    text: str,
+    patterns: list[tuple[str, int]] = PATTERNS,
+    *,
+    require_startup_ws: bool = True,
+) -> dict[str, int]:
     raw = [
         (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
         for m in EVENT_RE.finditer(text)
@@ -53,6 +58,9 @@ def verify_log(text: str) -> dict[str, int]:
     last_bclk_cycle: int | None = None
     last_bclk_level: int | None = None
     ws_before_last_fall: int | None = None
+    ws_high_seen_before_clock = False
+    ws_fell_after_initial_high = False
+    falling_edges = 0
 
     for cycle in sorted(grouped):
         changes = grouped[cycle]
@@ -72,6 +80,11 @@ def verify_log(text: str) -> dict[str, int]:
                     f"log old={old}, expected={state[pin]}"
                 )
         for pin, old, new in changes:
+            if pin == WS:
+                if old == 0 and new == 1:
+                    ws_high_seen_before_clock = True
+                elif old == 1 and new == 0 and ws_high_seen_before_clock:
+                    ws_fell_after_initial_high = True
             state[pin] = new
 
         bclk_changes = [(old, new) for pin, old, new in changes if pin == BCLK]
@@ -81,6 +94,12 @@ def verify_log(text: str) -> dict[str, int]:
 
         if old == 0 and new == 1:
             current_rising_edge_number = len(observed) + 1
+            if current_rising_edge_number == 1 and require_startup_ws:
+                if not ws_high_seen_before_clock or not ws_fell_after_initial_high:
+                    raise AssertionError(
+                        "Startup framing: LRCLK must be observed HIGH, then LOW "
+                        "before the first BCLK rising edge"
+                    )
             observed.append((state[WS], state[DIN]))
             if last_bclk_cycle is not None and last_bclk_level == 0:
                 duration = cycle - last_bclk_cycle
@@ -123,6 +142,7 @@ def verify_log(text: str) -> dict[str, int]:
                         )
                     low_pulses.append(duration)
         elif old == 1 and new == 0:
+            falling_edges += 1
             if last_bclk_cycle is not None and last_bclk_level == 1:
                 high_pulses.append(cycle - last_bclk_cycle)
             ws_before_last_fall = before[WS]
@@ -130,12 +150,18 @@ def verify_log(text: str) -> dict[str, int]:
         last_bclk_cycle = cycle
         last_bclk_level = new
 
-    expected = expected_bits()
+    expected = expected_bits(patterns)
     if len(observed) != len(expected):
         raise AssertionError(
             f"BCLK rising edges {len(observed)} != {len(expected)} "
-            f"({len(PATTERNS)} frames x 64 clocks)"
+            f"({len(patterns)} frames x 64 clocks)"
         )
+    if falling_edges != len(observed):
+        raise AssertionError(
+            f"BCLK falling edges {falling_edges} != rising edges {len(observed)}"
+        )
+    if state[BCLK] != 0:
+        raise AssertionError("BCLK must finish LOW")
     for index, (got, want) in enumerate(zip(observed, expected)):
         if got != want:
             raise AssertionError(
@@ -161,9 +187,10 @@ def verify_log(text: str) -> dict[str, int]:
     high_median = int(statistics.median(high_pulses))
     low_median = int(statistics.median(low_pulses))
     return {
-        "patterns": len(PATTERNS),
-        "stereo_frames": len(PATTERNS),
+        "patterns": len(patterns),
+        "stereo_frames": len(patterns),
         "bclk_rising_edges": len(observed),
+        "bclk_falling_edges": falling_edges,
         "bclk_high_pulses": len(high_pulses),
         "bclk_low_pulses": len(low_pulses),
         "frame_boundary_low_intervals": frame_boundary_gaps,
