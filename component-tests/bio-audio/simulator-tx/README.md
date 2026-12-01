@@ -67,3 +67,22 @@ If the simulator reports missed quantum deadlines, instruction errata, incorrect
 A simulation pass checks the BIO RTL and program timing model. It does not prove Dabao board routing, jumper integrity, MAX98357A SD_MODE, amplifier operation, analogue output or audible sound. Physical waveform measurement remains necessary for hardware qualification.
 
 Do not flash this experiment. The current working Xous firmware remains unchanged until simulator results and Xous resource/cleanup integration have been reviewed.
+
+
+## First simulator run analysis — 2026-12-01
+
+The first uploaded run log was 5,796 lines. The Verilator simulator completed; the hardware configuration self-test passed, the 48-word BIO program loaded, the fractional clock was configured for 6.144 MHz (reported actual 6.14393 MHz, -11 ppm), and the BIO program returned a completion token in FIFO2. No trap or explicit error was reported.
+
+However, this is **not a passing waveform test**.
+
+The first generated config used `run_cycles = max(350_000, batch_frames * 128 * qperiod * 4)`. For seven-frame batches this advanced 408,576 fclk cycles, while the BIO program had already emitted the batch by about cycle 101,679. The remaining simulation time was idle, with BCLK left HIGH by the original kernel. The log shows approximately 306,900 fclk-cycle pauses (~438 microseconds at 700 MHz) between batches, with the corresponding BCLK falling edge only when the next run command began. There are five such batch boundaries. This made the original trace unsuitable as a continuous I2S waveform.
+
+The uploaded terminal command merged stderr progress bars into stdout using `2>&1 | tee`. Since bio-sim writes progress bars to stderr and GPIO monitor events to stdout, the two streams interleaved; several event lines were visibly mangled. Keep the streams separate on subsequent runs.
+
+The experimental branch was revised:
+- Park BCLK LOW, with DIN LOW and WS HIGH, at each completed right-slot/frame boundary before the next FIFO1 sample read. This gives any FIFO refill wait a safe clock state. The next left-slot delay bit transitions WS low while BCLK remains low.
+- Reduce each simulation run to the calculated frame budget plus a small margin instead of 4x overrun.
+- Update the verifier to check expected sample bits and per-frame BCLK pulse widths while recognizing explicitly safe LOW-clock FIFO refill gaps.
+- Keep stdout and stderr separate during capture.
+
+The next run must be treated as a new experiment. Build the updated `main.c`, regenerate the JSON config, run bio-sim, and run the verifier. Do not infer success from the prior completion token. Even a passing Verilator trace remains a simulation result, not physical MAX98357A waveform or speaker qualification.
