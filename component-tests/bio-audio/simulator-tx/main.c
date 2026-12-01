@@ -4,100 +4,105 @@
 
 /*
  * BaoBAB BIO I2S TX simulator probe.
- * BIO24/PC8 = DIN, BIO26/PC10 = WS/LRCLK, BIO27/PC11 = BCLK.
  *
- * FIFO1: frame count (1..64), then 16-bit samples in bits [31:16].
+ * BIO24/PC8  = DIN
+ * BIO26/PC10 = WS/LRCLK
+ * BIO27/PC11 = BCLK
+ *
+ * FIFO1:
+ *   word 0: number of stereo frames (1..128)
+ *   following words: one 16-bit sample in bits [31:16] per stereo frame
+ *
  * Each sample is duplicated into left and right 32-bit slots:
- * one I2S delay bit, 16 MSB-first sample bits, 15 zero pad bits.
+ *   bit 0: I2S one-bit delay (0)
+ *   bits 1..16: sample, MSB first
+ *   bits 17..31: zero padding
  *
- * This is deliberately a simulator probe. Timing claims are accepted only
- * after inspecting the RTL simulator's GPIO trace.
+ * Timing strategy:
+ *   1. Build all 64 GPIO words while BCLK is parked LOW.
+ *   2. Emit them through one fixed 64-iteration loop.
+ *   3. Each bit uses the same wait/write-low/wait/write-high sequence.
+ *
+ * This intentionally avoids sample shifting, nested slot loops, and
+ * data-dependent calculations between BCLK edges. Actual timing must still
+ * be qualified from the bio-sim GPIO trace before hardware use.
  */
 
-#define DIN_PIN   24u
-#define WS_PIN    26u
-#define BCLK_PIN  27u
-#define DIN_MASK  (1u << DIN_PIN)
-#define WS_MASK   (1u << WS_PIN)
-#define BCLK_MASK (1u << BCLK_PIN)
-#define PIN_MASK  (DIN_MASK | WS_MASK | BCLK_MASK)
+#define DIN_PIN    24u
+#define WS_PIN     26u
+#define BCLK_PIN   27u
+#define DIN_MASK   (1u << DIN_PIN)
+#define WS_MASK    (1u << WS_PIN)
+#define BCLK_MASK  (1u << BCLK_PIN)
+#define PIN_MASK   (DIN_MASK | WS_MASK | BCLK_MASK)
+#define SLOT_BITS  32u
+#define FRAME_BITS 64u
 #define MAX_FRAMES 128u
 
 static inline __attribute__((always_inline))
-void emit_bit(uint32_t bit, uint32_t ws)
+uint32_t make_gpio_word(uint32_t sample, uint32_t bit_index)
 {
-    /* The data value never selects a branch: zero and one use same path. */
-    const uint32_t pins = ((ws & 1u) << WS_PIN) | ((bit & 1u) << DIN_PIN);
+    const uint32_t slot_position = bit_index & (SLOT_BITS - 1u);
+    const uint32_t ws = (bit_index >= SLOT_BITS) ? 1u : 0u;
+    uint32_t din = 0u;
 
-    /*
-     * Materialize both GPIO words before the first quantum wait. The +r
-     * operands force the compiler to have both values ready at this point;
-     * the memory clobber prevents memory-visible GPIO operations from being
-     * moved across this compiler barrier.
-     */
-    uint32_t low_pins = pins;
-    uint32_t high_pins = pins | BCLK_MASK;
-    __asm__ volatile(
-        ""
-        : "+r"(low_pins), "+r"(high_pins)
-        :
-        : "memory"
-    );
-
-    /* Establish DIN/WS while BCLK is low, then raise BCLK on next quantum. */
-    wait_quantum();
-    write_gpio_pins(low_pins);
-
-    wait_quantum();
-    write_gpio_pins(high_pins);
-}
-
-static inline __attribute__((always_inline))
-void emit_slot(uint32_t sample, uint32_t ws)
-{
-    emit_bit(0u, ws); /* Philips I2S one-bit delay */
-    for (uint32_t i = 0; i < 16u; ++i) {
-        emit_bit((sample >> 31) & 1u, ws);
-        sample <<= 1;
+    /* One delay bit, 16 MSB-first data bits, then 15 zero pad bits. */
+    if (slot_position >= 1u && slot_position <= 16u) {
+        din = (sample >> (16u - slot_position)) & 1u;
     }
-    for (uint32_t i = 0; i < 15u; ++i) {
-        emit_bit(0u, ws);
-    }
+
+    return (ws << WS_PIN) | (din << DIN_PIN);
 }
 
 void main(void)
 {
     set_gpio_mask(PIN_MASK);
     set_output_pins(PIN_MASK);
-    /*
-     * Idle with WS HIGH so the first left-slot transition (HIGH -> LOW)
-     * occurs before its I2S delay bit. Starting with WS already LOW omits
-     * the initial channel transition and shifts the first slot boundary.
-     */
+
+    /* Establish a known idle state: BCLK LOW, DIN LOW, LRCLK HIGH. */
     write_gpio_pins(WS_MASK);
-    /* Commit the initial WS-high idle state before starting the first slot. */
     wait_quantum();
 
     const uint32_t frames = pop_fifo1();
     if (frames == 0u || frames > MAX_FRAMES) {
         push_fifo2(0xBAD00001u);
-        for (;;) wait_quantum();
+        for (;;) {
+            wait_quantum();
+        }
     }
 
-    for (uint32_t frame = 0; frame < frames; ++frame) {
-        const uint32_t sample = pop_fifo1();
-        emit_slot(sample, 0u); /* WS low = left */
-        emit_slot(sample, 1u); /* WS high = right */
+    uint32_t frame_pins[FRAME_BITS];
+
+    for (uint32_t frame = 0u; frame < frames; ++frame) {
+        /*
+         * FIFO read and all per-bit arithmetic happen with BCLK LOW.
+         * If FIFO1 is empty, the core waits here without stretching a HIGH
+         * clock pulse. Once a sample arrives, prepare its complete frame.
+         */
+        const uint32_t sample_word = pop_fifo1();
+        const uint32_t sample = (sample_word >> 16) & 0xFFFFu;
+
+        for (uint32_t bit = 0u; bit < FRAME_BITS; ++bit) {
+            frame_pins[bit] = make_gpio_word(sample, bit);
+        }
 
         /*
-         * Finish the right-slot final bit before requesting the next sample.
-         * Park BCLK low while keeping WS high and DIN low. If FIFO1 is empty,
-         * the core waits in a safe clock state instead of stretching BCLK HIGH.
-         *
-         * On the next frame, the first left delay bit changes WS low while
-         * BCLK is already low, then raises BCLK one quantum later. This keeps
-         * the falling-edge WS transition and the one-bit I2S delay.
+         * Fixed instruction path for every bit. Only the precomputed GPIO
+         * word changes; no shifts, slot branches, or sample-loop bookkeeping
+         * occurs between the BCLK LOW and HIGH writes.
          */
+        for (uint32_t bit = 0u; bit < FRAME_BITS; ++bit) {
+            const uint32_t low_pins = frame_pins[bit];
+            const uint32_t high_pins = low_pins | BCLK_MASK;
+
+            wait_quantum();
+            write_gpio_pins(low_pins);
+
+            wait_quantum();
+            write_gpio_pins(high_pins);
+        }
+
+        /* Complete the final falling edge and park BCLK LOW, LRCLK HIGH. */
         wait_quantum();
         write_gpio_pins(WS_MASK);
     }
@@ -106,5 +111,7 @@ void main(void)
     write_gpio_pins(0u);
     push_fifo2(aclk_counter());
 
-    for (;;) wait_quantum();
+    for (;;) {
+        wait_quantum();
+    }
 }
