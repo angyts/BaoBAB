@@ -1,8 +1,8 @@
 //! Bounded 440 Hz I2S tone generator using Xous' BIO service.
 //!
 //! Streams 16-bit mono PCM (duplicated to L/R) in 32-bit standard-I2S slots.
-//! Initial level is 512/32767 (~1.6% full scale), with 10 ms fade-in/out.
-//! This is a short speaker check, not a general streaming player yet.
+//! Speaker test: peak 4096/32767 (~12.5% full scale), 2 seconds, with 10 ms fade-in/out.
+//! This is a bounded diagnostic tone, not a general streaming player.
 
 use bao1x_api::bio::*;
 use bao1x_api::bio_resources::*;
@@ -15,9 +15,9 @@ use crate::i2s_audio_kernel::i2s_audio_kernel;
 const CLAIMER: &str = "BaoBAB-I2S-audio";
 const PIN_MASK: u32 = (1 << 24) | (1 << 26) | (1 << 27);
 const TONE_HZ: u32 = 440;
-const TONE_MS: u32 = 250;
+const TONE_MS: u32 = 2000;
 const FADE_MS: u32 = 10;
-pub const DEFAULT_PEAK: u16 = 512;
+pub const DEFAULT_PEAK: u16 = MAX_PEAK;
 pub const MAX_PEAK: u16 = 4096;
 const FIFO_HIGH_WATER: u32 = 6;
 const FIFO_TIMEOUT: Duration = Duration::from_secs(3);
