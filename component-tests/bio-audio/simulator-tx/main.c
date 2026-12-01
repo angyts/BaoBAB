@@ -65,6 +65,18 @@ void main(void)
         const uint32_t sample = pop_fifo1();
         emit_slot(sample, 0u); /* WS low = left */
         emit_slot(sample, 1u); /* WS high = right */
+
+        /*
+         * Finish the right-slot final bit before requesting the next sample.
+         * Park BCLK low while keeping WS high and DIN low. If FIFO1 is empty,
+         * the core waits in a safe clock state instead of stretching BCLK HIGH.
+         *
+         * On the next frame, the first left delay bit changes WS low while
+         * BCLK is already low, then raises BCLK one quantum later. This keeps
+         * the falling-edge WS transition and the one-bit I2S delay.
+         */
+        wait_quantum();
+        write_gpio_pins(WS_MASK);
     }
 
     wait_quantum();
