@@ -217,3 +217,18 @@ python3 ~/Documents/Code/BaoBAB/component-tests/bio-audio/simulator-tx/run_suite
 ```
 
 The test runner expects `sw/i2s_tx/i2s_tx.bin` to exist and will not build firmware or flash Dabao. Review all individual logs in `/tmp/baobab-i2s-suite`. The current kernel is not yet audio-qualified.
+
+
+## 24. Timing-aware regression matrix refinement — 2026-12-01
+
+The first all-tests runner used a seven-sample 440 Hz excerpt. This was expanded to a 64-sample, peak-512 PCM segment at 48 kHz, the current BIO probe's maximum accepted frame count. The 64 samples are fed in seven-word FIFO chunks (nine refill boundaries). This is a useful digital serializer/PCM payload test, not a complete 440 Hz period and not proof of audible output.
+
+The verifier's timing rules were refined:
+- Fractional-divider quantum periods are expected around 114 fclk cycles (700 MHz / 6.144 MHz), allowing +/-2 cycles per high or ordinary in-frame low pulse.
+- A normal parked-low frame boundary is expected around two quantum periods (228 cycles), allowing +/-4 cycles.
+- A true FIFO starvation/refill pause is counted only when the frame-boundary low interval exceeds the normal two-quantum boundary window, and it must remain <=20,000 fclk cycles.
+- The regression runner asserts exact refill counts: 0 for each isolated frame vector, 9 for the 64-sample tone stream, 1 for the deliberate two-frame starvation test, and 5 for the 40-pattern chunked stream.
+- Invalid frame counts 0 and 65 must return 0xBAD00001 and must not toggle BCLK.
+- Startup LRCLK HIGH then LOW must be observed in strictly earlier simulator cycles than the first BCLK rising edge; same-cycle LRCLK/BCLK transitions do not satisfy setup ordering.
+
+This prevents the verifier from confusing normal fractional divider jitter, a routine frame boundary, and a true FIFO starvation interval. The actual BIO kernel remains unqualified until all applicable simulator cases pass.
