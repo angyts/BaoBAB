@@ -2,7 +2,7 @@
 """Run the full BIO I2S TX simulator matrix in isolated simulator instances.
 
 The runner keeps the 40 single-frame protocol vectors separate (no FIFO
-starvation), then tests a 64-sample 440 Hz PCM segment, deliberate FIFO
+starvation), then tests a 110-sample, one-period 440 Hz PCM sequence, deliberate FIFO
 starvation/resume, the 40-vector chunked stream, and invalid frame counts.
 It does not flash or modify Xous firmware.
 """
@@ -178,23 +178,23 @@ def main() -> int:
         results.append((f"single-frame {name}", ok, detail))
         print(f"[{'PASS' if ok else 'FAIL'}] single-frame {name}: {detail}")
 
-    # 2. One 64-sample, peak-512 segment of a 440 Hz sine at 48 kHz.
-    # The current kernel's max frame count is 64; feed seven-word FIFO chunks.
+    # 2. One 110-sample, peak-512 one-period sequence of a 440 Hz sine at 48 kHz.
+    # The current kernel's max frame count is 128; feed seven-word FIFO chunks.
     # This is a digital PCM serialization test, not a claim of audible sound.
     tone = [
         (f"tone440-{n}", round(512 * math.sin(2 * math.pi * 440 * n / 48_000)))
-        for n in range(64)
+        for n in range(110)
     ]
     ok, detail = run_case(
-        "tone440-64-sample-stream",
+        "tone440-one-period-110-sample-stream",
         make_config(FCLK_MHZ, QUANTUM_HZ, 7, patterns=tone),
         tone,
         sim=sim,
         root=root,
         output_dir=output_dir,
-        expected_fifo_refill_pauses=9,
+        expected_fifo_refill_pauses=15,
     )
-    results.append(("64-sample 440 Hz PCM stream", ok, detail))
+    results.append(("110-sample 440 Hz PCM cycle", ok, detail))
     print(f"[{'PASS' if ok else 'FAIL'}] 64-sample 440 Hz PCM stream: {detail}")
 
     # 3. Deliberately starve FIFO1 between two frames. The same waveform
@@ -228,7 +228,7 @@ def main() -> int:
     print(f"[{'PASS' if ok else 'FAIL'}] 40-pattern chunked stream: {detail}")
 
     # 5. Reject invalid frame-count control words without starting clocks.
-    for count in (0, 65):
+    for count in (0, 129):
         def check_bad_token(text: str, expected: int = count) -> None:
             token = result_token(text)
             if token != BAD_FRAME_COUNT:
