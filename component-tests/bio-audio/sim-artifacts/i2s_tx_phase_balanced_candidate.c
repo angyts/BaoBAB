@@ -6,7 +6,7 @@
  *
  * FIFO1 format for the 45-case simulator matrix:
  *   word 0: frame_count (1..128)
- *   following words: one unsigned 16-bit PCM sample in bits [15:0]
+ *   following words: one unsigned 16-bit PCM sample in bits [31:16]
  *   per frame. The mono sample is duplicated into the left and right slots.
  *
  * A later Xous integration must either send one mono FIFO word per frame or
