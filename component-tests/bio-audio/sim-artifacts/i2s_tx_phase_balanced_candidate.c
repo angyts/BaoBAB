@@ -60,7 +60,8 @@ void main(void)
     uint32_t edge_words[EDGE_COUNT];
     for (uint32_t frame = 0u; frame < frames; ++frame) {
         // The regression protocol supplies one mono sample per stereo frame.
-        const uint32_t sample = pop_fifo1() & 0xFFFFu;
+        const uint32_t sample_word = pop_fifo1();
+        const uint32_t sample = (sample_word >> 16) & 0xFFFFu;
         write_gpio_pins(make_gpio_word(sample, 0u));
 
         // Precompute 128 GPIO states (high then next-bit low). No sample
