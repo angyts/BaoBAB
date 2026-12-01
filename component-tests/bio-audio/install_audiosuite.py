@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Install the unified BaoBAB audio-suite console command into Xous.
 
-Requires the existing BIO audio backend (i2s_audio.rs) to be installed.
-This script only copies/registers the command. It does not build or flash.
+Requires the existing BIO I2S audio backend (bio-lib/src/i2s_audio.rs) and
+i2s_clock console integration. This script only copies/registers the command;
+it does not build or flash firmware.
 """
 from pathlib import Path
 import shutil
@@ -32,34 +33,52 @@ lib_text = lib_rs.read_text()
 cmds_text = cmds_rs.read_text()
 
 if "pub mod i2s_audio;" not in lib_text:
-    raise SystemExit("BIO I2S audio module is not registered in bio-lib; install the existing audio backend first.")
+    raise SystemExit(
+        "BIO I2S audio module is not registered in bio-lib; "
+        "install the existing audio backend first."
+    )
 
 if "audiosuite" in cmds_text:
-    raise SystemExit("audiosuite already appears in cmds.rs; inspect the existing integration manually.")
+    raise SystemExit(
+        "audiosuite already appears in cmds.rs; inspect the existing integration manually."
+    )
 
-module_anchor = "mod bio;\nuse bio::*;"
-dispatch_anchor = "let mut i2cdetect_cmd = I2cDetect {};"
-command_anchor = "&mut self.bio,"
+# Match the current Xous checkout's real i2s_clock command structure.
+module_anchor = "mod i2s_clock;\nuse i2s_clock::*;"
+field_anchor = "i2s_clock_cmd: I2sClockCmd,"
+init_anchor = "i2s_clock_cmd: I2sClockCmd::new(),"
+dispatch_anchor = "&mut self.i2s_clock_cmd,"
 
-for anchor in (module_anchor, dispatch_anchor, command_anchor):
-    if cmds_text.count(anchor) != 1:
+anchors = (
+    ("module imports", module_anchor),
+    ("CmdEnv field", field_anchor),
+    ("CmdEnv initializer", init_anchor),
+    ("dispatch entry", dispatch_anchor),
+)
+for label, anchor in anchors:
+    count = cmds_text.count(anchor)
+    if count != 1:
         raise SystemExit(
-            f"Expected exactly one Xous console integration anchor, "
-            f"found {cmds_text.count(anchor)}: {anchor!r}"
+            f"Expected exactly one current Xous {label} anchor, found {count}: {anchor!r}"
         )
 
-# Complete all validation and build the replacement text before touching files.
+# Build every replacement in memory first. No file is changed unless all
+# integration points match exactly once.
 new_cmds = cmds_text.replace(
     module_anchor,
     module_anchor + "\nmod audiosuite;\nuse audiosuite::*;",
 )
 new_cmds = new_cmds.replace(
-    dispatch_anchor,
-    dispatch_anchor + "\n        let mut audiosuite_cmd = AudioSuiteCmd;",
+    field_anchor,
+    field_anchor + "\n    audiosuite_cmd: AudioSuiteCmd,",
 )
 new_cmds = new_cmds.replace(
-    command_anchor,
-    command_anchor + "\n            &mut audiosuite_cmd,",
+    init_anchor,
+    init_anchor + "\n            audiosuite_cmd: AudioSuiteCmd,",
+)
+new_cmds = new_cmds.replace(
+    dispatch_anchor,
+    dispatch_anchor + "\n            &mut self.audiosuite_cmd,",
 )
 
 cmd_dir.mkdir(exist_ok=True)
