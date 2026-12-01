@@ -1,5 +1,7 @@
 # BIO-powered I2S audio experiment (Xous / Dabao)
 
+**Audio suite plan:** see [AUDIO_EXPERIMENT_SUITE.md](AUDIO_EXPERIMENT_SUITE.md) for the single-firmware multi-backend test design (BIO I2S, dedicated UDMA I2S, hardware PWM, BIO PWM and GPIO tone). Hardware-incompatible routes are reported as SKIP rather than incorrectly exercised.
+
 **Status (updated 2026-12-01):** clock-only BIO test completed; GPIO pad readback passed 4/4; user reports all three static far-end line-hold voltage checks passed; BIO 440 Hz PCM/FIFO path completed and released resources, but user heard no audible sound at PCM amplitudes 512, 1024, 2048 and 4096. Dynamic I2S waveforms have not been measured. See [RESEARCH_SUMMARY.md](RESEARCH_SUMMARY.md) for the consolidated test ledger and architecture decisions.
 
 ## 1. Verified wiring
