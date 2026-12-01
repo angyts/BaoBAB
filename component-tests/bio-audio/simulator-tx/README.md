@@ -131,3 +131,32 @@ The verifier now treats the boundary interval as the LOW interval immediately be
 The synthetic trace was updated to model the actual GPIO operation order: BCLK LOW, establish DIN and WS while LOW, then BCLK HIGH. It starts from WS HIGH and includes 39 frame boundaries and five FIFO refill gaps.
 
 The user’s immediately preceding real-log verification failure was from a trace generated before the latest WS-high startup correction. Do not use that old trace to qualify the changed kernel. Pull the latest branch, rebuild `main.c`, regenerate the JSON config (which includes the +32 quantum run margin), run `verify_sim_log.py --self-test`, then produce a fresh simulator trace. No Xous firmware flash is authorized until the fresh simulation is accepted.
+
+
+## Third simulator run analysis — 2026-12-01 (uploaded GPIO/progress logs)
+
+The uploaded run completed all six configured simulator run windows:
+- Five windows of 105,792 fclk cycles (seven sample words each).
+- One final window of 76,608 fclk cycles (five sample words).
+- Total run budget: 605,568 cycles.
+- The BIO core returned a FIFO2 completion counter `0x00093a8e`; no trap/error line appears.
+- Clock setup: requested 6.144 MHz, reported 6.14393 MHz (-11 ppm).
+- BIO image loaded by the simulator: 48 words.
+
+But the GPIO trace is **not a pass**:
+- BCLK rising edges: 2,555; expected 2,560.
+- BCLK falling edges: 2,555.
+- WS transitions: 80; DIN transitions: 340.
+- Five low-clock pauses at the five seven-sample batch boundaries: 3,304–3,428 fclk cycles (approximately 4.7–4.9 µs at 700 MHz).
+- Ordinary BCLK high durations vary from 24 to 124 fclk cycles; low durations vary from 107 to 227 fclk cycles, in addition to the five multi-thousand-cycle refill pauses. Do not certify timing based on the median alone.
+
+The run was launched after pulling the branch and generating the new configuration, but the transcript does not show the required C-source copy and BIO rebuild after the startup-WS change. The simulator log's 48-word load matches the prior documented binary build. The GPIO sequence also begins with BCLK activity and its first WS transition is `0 -> 1` after 31 BCLK rising edges; there is no recorded initial WS-high-to-low transition before the first left-slot delay bit. This is consistent with the stale pre-startup-fix binary being loaded. It cannot be conclusively proven from image word count alone, so record it as a likely stale-image cause.
+
+Next action:
+1. Copy the current branch's `simulator-tx/main.c` to `bio-sim/sw/i2s_tx/main.c`.
+2. Rebuild using the active bio-sim venv: `python -m ziglang build -Dmodule=i2s_tx -Demit-listing=false`.
+3. Confirm the output binary modification timestamp/hash changed after the latest C commit.
+4. Regenerate the simulator config and rerun with stdout/stderr separated.
+5. Re-evaluate the entire GPIO trace. Do not interpret completion token alone as successful framing or bit timing.
+
+The real uploaded run is a completed simulation of an unconfirmed/likely stale image, not a validation of the current startup-WS correction. No Xous firmware was flashed.
