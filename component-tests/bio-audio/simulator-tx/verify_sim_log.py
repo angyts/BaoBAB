@@ -22,10 +22,13 @@ def expected_bits() -> list[tuple[int, int]]:
     return out
 
 def verify_log(text: str) -> dict[str, int]:
-    events = [(int(m[1]), int(m[2]), int(m[3]), int(m[4]))
-              for m in EVENT_RE.finditer(text)]
+    events = [
+        (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
+        for m in EVENT_RE.finditer(text)
+    ]
     if not events:
         raise AssertionError("No monitored GPIO events found")
+
     state = {BCLK: 0, WS: 0, DIN: 0}
     bclk_edges: list[tuple[int, int]] = []
     observed: list[tuple[int, int]] = []
@@ -37,32 +40,45 @@ def verify_log(text: str) -> dict[str, int]:
         if pin == BCLK:
             bclk_edges.append((cycle, new))
         state[pin] = new
+
     expected = expected_bits()
     if len(observed) != len(expected):
-        raise AssertionError(f"rising-edge count {len(observed)} != {len(expected)}")
-    for i, (got, want) in enumerate(zip(observed, expected)):
+        raise AssertionError(f"BCLK rising-edge count {len(observed)} != {len(expected)}")
+    for index, (got, want) in enumerate(zip(observed, expected)):
         if got != want:
-            raise AssertionError(f"bit mismatch at edge {i}: got {got}, expected {want}")
-    intervals = [bclk_edges[i+1][0] - bclk_edges[i][0] for i in range(len(bclk_edges)-1)]
+            raise AssertionError(f"I2S bit mismatch at edge {index}: {got} != {want}")
+
+    intervals = [bclk_edges[i + 1][0] - bclk_edges[i][0] for i in range(len(bclk_edges) - 1)]
     if len(intervals) < 4:
-        raise AssertionError("too few BCLK transitions")
-    imin, imax = min(intervals), max(intervals)
-    imed = int(statistics.median(intervals))
-    # At 700 MHz, pclk = fclk/16. Fractional divider quantization can
-    # dither one PCLK interval; larger spread indicates missed quantum timing.
-    if imax - imin > 16:
-        raise AssertionError(f"non-uniform BCLK intervals: min={imin}, max={imax}, median={imed}")
-    high = intervals[0::2]
-    low = intervals[1::2]
-    hmed = int(statistics.median(high))
-    lmed = int(statistics.median(low))
-    if abs(hmed - lmed) > 16:
-        raise AssertionError(f"unbalanced BCLK duty: high={hmed}, low={lmed}")
-    return {"patterns": len(PATTERNS), "stereo_frames": len(PATTERNS),
-            "rising_edges": len(observed), "bclk_transitions": len(bclk_edges),
-            "interval_min_fclk": imin, "interval_max_fclk": imax,
-            "interval_median_fclk": imed, "high_median_fclk": hmed,
-            "low_median_fclk": lmed}
+        raise AssertionError("Too few BCLK transitions")
+
+    # Fractional BIO clock division can dither slightly. PCLK is the APB
+    # clock and must not be used as the tolerance for BIO instruction timing.
+    high = intervals[0::2]  # rising -> falling
+    low = intervals[1::2]   # falling -> rising
+    tolerance_cycles = 2
+    if max(high) - min(high) > tolerance_cycles:
+        raise AssertionError(f"BCLK high pulse varies: {min(high)}..{max(high)} fclk cycles")
+    if max(low) - min(low) > tolerance_cycles:
+        raise AssertionError(f"BCLK low pulse varies: {min(low)}..{max(low)} fclk cycles")
+
+    # MAX98357A minimum BCLK high and low pulse widths are 15 ns.
+    # At 700 MHz, 11 fclk cycles are approximately 15.7 ns.
+    min_pulse_cycles = 11
+    if min(high) < min_pulse_cycles or min(low) < min_pulse_cycles:
+        raise AssertionError(f"BCLK pulse shorter than 15 ns: high={min(high)}, low={min(low)} cycles")
+
+    high_median = int(statistics.median(high))
+    low_median = int(statistics.median(low))
+    return {
+        "patterns": len(PATTERNS),
+        "stereo_frames": len(PATTERNS),
+        "bclk_rising_edges": len(observed),
+        "bclk_transitions": len(bclk_edges),
+        "bclk_high_median_fclk": high_median,
+        "bclk_low_median_fclk": low_median,
+        "duty_high_percent": high_median * 100 // (high_median + low_median),
+    }
 
 def synthetic_log() -> str:
     """Idealized trace used only to self-test the parser, not BIO hardware."""
