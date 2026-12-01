@@ -86,3 +86,24 @@ The experimental branch was revised:
 - Keep stdout and stderr separate during capture.
 
 The next run must be treated as a new experiment. Build the updated `main.c`, regenerate the JSON config, run bio-sim, and run the verifier. Do not infer success from the prior completion token. Even a passing Verilator trace remains a simulation result, not physical MAX98357A waveform or speaker qualification.
+
+
+## Second simulator run analysis — 2026-12-01
+
+The second run used the corrected 49-word BIO program. The progress log shows six runs: five batches of seven samples and one batch of five.
+
+Raw GPIO counts:
+- 2,555 BCLK rising edges and 2,555 BCLK falling edges.
+- 40 WS low-to-high transitions and 40 WS high-to-low transitions.
+- 170 DIN transitions in each direction.
+- No GPIO state discontinuities.
+
+Each seven-frame run emitted 447 BCLK periods instead of 448 (7 × 64). The final five-frame run emitted all 320 periods. Thus the configured 16-quantum run margin stopped each seven-frame batch one BCLK edge before completion. Five long LOW intervals (1,476–1,606 fclk cycles) occurred at those batch boundaries. The C kernel had not yet been shown to reach its complete-frame park instruction at every boundary; the old verifier correctly rejected mid-slot pauses, but its handling of same-cycle WS/BCLK changes was also too sensitive to text line order.
+
+The experimental branch is revised:
+- Increase the per-batch run margin from 16 to 32 quantum periods so the final bit and frame-end BCLK-low park can execute before the run stops.
+- Group GPIO monitor transitions by simulator cycle, validating all old states first and applying same-cycle updates atomically before sampling WS/DIN at a BCLK rising edge.
+- Require any FIFO pause to begin after a completed right slot (WS high at the preceding BCLK fall) and resume with WS low and DIN low.
+- The verifier synthetic self-test now includes five safe batch gaps and deliberately reordered same-cycle WS/BCLK changes.
+
+Rebuild the BIO C program, regenerate the config, run the simulator with stdout/stderr separate, run the verifier self-test, then run the real trace verifier. The prior trace remains a failure and is not a transmitter pass. Firmware remains unchanged.
