@@ -82,7 +82,22 @@ def verify_log(
                     f"GPIO {pin} discontinuity at cycle {cycle}: "
                     f"log old={old}, expected={state[pin]}"
                 )
+        bclk_changes_for_group = [
+            (old, new) for pin, old, new in changes if pin == BCLK
+        ]
+        same_cycle_bclk_rise = any(old == 0 and new == 1 for old, new in bclk_changes_for_group)
+        same_cycle_bclk_fall = any(old == 1 and new == 0 for old, new in bclk_changes_for_group)
         for pin, old, new in changes:
+            if pin in (WS, DIN):
+                if same_cycle_bclk_rise:
+                    raise AssertionError(
+                        f"GPIO {pin} changed on the BCLK rising edge at cycle {cycle}; "
+                        "WS/DIN must be stable before the sampling edge"
+                    )
+                if before[BCLK] == 1 and not same_cycle_bclk_fall:
+                    raise AssertionError(
+                        f"GPIO {pin} changed while BCLK was HIGH at cycle {cycle}"
+                    )
             if pin == WS:
                 if old == 0 and new == 1:
                     ws_high_cycle = cycle
@@ -90,7 +105,7 @@ def verify_log(
                     ws_fall_cycle = cycle
             state[pin] = new
 
-        bclk_changes = [(old, new) for pin, old, new in changes if pin == BCLK]
+        bclk_changes = bclk_changes_for_group
         if not bclk_changes:
             continue
         old, new = bclk_changes[0]
