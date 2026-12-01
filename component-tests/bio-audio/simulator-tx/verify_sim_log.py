@@ -48,7 +48,8 @@ def verify_log(text: str) -> dict[str, int]:
     observed: list[tuple[int, int]] = []
     high_pulses: list[int] = []
     low_pulses: list[int] = []
-    batch_pauses = 0
+    frame_boundary_gaps = 0
+    fifo_refill_pauses = 0
     last_bclk_cycle: int | None = None
     last_bclk_level: int | None = None
     ws_at_last_fall: int | None = None
@@ -82,21 +83,31 @@ def verify_log(text: str) -> dict[str, int]:
             observed.append((state[WS], state[DIN]))
             if last_bclk_cycle is not None and last_bclk_level == 0:
                 duration = cycle - last_bclk_cycle
-                if duration > MAX_NORMAL_HALF_CYCLE:
-                    # A legal FIFO refill gap begins only after the completed
-                    # right slot, with BCLK parked LOW and WS HIGH. Before the
-                    # first left-slot delay-bit sampling edge, WS must be LOW
-                    # and DIN must be the delay zero.
+                # BCLK is intentionally parked LOW after the right slot of
+                # every stereo frame. That frame-boundary low interval is
+                # longer than an ordinary in-slot low pulse even when FIFO
+                # data is already available. Validate it separately.
+                at_frame_boundary = len(observed) % 64 == 0
+                if at_frame_boundary:
                     if ws_at_last_fall != 1 or state[WS] != 0 or state[DIN] != 0:
                         raise AssertionError(
-                            f"Unsafe or mid-slot FIFO pause ({duration} cycles): "
+                            f"Invalid stereo-frame boundary ({duration} cycles): "
                             f"WS at preceding BCLK fall={ws_at_last_fall}, "
                             f"WS at next BCLK rise={state[WS]}, DIN={state[DIN]}"
                         )
                     if duration > MAX_ALLOWED_BATCH_PAUSE:
-                        raise AssertionError(f"FIFO pause too long: {duration} cycles")
-                    batch_pauses += 1
+                        raise AssertionError(
+                            f"Frame-boundary low interval too long: {duration} cycles"
+                        )
+                    frame_boundary_gaps += 1
+                    if duration > MAX_NORMAL_HALF_CYCLE:
+                        fifo_refill_pauses += 1
                 else:
+                    if duration > MAX_NORMAL_HALF_CYCLE:
+                        raise AssertionError(
+                            f"Unexpected low-clock pause inside I2S frame "
+                            f"({duration} cycles at edge {len(observed)})"
+                        )
                     low_pulses.append(duration)
         elif old == 1 and new == 0:
             if last_bclk_cycle is not None and last_bclk_level == 1:
@@ -142,7 +153,8 @@ def verify_log(text: str) -> dict[str, int]:
         "bclk_rising_edges": len(observed),
         "bclk_high_pulses": len(high_pulses),
         "bclk_low_pulses": len(low_pulses),
-        "fifo_batch_pauses": batch_pauses,
+        "frame_boundary_low_intervals": frame_boundary_gaps,
+        "fifo_refill_pauses": fifo_refill_pauses,
         "bclk_high_median_fclk": high_median,
         "bclk_low_median_fclk": low_median,
         "duty_high_percent": high_median * 100 // (high_median + low_median),
@@ -209,7 +221,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.self_test:
         report = verify_log(synthetic_log())
-        print("Verifier self-test: PASS (synthetic same-cycle ordering and 5 batch gaps)")
+        print("Verifier self-test: PASS (same-cycle ordering, 39 frame boundaries, 5 FIFO refill gaps)")
         print(report)
         return
     if not args.log:
