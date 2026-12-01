@@ -378,3 +378,28 @@ References:
 - [Boot1 UF2 sender](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/uf2send.py)
 - [Boot1 REPL UF2 command](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/boot1/src/repl.rs)
 - [Boot1 USB mass-storage UF2 handler](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/boot1/src/platform/bao1x/usb/handlers.rs)
+
+
+## 17. Post-flash runtime verification — 2026-12-01
+
+All three serial UF2 transfers completed with every block acknowledged and zero retries. The device was then booted from Boot1 and re-enumerated on macOS as `/dev/cu.usbmodemHKCZN03`.
+
+The Xous console reported:
+
+```text
+Commands: echo, ver, trng, i2cdetect, i2sclock, test, usb, ws2812, touch
+
+Xous version: v0.10.1-0-gbcfdca404
+Tue, 1 Dec 2026 11:52:07 +0630
+
+[console] i2sclock status
+STOPPED
+```
+
+This confirms:
+- The newly transferred Xous image booted successfully.
+- The rebuilt BaoBAB console application is running.
+- The `i2sclock` command is registered and responds.
+- BIO I2S resources are idle at the time of the status query.
+
+Next test: run `i2sclock pintest` to validate the three BIO pad outputs/readbacks before any tone playback. The pin audit is an electrical GPIO test, not a dynamic I2S waveform or audible-output test. Follow the safety note in this README and leave the amplifier output disabled for the static pin audit if practicable.
