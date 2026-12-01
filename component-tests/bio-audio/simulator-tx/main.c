@@ -53,7 +53,12 @@ void main(void)
 {
     set_gpio_mask(PIN_MASK);
     set_output_pins(PIN_MASK);
-    write_gpio_pins(0u);
+    /*
+     * Idle with WS HIGH so the first left-slot transition (HIGH -> LOW)
+     * occurs before its I2S delay bit. Starting with WS already LOW omits
+     * the initial channel transition and shifts the first slot boundary.
+     */
+    write_gpio_pins(WS_MASK);
 
     const uint32_t frames = pop_fifo1();
     if (frames == 0u || frames > MAX_FRAMES) {
