@@ -514,3 +514,19 @@ Before compiling the next Xous firmware:
 Only once simulation passes should the kernel be integrated into BaoBAB. Then perform one Xous build/flash containing `i2sdiag` commands for pins, clocks, deterministic patterns, internal timing/pad diagnostics, conservative bounded tones, selftest and report. Every on-device test must have bounded FIFO operations/timeouts and guaranteed BIO stop, deinit, IO pin clear and resource release.
 
 Simulator and internal pad checks cannot certify the physical waveform at the amplifier or prove speaker output. Do not add automatic loudness sweeps; retain conservative bounds until the signal path is validated.
+
+
+## 22. Simulator-first TX probe — isolated work branch
+
+A first simulation-only BIO TX probe has been added on branch `work/bio-audio-sim-first` under [`simulator-tx/`](simulator-tx/README.md). It is intentionally isolated from `main` and is **not part of the current firmware build**.
+
+The probe sends 40 stereo test frames covering all-zero, all-one, 0x55, 0xAA, walking-one, walking-zero and four pseudorandom vectors. The host verifier checks:
+- 2,560 BCLK rising edges (40 frames × 64 bit clocks).
+- WS channel state and the one-bit I2S delay.
+- MSB-first sample payload and 15 zero pad bits.
+- Per-bit BCLK high-pulse consistency and low-pulse consistency.
+- Minimum 15 ns high/low pulse width at the configured 700 MHz simulator clock.
+
+The test verifier's own synthetic self-test checks the parser against an idealized trace only. It is **not** evidence that the BIO program compiles or that Verilator simulation passes. Those steps must be run on a machine with Zig and the bio-sim Verilator/container environment.
+
+Current status: source and test harness committed to the isolated branch; Zig compilation and real bio-sim run are pending. Do not integrate into Xous or flash until the real simulator log passes and the generated assembly has been reviewed with BIO erratum tooling.
