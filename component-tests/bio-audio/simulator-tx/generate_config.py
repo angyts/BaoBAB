@@ -33,10 +33,10 @@ def make_config(fclk_mhz: float, quantum_hz: int, chunk_frames: int) -> dict:
         batch = PATTERNS[offset:offset + chunk_frames]
         commands.append({"cmd": "fifo_write", "bank": 1,
                          "data": [(sample & 0xFFFF) << 16 for _, sample in batch]})
-        # Run just beyond the measured batch execution budget. A 4x margin
-        # leaves hundreds of thousands of simulated idle cycles after FIFO1
-        # empties and makes each batch boundary look like a very long clock stall.
-        run_cycles = len(batch) * 128 * qperiod + 16 * qperiod
+        # Add enough margin to finish the final bit and execute the frame-end
+        # BCLK-low park before the run budget expires. The 16-quantum margin
+        # stopped each seven-frame run one BCLK edge before completion.
+        run_cycles = len(batch) * 128 * qperiod + 32 * qperiod
         commands.append({"cmd": "run", "cycles": run_cycles, "stop_on_trap": False})
     commands.append({"cmd": "fifo_read", "bank": 2, "count": 1})
     return {"fclk_mhz": fclk_mhz, "trace": {"file": "baobab-i2s-tx.fst"},
