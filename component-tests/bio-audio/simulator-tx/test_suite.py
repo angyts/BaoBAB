@@ -66,6 +66,20 @@ class ConfigAndVerifierTests(unittest.TestCase):
         self.assertEqual([len(batch) for batch in sample_batches], [7, 7, 7, 7, 7, 5])
         self.assertTrue(all(len(batch) <= 7 for batch in sample_batches))
 
+    def test_streaming_config_prefills_first_samples_before_start(self) -> None:
+        cfg = make_config(700.0, 6_144_000, 7)
+        commands = cfg["commands"]
+        start_index = next(i for i, command in enumerate(commands)
+                           if command["cmd"] == "start")
+        sample_write_indices = [
+            i for i, command in enumerate(commands)
+            if command["cmd"] == "fifo_write" and len(command["data"]) > 1
+        ]
+        self.assertLess(sample_write_indices[0], start_index)
+        self.assertGreater(sample_write_indices[1], start_index)
+        run_commands = [command for command in commands if command["cmd"] == "run"]
+        self.assertEqual(run_commands[0]["cycles"], (7 * 128 + 34) * 114)
+
     def test_custom_110_frame_tone_config_uses_correct_count(self) -> None:
         tone = [(f"tone-{n}", n - 55) for n in range(110)]
         cfg = make_config(700.0, 6_144_000, 7, patterns=tone)
