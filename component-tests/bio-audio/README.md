@@ -346,3 +346,35 @@ The files were identified by macOS `file` as UF2 firmware images with family ID 
 **Build success is not hardware validation.** At the time of this record, these new images had not yet been flashed and the new command set had not been exercised on the Dabao. The existing audio evidence still shows that static GPIO and far-end line-hold tests passed, while a correct dynamic I2S waveform and audible output remain unverified.
 
 For the human-readable Boot1 update-mode button sequence, image transfer order, checksums and recovery precautions, see the [getting-started-baochip main README](https://github.com/angyts/getting-started-baochip#flashing-a-rebuilt-dabao-xous-firmware-human-readable-procedure).
+
+
+## 16. Boot1 UF2 transfer method — macOS mass-storage hang and serial alternative
+
+During the 2026-12-01 reconstruction session, copying `loader.uf2` to `/Volumes/BAOCHIP/` using macOS `cp` hung. A second `ls /Volumes/BAOCHIP` and `system_profiler SPUSBDataType` also blocked while the device remained connected. Unplugging Dabao released the host terminal processes. Boot1 serial console remained available after re-entering update mode; the audit and Boot1 prompt worked. The same hang recurred on a second `cp loader.uf2` attempt. No evidence shows that any complete UF2 block was accepted from those mass-storage attempts; treat the mass-storage transfer as failed/incomplete.
+
+Source inspection of the exact Xous checkout (`bcfdca404`) found a purpose-built serial transfer tool at `bao1x-boot/uf2send.py`. It:
+- Reads a UF2 file as 512-byte records.
+- Checks UF2 magic fields and extracts target address, payload size and block index.
+- Base64-encodes each record and sends `uf2 <base64>` over the Boot1 serial REPL.
+- Waits for the matching `Wrote <size> to <address>` acknowledgement.
+- Retries each block (default three attempts) and stops after a configured failure threshold.
+- Uses 1,000,000 baud by default and depends on `pyserial` and `progressbar2`.
+
+The Boot1 REPL at `bao1x-boot/boot1/src/repl.rs` implements the matching `uf2 [base64 data]` command; it decodes the record, checks the UF2 family and allowed address range, writes the payload through the RRAM driver, and prints the byte count/address acknowledgement. The USB mass-storage handler also recognizes UF2 records from 512-byte block writes, so mass storage is a supported Boot1 path in source; the problem observed here is specifically the macOS mass-storage interaction, not proof the protocol is unsupported.
+
+Recommended next attempt is the serial sender, one image at a time, while Boot1 is at its serial REPL and no terminal application has the serial port open:
+
+```sh
+python3 -m pip install pyserial progressbar2
+python3 bao1x-boot/uf2send.py --list-ports
+python3 bao1x-boot/uf2send.py -p /dev/cu.usbmodemHKCZN01 target/riscv32imac-unknown-xous-elf/release/loader.uf2
+python3 bao1x-boot/uf2send.py -p /dev/cu.usbmodemHKCZN01 target/riscv32imac-unknown-xous-elf/release/xous.uf2
+python3 bao1x-boot/uf2send.py -p /dev/cu.usbmodemHKCZN01 target/riscv32imac-unknown-xous-elf/release/apps.uf2
+```
+
+Replace the serial port with the current Boot1 port. Do not run `tio`/screen simultaneously on that port. Wait for the sender's all-blocks-success message before sending the next image. **This serial transfer method has not yet been run in the user's session**; it is the source-supported next method to try, not a claimed successful flash.
+
+References:
+- [Boot1 UF2 sender](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/uf2send.py)
+- [Boot1 REPL UF2 command](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/boot1/src/repl.rs)
+- [Boot1 USB mass-storage UF2 handler](https://github.com/betrusted-io/xous-core/blob/bcfdca404/bao1x-boot/boot1/src/platform/bao1x/usb/handlers.rs)
