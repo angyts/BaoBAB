@@ -21,6 +21,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check MicroPython source syntax
+        working-directory: component-tests/epaper/micropython
+        run: python -m py_compile epaper_v4.py hardware_smoke_test.py test_epaper_v4.py
       - name: Run mocked e-paper driver tests
         working-directory: component-tests/epaper/micropython
         run: python -m unittest -v
