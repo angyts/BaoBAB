@@ -107,3 +107,16 @@ The experimental branch is revised:
 - The verifier synthetic self-test now includes five safe batch gaps and deliberately reordered same-cycle WS/BCLK changes.
 
 Rebuild the BIO C program, regenerate the config, run the simulator with stdout/stderr separate, run the verifier self-test, then run the real trace verifier. The prior trace remains a failure and is not a transmitter pass. Firmware remains unchanged.
+
+
+## Initial I2S framing alignment correction — 2026-12-01
+
+The user-provided edge sample showed:
+- Edge 64: WS/LRCLK=LOW, DIN=0.
+- Edge 65: WS/LRCLK=LOW, DIN=1.
+
+This is consistent with edge 64 being the I2S one-bit delay and edge 65 being the sample MSB. The earlier verifier was classifying the low interval before edge 65 as a frame boundary, one rising edge too late. It now classifies the interval before rising edges 64, 128, ... as the stereo-frame boundary.
+
+The trace also revealed startup WS was initialized LOW and therefore there was no initial HIGH-to-LOW channel transition before the first left-slot delay bit. The BIO probe now idles with WS HIGH, BCLK LOW, DIN LOW before the first FIFO sample, so the first left-slot transition can occur before its delay bit. The synthetic verifier test starts from the same idle state.
+
+IMPORTANT: the uploaded run used a 103,968-cycle budget for each seven-frame chunk, which corresponds to the earlier +16 quantum margin. The generator was subsequently changed to +32 quantum periods (105,792 cycles at 700 MHz/6.144 MHz). Regenerate the config after pulling current branch changes. Rebuild because `main.c` changed. Then run synthetic verifier self-test and the actual simulator. Do not use the previous log as a current-build waveform result.
