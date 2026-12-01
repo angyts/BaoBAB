@@ -260,3 +260,80 @@ The following root causes remain open:
 - analog output path and speaker connection.
 
 The next most useful test when the user resumes is not another amplitude increase. It is a three-channel scope/logic-analyser capture at the MAX98357A input header (DIN, BCLK, LRCLK) during one 250 ms tone, alongside a check of the exact IC marking and four speaker terminal resistance matrix.
+
+
+## 7. Community guidance and the BIO-sim I2S reference — 2026-12-01
+
+The user supplied a discussion with Armstrong Subero and Bunnie from 26 November 2026. Treat these as attributed community statements, not datasheet specifications:
+
+- Armstrong described simple Dabao audio output as PWM passed through a low-pass filter (suggesting 1 kΩ and 100 nF as a starting point), then into an amplifier. He characterized this as a low-cost route for beeps, tones, voice prompts and game sounds, while noting that I2S adds cost and design complexity.
+- Armstrong also described audio input as requiring a microphone and op-amp conditioning to keep the signal within the Baochip input range.
+- Bunnie clarified that although the dedicated UDMA I2S peripheral is not pinned out in the Baochip package, BIO can generate I2S on suitable pins within Ports B and C. He pointed to https://github.com/baochip/bio-sim/tree/main/sw/i2s.
+
+This materially corrects an earlier architectural inference: the lack of accessible dedicated UDMA I2S pads does **not** mean the MAX98357A route is unavailable. BIO-generated I2S is the relevant path, and the existing Dabao wiring uses PC8/PC10/PC11, which are Port C pins already mapped in the current BaoBAB experiment. Do not conflate the dedicated UDMA peripheral with BIO bit-banged/quantum-timed I2S.
+
+### What the linked bio-sim I2S example actually does
+
+Source inspected on 2026-12-01:
+- https://github.com/baochip/bio-sim/blob/main/sw/i2s/main.c
+- https://github.com/baochip/bio-sim/blob/main/sw/i2s/i2s.rs
+- https://github.com/baochip/bio-sim/blob/main/clients/i2s.py
+- https://github.com/baochip/bio-sim/blob/main/configs/i2s-serve.jsonc
+- https://github.com/baochip/bio-sim/blob/main/sw/include/bio.h
+- https://github.com/baochip/bio-sim/blob/main/sw/README.md
+
+Important directionality: this example is an **I2S receiver**, not an audio transmitter for MAX98357A.
+- C source configures WS and SCK as BIO outputs, but SD as a BIO input.
+- It drives WS/BCLK and samples SD through `read_gpio_pins()` / BIO register `x21`.
+- It pushes captured input samples into FIFO0.
+- The Python client's default `mic` role describes an external I2S microphone/slave which watches BCLK/WS and drives SD.
+- The Python `source` role creates clocks/WS/data stimulus for the BIO core acting as receiver.
+
+Therefore it is not a drop-in audio playback kernel. Its value is as an authoritative example of BIO clock/WS generation, Philips I2S one-bit delay, pin setup, FIFO capture, use of the BIO simulator, and verification of framing. A TX design for MAX98357A must reverse the data direction: BIO outputs BCLK, WS/LRCLK **and** SD/DIN.
+
+### Why bio-sim should be part of the one-flash workflow
+
+The bio-sim README describes a development loop: compile a BIO C program to Rust assembly, load it into the Verilator model of the actual BIO RTL, run it with a JSONC config and record an FST waveform trace. It also supports optional disassembly listings and code-zoom correlation. The simulator includes the BIO instruction errata patching flow through `clang2rustasm.py`.
+
+Use this before generating a new Xous firmware image:
+1. Build the proposed TX kernel using the bio-sim C-to-BIO build flow (or build equivalent assembly and run the erratum checker).
+2. Simulate fixed patterns: all-zero, all-one, alternating 0x55/0xAA, walking one, walking zero, and pseudorandom data.
+3. Inspect the generated FST trace for BCLK high/low durations, LRCLK transitions, exactly 64 BCLK periods per stereo frame for 32-bit slots, one-BCLK I2S delay, MSB-first data, and DIN stability around the BCLK sampling edge.
+4. Run a host-side waveform parser/test that asserts the expected edge counts, bit values, slot boundaries, and invariant bit-cell lengths for every pattern.
+5. Only after the transmitter passes simulation should the BIO assembly be integrated into BaoBAB's Xous wrapper and console suite. The final firmware can then include the full runtime diagnostic matrix so the user flashes once and runs all on-target tests.
+
+Simulation verifies the BIO RTL behavior and instruction timing under the model; it does not verify Dabao board routing, solder joints, amplifier state or analog speaker output.
+
+### Revised architecture decision
+
+For the user's existing hardware, continue with BIO-generated I2S into the already-wired MAX98357A. Do not pivot to UDMA I2S: its dedicated pins are not the route being used, while BIO can use suitable Port B/C pins.
+
+PWM remains a legitimate lower-complexity alternative for basic tones, as Armstrong described, but the filtered PWM output is analog-like and **cannot be connected to the MAX98357A's digital DIN input**. It would require a separate amplifier with an analog input (or a different codec/amplifier topology). The 1 kΩ / 100 nF network is a starting low-pass suggestion, not a complete audio-output design or a substitute for an amplifier.
+
+### One-flash diagnostic console — revised test strategy
+
+The user wants a single firmware flash followed by a broad test matrix. Preserve the current console and add one diagnostic command namespace, but separate the checks into two layers:
+
+**Pre-flash simulator/host tests (must pass before the firmware is built):**
+- Fixed-cycle timing for data 0 and data 1 paths.
+- All-zero/all-one/0x55/0xAA/walking-bit/PRBS TX patterns.
+- Clock high/low symmetry and bit-cell cycle invariance.
+- I2S one-bit delay, MSB order, 32-bit slots, 64 BCLKs/frame and LRCLK polarity.
+- Exact frame count and sample reconstruction from simulated DIN.
+- FIFO input/output sequencing and termination behavior.
+- BIO instruction erratum scan on generated assembly.
+- Resource wrapper host tests for validation, range checks and cleanup paths where testable without silicon.
+
+**On-device diagnostic commands (all included in the single flash):**
+- `i2sdiag help`, `status`, `resources`.
+- `pins` and `pintest` (existing 4/4 test).
+- `clock` start/status/stop (existing clock-only lifecycle).
+- `pattern zero|ones|55|aa|walking1|walking0|prbs` with bounded frame count and completion report.
+- `timing` (BIO instruction-counter/internal-pad samples; explicitly labelled internal, not a scope measurement).
+- `tone <frequency> <duration-ms> <peak>` with strict safe bounds, defaulting to short, low-level playback; do not add an automatic high-amplitude sweep.
+- `selftest` to run the safe tests sequentially, stop on first failure, and print a compact PASS/FAIL report.
+- `report` to print the last run's results and distinguish simulator-derived facts from on-chip observations.
+
+Each on-device test must claim the required BIO core/FIFOs/pins, use bounded FIFO waits and a hard timeout, stop/deinitialize the core, clear the pin mapping, release resource grants, and report cleanup failures. BIO cores halt on FIFO underflow/overflow, so the host must not assume FIFO calls are nonblocking.
+
+Do not claim that an internal BIO self-test proves external electrical timing or audible output. The suite can diagnose software-level format/timing and pad readback without external instruments; a physical waveform measurement is still required to certify the MAX98357A pin waveform.
