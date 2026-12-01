@@ -24,6 +24,8 @@ def make_config(
     patterns: list[tuple[str, int]] | None = None,
 ) -> dict:
     pattern_list = PATTERNS if patterns is None else patterns
+    if not 1 <= chunk_frames <= 7:
+        raise ValueError("chunk_frames must be between 1 and 7 (FIFO sample depth)")
     if not pattern_list:
         raise ValueError("patterns must not be empty")
     if len(pattern_list) > 64:
@@ -36,7 +38,7 @@ def make_config(
         {"cmd": "monitor", "signal": "gpio_out", "bit": 27},
         {"cmd": "monitor", "signal": "gpio_out", "bit": 26},
         {"cmd": "monitor", "signal": "gpio_out", "bit": 24},
-        {"cmd": "fifo_write", "bank": 1, "data": [len(PATTERNS)]},
+        {"cmd": "fifo_write", "bank": 1, "data": [len(pattern_list)]},
         {"cmd": "start", "cores": [0]},
     ]
     for offset in range(0, len(pattern_list), chunk_frames):
@@ -66,7 +68,7 @@ def main() -> None:
     out = Path(a.output).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(make_config(a.fclk_mhz, a.quantum_hz, a.chunk_frames), indent=2) + "\n")
-    print(f"Wrote {out}; {len(pattern_list)} patterns; nominal BCLK={a.quantum_hz // 2} Hz; "
+    print(f"Wrote {out}; {len(PATTERNS)} patterns; nominal BCLK={a.quantum_hz // 2} Hz; "
           f"nominal LRCLK={a.quantum_hz // 128} Hz")
 
 if __name__ == "__main__":
