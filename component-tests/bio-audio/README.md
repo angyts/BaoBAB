@@ -490,3 +490,27 @@ The current transmitter source (`i2s_audio_kernel.rs`) contains data-dependent c
 The MAX98357A samples serial data on the BCLK rising edge and requires standard I2S framing, including a one-BCLK delay after the LRCLK transition. A completed FIFO transfer is not proof that these electrical timing requirements are met. See the Analog Devices datasheet: https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98357A-MAX98357B.pdf
 
 **Decision:** no further amplitude increases or repeated playback attempts until the serializer timing is corrected and/or the live signals are captured with a logic analyser/oscilloscope. A multimeter cannot validate MHz BCLK pulse widths or DIN setup/hold. Before future playback, remeasure SD_MODE to amplifier GND because earlier reported SD_MODE readings in the session were inconsistent (0.27 V and 1.5 V); determine the board's actual state against the breakout schematic/datasheet rather than guessing.
+
+
+## 22. Community BIO I2S reference and revised one-flash diagnostic plan — 2026-12-01
+
+The user shared a 26 November discussion:
+- Armstrong Subero described PWM + low-pass + analogue-input amplifier as the simplest inexpensive audio-out path for basic beeps, tones, voice prompts and game sounds.
+- Bunnie clarified that dedicated UDMA I2S is not pinned out in the Baochip package, but BIO can place I2S signals on suitable Port B/Port C pins. Reference: https://github.com/baochip/bio-sim/tree/main/sw/i2s.
+
+The linked bio-sim I2S example was inspected: `sw/i2s/main.c` configures WS and SCK as outputs but SD as an input, samples SD through x21, and pushes captured data to FIFO0. `clients/i2s.py` describes its external peer as an I2S microphone. It is an RX/master-clock example, not a drop-in TX/speaker driver. It is valuable for I2S framing, clocking, simulation and BIO API patterns. MAX98357A playback requires BIO to output BCLK, LRCLK/WS and DIN/SD.
+
+### Revised architecture
+Keep the existing MAX98357A and BIO I2S route; do not abandon it because dedicated UDMA I2S pads are unavailable. The current PC8/PC10/PC11 wiring is on Port C and remains the working BIO pin assignment. PWM + RC is a valid simpler alternative only with an analogue-input amplifier; filtered PWM must not be connected to the MAX98357A's digital DIN.
+
+### Required simulator-first workflow
+Before compiling the next Xous firmware:
+1. Implement the BIO TX kernel and test it in https://github.com/baochip/bio-sim.
+2. Simulate zero, ones, 0x55, 0xAA, walking-one, walking-zero and PRBS patterns.
+3. Check bit-cell instruction-cycle invariance, BCLK high/low symmetry, LRCLK framing, 1-bit I2S delay, MSB-first order, 32-bit slots and 64 clocks/stereo frame.
+4. Reconstruct captured DIN bits and assert exact input/output sample equality in a host-side test.
+5. Run the BIO erratum checker against the generated assembly.
+
+Only once simulation passes should the kernel be integrated into BaoBAB. Then perform one Xous build/flash containing `i2sdiag` commands for pins, clocks, deterministic patterns, internal timing/pad diagnostics, conservative bounded tones, selftest and report. Every on-device test must have bounded FIFO operations/timeouts and guaranteed BIO stop, deinit, IO pin clear and resource release.
+
+Simulator and internal pad checks cannot certify the physical waveform at the amplifier or prove speaker output. Do not add automatic loudness sweeps; retain conservative bounds until the signal path is validated.
