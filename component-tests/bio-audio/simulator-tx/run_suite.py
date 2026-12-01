@@ -2,7 +2,7 @@
 """Run the full BIO I2S TX simulator matrix in isolated simulator instances.
 
 The runner keeps the 40 single-frame protocol vectors separate (no FIFO
-starvation), then tests a seven-frame 440 Hz PCM window, deliberate FIFO
+starvation), then tests a 64-sample 440 Hz PCM segment, deliberate FIFO
 starvation/resume, the 40-vector chunked stream, and invalid frame counts.
 It does not flash or modify Xous firmware.
 """
