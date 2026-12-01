@@ -232,3 +232,15 @@ The verifier's timing rules were refined:
 - Startup LRCLK HIGH then LOW must be observed in strictly earlier simulator cycles than the first BCLK rising edge; same-cycle LRCLK/BCLK transitions do not satisfy setup ordering.
 
 This prevents the verifier from confusing normal fractional divider jitter, a routine frame boundary, and a true FIFO starvation interval. The actual BIO kernel remains unqualified until all applicable simulator cases pass.
+
+
+### Current all-in-one test count
+
+The runner executes 45 independent simulator cases:
+- 40 one-frame vector cases (no FIFO starvation).
+- 1 64-frame 440 Hz, peak-512 PCM segment (nine expected seven-word FIFO refills).
+- 1 deliberate two-frame FIFO starvation/resume case (one expected refill pause).
+- 1 complete 40-vector chunked stream (five expected refills).
+- 2 invalid frame-count cases (0 and 65), each requiring the `0xBAD00001` sentinel and no BCLK toggling.
+
+Host-only test count is 10. These tests exercise the current TX probe and its simulator harness only. They are not evidence that the transmitter currently passes: the 2026-12-01 uploaded trace has 2,556 rather than 2,560 BCLK rising edges and fails startup framing. The next run should report the failing cases explicitly rather than being described as successful audio.
