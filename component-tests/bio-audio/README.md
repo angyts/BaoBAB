@@ -450,3 +450,27 @@ The reported values (quantum 3,070,175 Hz; BCLK 1,535,087 Hz; LRCLK 47,971 Hz) a
 This test demonstrates the BIO clock test's Xous lifecycle and resource cleanup. It does not prove a valid DIN data stream or audible MAX98357A output.
 
 Next: before enabling tone playback, reconfirm the amplifier supply/SD_MODE wiring and speaker is connected only across OUT+ and OUT-. Then use the already bounded low-amplitude 250 ms `i2sclock tone440 512` test. Do not increase amplitude if silent; the next meaningful diagnostic for silence is dynamic waveform capture at the amplifier input pins.
+
+
+## 20. Post-flash low-level 440 Hz playback attempt — 2026-12-01
+
+After the BIO pin audit (4/4) and clock-only lifecycle test passed, the user ran:
+
+```text
+[console] i2sclock tone440 512
+
+Played 440 Hz tone: peak=512 / 32767 (1.5%), quantum=6140351 Hz, BCLK=3070175 Hz, LRCLK=47971 Hz, frames=11992.
+
+BIO resources released.
+```
+
+The command completed and reported BIO resource cleanup. The user could not confidently hear the tone and noted that the surrounding environment was noisy.
+
+Interpretation:
+- This demonstrates that the Xous tone command completed its producer/kernel path and reported resource release.
+- It does **not** demonstrate audible amplifier output.
+- At 512/32767 (about 1.56% of full scale) and a 250 ms duration, a quiet output could be masked by ambient noise; this is only one possible explanation, not a diagnosis.
+- The printed clock rates are divider/instruction-derived estimates, not physical measurements.
+- The earlier source audit identified non-uniform, data-dependent instruction timing in the BIO serializer. Therefore valid BCLK pulse widths, duty cycle and DIN setup/hold at the MAX98357A input remain unverified.
+
+**Do not increase the PCM amplitude or repeatedly run louder tones yet.** The next decisive test is to capture BCLK, LRCLK and DIN at the MAX98357A input pins during playback with an oscilloscope or logic analyser. Verify the actual clock frequency, duty cycle, 32-bit channel slots, I2S one-bit data delay, and stable DIN around the sampling edge. If no analyser is available, the current multimeter can only check static levels and cannot validate MHz I2S timing. A quiet-room listening check at the same low amplitude may help distinguish masking by ambient noise, but a negative result still cannot distinguish software timing from amplifier configuration or speaker problems.
