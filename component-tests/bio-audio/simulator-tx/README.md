@@ -160,3 +160,60 @@ Next action:
 5. Re-evaluate the entire GPIO trace. Do not interpret completion token alone as successful framing or bit timing.
 
 The real uploaded run is a completed simulation of an unconfirmed/likely stale image, not a validation of the current startup-WS correction. No Xous firmware was flashed.
+
+
+## 23. Consolidated simulator evidence and full regression suite — 2026-12-01
+
+### Latest uploaded run (build with 56-word BIO image)
+
+The 2026-12-01 uploaded simulator log was analysed directly, not inferred from the verifier's first error. It records:
+- BIO simulator configuration self-test PASS.
+- BIO image loaded: 56 words.
+- Requested quantum: 6.144 MHz; reported actual: 6.14393 MHz (-11 ppm).
+- All six configured run windows completed: five × 105,792 fclk cycles and one × 76,608 cycles; total 605,568 cycles.
+- Completion FIFO returned `0x00093a8d`; no BIO trap/error line.
+- GPIO monitor recorded 5,112 BCLK transitions: 2,556 rising and 2,556 falling edges, versus 2,560 expected.
+- 80 WS transitions and 340 DIN transitions.
+- Five batch refill gaps of approximately 3,318–3,539 fclk cycles.
+- The ordinary per-frame boundary interval was approximately 342–344 fclk cycles, longer than the normal bit-cell cadence.
+- The initial BCLK rising edge appears at simulator cycle 1 while WS is still LOW; the first WS LOW-to-HIGH transition occurs later at cycle 7,113. Thus the intended initial WS-high condition was not observed ahead of the first clock edge.
+- High pulse widths ranged from 20 to 116 fclk cycles; ordinary low widths were approximately 113–115 cycles, with extended frame/refill gaps. The median alone must not be used to qualify timing.
+
+The user's verification error, `Invalid stereo-frame boundary (114 cycles): WS before park fall=0...`, is therefore not a mere parser issue. The trace shows a startup phase/alignment problem and repeated frame-boundary timing extension. The prior verifier synthetic trace passing only demonstrated that its own idealized fixture satisfied the expected protocol; it did not validate the kernel.
+
+### Decisions
+
+- Keep the work on `work/bio-audio-sim-first`; do not merge to BaoBAB main or integrate into Xous.
+- Do not flash another firmware image and do not increase tone amplitude.
+- Keep protocol correctness and FIFO starvation tests separate. First validate one complete, unstarved frame per simulation process; then run the 40-vector pattern matrix; then test deliberate FIFO starvation/resume; then run the 7-sample, peak-512 440 Hz PCM window. The seven-sample digital window is a signal-integrity test, not an audible-tone test.
+- Invalid frame-count tests must verify the documented `0xBAD00001` sentinel for counts 0 and 65.
+- A simulator pass does not certify board routing, physical pin waveform, MAX98357A mode or audible speaker output.
+
+### New one-command test suite
+
+- `test_suite.py`: host-only unit tests for pattern inventory, 32-bit slot encoding, I2S delay/padding, config chunk sizes and verifier rejection behaviour.
+- `run_suite.py`: invokes Verilator in isolated simulator instances for each of the 40 single-frame vectors, a seven-frame low-level 440 Hz PCM window, a deliberate two-frame FIFO starvation/resume case, the full 40-pattern chunked stream, and invalid frame-count cases 0 and 65. It writes each case's config, stdout log and stderr progress log under `/tmp/baobab-i2s-suite`. It continues through the matrix after failures and exits nonzero if any case fails.
+- The waveform verifier now accepts a pattern subset, counts both BCLK edges, requires BCLK to finish LOW, and checks that LRCLK was observed HIGH then LOW before the first BCLK rising edge. It retains strict data, framing and pulse-width checks.
+- The current simulator trace is expected to fail one or more real waveform cases until the BIO kernel is corrected. The suite is intentionally diagnostic; it must not weaken acceptance criteria to manufacture a pass.
+
+Run the host tests:
+
+```sh
+cd ~/Documents/Code/BaoBAB/component-tests/bio-audio/simulator-tx
+python3 -m unittest -v test_suite
+```
+
+Run the complete simulator matrix from the bio-sim root after rebuilding the BIO image:
+
+```sh
+cd ~/Documents/Code/bio-sim
+python3 ~/Documents/Code/BaoBAB/component-tests/bio-audio/simulator-tx/run_suite.py
+```
+
+For a local simulator alternative:
+
+```sh
+python3 ~/Documents/Code/BaoBAB/component-tests/bio-audio/simulator-tx/run_suite.py --simulator ./simulate
+```
+
+The test runner expects `sw/i2s_tx/i2s_tx.bin` to exist and will not build firmware or flash Dabao. Review all individual logs in `/tmp/baobab-i2s-suite`. The current kernel is not yet audio-qualified.
