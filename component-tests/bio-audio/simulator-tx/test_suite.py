@@ -47,9 +47,9 @@ class PatternMatrixTests(unittest.TestCase):
     def test_440_hz_pcm_window_is_bounded(self) -> None:
         samples = [
             round(512 * math.sin(2 * math.pi * 440 * n / 48_000))
-            for n in range(7)
+            for n in range(64)
         ]
-        self.assertEqual(len(samples), 7)
+        self.assertEqual(len(samples), 64)
         self.assertTrue(all(-512 <= sample <= 512 for sample in samples))
         self.assertGreater(len(set(samples)), 1)
 
