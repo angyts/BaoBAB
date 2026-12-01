@@ -1,26 +1,53 @@
-# Phase-balanced BIO I2S TX candidate — 2026-12-01
+# Phase-balanced BIO I2S TX candidate — updated protocol review
 
-**Status: candidate only. Not validated in Verilator; do not flash.**
+**Status: source/build inspection only; no Verilator pass claimed. Do not flash.**
 
-The current failing loop puts the pointer update, branch, next-word load and output-word preparation after the BCLK rising edge. The supplied candidate changes the simulator probe to precompute 128 ordered GPIO edge words per stereo frame, then emits every edge with one common `load -> wait_quantum -> write_gpio_pins -> increment -> branch` loop. This places the loop-control overhead in every half-cell rather than only one polarity.
+## What this build demonstrates
 
-The candidate source is [i2s_tx_phase_balanced_candidate.c](i2s_tx_phase_balanced_candidate.c).
+The generated output loop in the user's 2026-12-01 19:53 build has a uniform instruction path between GPIO writes:
 
-## Build and test
+```asm
+35:
+    lw      a3, 0(a2)
+    li      x20, 0       # wait_quantum()
+    mv      x21, a3      # write_gpio_pins()
+    addi    a2, a2, 4
+    bne     a2, s1, 35b
+```
 
-In the local `bio-sim` checkout, copy the candidate to `sw/i2s_tx/main.c`, then build with the official project pipeline:
+This removes the data-dependent/sample-construction logic from the repeated GPIO output loop. It is a useful structural change, but exact 114 +/- 2 cycle intervals are not established until the simulator measures them.
+
+## FIFO ABI correction
+
+Inspection of the archived regression JSON shows the matrix supplies one sample word per frame. Example: `pattern-01-all-zero.json` sends FIFO1 data `[1, 0]` (one frame count, then one sample). The previously built stereo candidate popped two sample words per frame, so it would block waiting for a right-channel word that the regression case never sends.
+
+The candidate source is therefore corrected to match the matrix ABI:
+
+- FIFO1 word 0: frame count, 1..128.
+- One following mono sample word per frame.
+- Sample duplicated in the left and right I2S slots.
+
+The current Xous wrapper instead sends two equal sample words per frame. This simulator-only candidate is not drop-in compatible with that wrapper until the producer ABI is changed or a separately tested stereo variant is supplied.
+
+## Other limitation: frame limit and inter-frame gap
+
+The 128-frame cap is intentional for this regression harness (the archived matrix also tests rejection of 129). It does not support the current 250 ms Xous tone length of approximately 11,992 frames at 47,971 samples/s.
+
+The code builds an entire 64-bit-frame GPIO table before emitting it. That preparation occurs once per frame, so there is a substantial gap between frames. The output loop is uniform *within* a frame, but this architecture is not yet suitable for continuous-rate audio. The multi-frame and FIFO-starvation cases must check inter-frame behavior; the design likely needs pipelining or a different fixed-cycle serializer before it can be a real audio engine.
+
+## Build and next test
+
+Copy this source to `sw/i2s_tx/main.c` and rebuild:
 
 ```bash
 cd ~/Documents/Code/bio-sim/sw
-python3 -m ziglang build "-Dmodule=i2s_tx" "-Demit-listing=false"
+python3 -m ziglang build -Dmodule=i2s_tx -Demit-listing=false
 ```
 
-Verify that `i2s_tx.rs` and `i2s_tx.bin` are regenerated. The uploaded source archive's `.rs` and `.bin` are stale relative to its `main.c`; do not test the old binary.
+Then run the 45-case matrix with the regenerated `i2s_tx.bin`. Require:
+- single-frame patterns pass bit reconstruction and timing;
+- tone / multi-frame tests preserve the expected frame cadence;
+- FIFO starvation pauses only at the documented boundary and resumes correctly;
+- invalid counts 0 and 129 are rejected.
 
-Run the complete existing 45-case simulator matrix. Require all 45 cases to pass, including both steady-state BCLK phase widths, 32 clocks per slot, 64 clocks per stereo frame, I2S delay, DIN reconstruction, FIFO pause/resume, and invalid input rejection. Do not loosen the existing timing assertion.
-
-## Important integration limitation
-
-This simulator candidate consumes one sample word per frame and duplicates it into both L/R slots. BaoBAB's current Xous audio wrapper sends separate left and right FIFO words. Reconcile the FIFO contract before attempting to integrate this kernel into Xous.
-
-The current analysis environment has Clang 17, but not Zig, Verilator, the BIO RTL tree or the custom 45-case runner. A Clang 17 assembly inspection was performed and the timed loop has the intended common instruction path; that inspection is not a substitute for the official build, erratum patching or simulator regression. Hardware flashing and MAX98357A testing remain blocked until the simulator matrix passes.
+Do not widen the timing tolerance. Simulator success is still not a physical measurement at the MAX98357A pins.
