@@ -80,7 +80,7 @@ def verify_log(text: str) -> dict[str, int]:
         old, new = bclk_changes[0]
 
         if old == 0 and new == 1:
-            completed_edges_before_this_rise = len(observed)
+            current_rising_edge_number = len(observed) + 1
             observed.append((state[WS], state[DIN]))
             if last_bclk_cycle is not None and last_bclk_level == 0:
                 duration = cycle - last_bclk_cycle
@@ -88,7 +88,10 @@ def verify_log(text: str) -> dict[str, int]:
                 # every stereo frame. That frame-boundary low interval is
                 # longer than an ordinary in-slot low pulse even when FIFO
                 # data is already available. Validate it separately.
-                at_frame_boundary = completed_edges_before_this_rise > 0 and completed_edges_before_this_rise % 64 == 0
+                # The interval immediately BEFORE edge 64, 128, ... is the
+                # stereo-frame boundary. Classify using the upcoming edge
+                # number, not the count of already-observed edges.
+                at_frame_boundary = current_rising_edge_number % 64 == 0
                 if at_frame_boundary:
                     if ws_at_last_fall != 1 or state[WS] != 0 or state[DIN] != 0:
                         raise AssertionError(
@@ -165,7 +168,9 @@ def verify_log(text: str) -> dict[str, int]:
 def synthetic_log() -> str:
     """Synthetic verifier test: five safe batch gaps and same-cycle pin changes."""
     cycle = 0
-    state = {BCLK: 0, WS: 0, DIN: 0}
+    # Match the transmitter's idle state: LRCLK high before the initial
+    # HIGH -> LOW transition which precedes the first left-slot delay bit.
+    state = {BCLK: 0, WS: 1, DIN: 0}
     lines: list[str] = []
 
     def record(pin: int, value: int, *, same_cycle: bool = False) -> None:
