@@ -402,7 +402,7 @@ This confirms:
 - The `i2sclock` command is registered and responds.
 - BIO I2S resources are idle at the time of the status query.
 
-Next test: run `i2sclock pintest` to validate the three BIO pad outputs/readbacks before any tone playback. The pin audit is an electrical GPIO test, not a dynamic I2S waveform or audible-output test. Follow the safety note in this README and leave the amplifier output disabled for the static pin audit if practicable.
+The static pin audit passed 4/4; the clock-only lifecycle test then passed start/status/stop/final-status. See sections 18 and 19 below. The reported clock rates are divider-derived estimates, not physical measurements.
 
 
 ## 18. Post-flash BIO pin readback audit — 2026-12-01
@@ -423,3 +423,30 @@ Pin readback audit: 4/4 PASS
 This confirms the current Xous BIO test can drive the selected BIO24/PC8, BIO26/PC10 and BIO27/PC11 outputs and read back the expected pad states. It does not verify the external jumper path (the earlier static far-end line-hold checks are separately user-reported), dynamic BCLK/LRCLK frequency, duty cycle, I2S framing, DIN setup/hold, or amplifier output.
 
 Next stage: run the clock-only BIO test and verify its start/status/stop and resource cleanup. Do not infer valid audio or audible output from this static pin audit alone.
+
+
+## 19. Post-flash BIO clock-only lifecycle test — 2026-12-01
+
+After the 4/4 static pin readback audit, the user ran the clock-only test from the Xous console:
+
+```text
+[console] i2sclock start
+BIO clock test running: quantum=3070175 Hz, BCLK=1535087 Hz, LRCLK=47971 Hz; DIN held low.
+
+[console] i2sclock status
+RUNNING: quantum=3070175 Hz, BCLK=1535087 Hz, LRCLK=47971 Hz; DIN low.
+
+[console] i2sclock stop
+BIO clock test stopped; pins released.
+
+[console] i2sclock status
+STOPPED
+```
+
+Result: start, running-state query, stop and final stopped-state query all behaved as expected. The driver reported that pins were released after stopping.
+
+The reported values (quantum 3,070,175 Hz; BCLK 1,535,087 Hz; LRCLK 47,971 Hz) are calculated from the configured divider/clock model. They are **not** measurements from a frequency counter, oscilloscope or logic analyser and do not prove the actual output frequency, duty cycle or I2S timing.
+
+This test demonstrates the BIO clock test's Xous lifecycle and resource cleanup. It does not prove a valid DIN data stream or audible MAX98357A output.
+
+Next: before enabling tone playback, reconfirm the amplifier supply/SD_MODE wiring and speaker is connected only across OUT+ and OUT-. Then use the already bounded low-amplitude 250 ms `i2sclock tone440 512` test. Do not increase amplitude if silent; the next meaningful diagnostic for silence is dynamic waveform capture at the amplifier input pins.
