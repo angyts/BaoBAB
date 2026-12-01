@@ -275,3 +275,48 @@ The single-frame traces show data/framing can be correct when the sample is prel
 The streaming trace's missing initial LRCLK transition is attributed to the observed runner command order and will be checked again after preloading the first chunk before `start`. The 34-quantum run budget must also be re-evaluated against the fresh trace.
 
 No physical firmware was flashed as part of this test run. The transmitter remains unqualified for audible playback.
+
+
+## 27. Second full-suite ZIP forensic review — 2026-12-01
+
+The uploaded `baobab-i2s-suite(1).zip` contains 45 per-case simulator logs/configs plus progress logs and a `summary.json`. The runner result is 2/45: only invalid frame counts 0 and 129 pass. The summary file itself has a literal backslash-n after the closing JSON object (not a newline); the runner was corrected to write valid JSON.
+
+### Confirmed observations from the 40 isolated pattern logs
+
+All 40 pattern cases produce exactly 64 BCLK rising and 64 falling edges. Independent decoding of the DIN bits on BCLK rising edges reconstructs the requested 16-bit sample in both WS-low and WS-high slots for all 40 patterns. Thus the isolated data order, 16-bit MSB-first payload, one-bit delay and zero padding are correct for this run.
+
+Clock timing is the common failure:
+- Each case shows the same distribution of BCLK edge-to-edge intervals.
+- Most intervals are 112–115 fclk cycles, consistent with the fractional quantum around 114 cycles.
+- Eleven anomalous intervals recur at the exact same edge positions in every vector. Their values are 50, 52, 49, 63, 101, 76, 87, 90, 74, 103 and 61 cycles (edge order). The first group consists of shortened HIGH pulses; later pairs include shortened HIGH/extended LOW phases.
+- Because the positions are identical across all-zero, all-one, alternating, walking-bit and PRBS samples, the glitch is data-independent. It points to the per-bit/per-slot loop instruction scheduling and/or loop-boundary instruction path, not sample-dependent logic.
+- The previous compiler barrier precomputed LOW/HIGH GPIO words for the current bit, but sample shifting, slot loops and loop branches still happened between clock transitions.
+
+### Confirmed streaming/FIFO observations
+
+- The 110-sample tone log has 7,025 BCLK rising/falling edges instead of 7,040; the 40-pattern chunked case has 2,556 instead of 2,560. Their initial seven-frame batch is complete, while subsequent batches are one clock short. The run budget margin was +32 in the config used for this run.
+- At cycle 106,021 in both multi-batch traces, WS changes on the same timestamp as BCLK rises after a FIFO write. That is not acceptable I2S setup timing and the verifier correctly rejects it.
+- The dedicated two-frame starvation log has 128 rising and 128 falling edges, but its clock timing still fails due to the same deterministic pulse-width anomalies.
+- These logs distinguish (1) isolated data/framing correctness, (2) nonuniform clock scheduling, and (3) a separate host-simulator pause/refill/resume WS setup issue.
+
+### Transmitter architecture change
+
+The current branch's `main.c` has been replaced with a two-phase frame implementation:
+1. While BCLK is parked LOW, read one sample from FIFO1 and prepare all 64 GPIO words in a 64-word local frame array.
+2. Emit that array using one fixed 64-iteration loop with the same wait-LOW-wait-HIGH GPIO sequence for every bit. No sample shifting, slot-specific loop or data-dependent computation remains in the BCLK-critical loop.
+3. Park BCLK LOW with WS HIGH after each complete frame before requesting the next sample.
+
+The local frame array is 256 bytes. The upstream bio-sim `bio.h` initializes the BIO stack pointer at `0x1000`, and the BIO RAM model is 1K x 32-bit (4 KiB). The array is within that nominal address space, but the resulting assembly and stack frame must still be inspected after compilation. The new design has not yet been compiled locally by the user or verified in Verilator. Do not claim it fixes timing until a fresh build and trace prove it.
+
+### Next experiment
+
+The generator already has the +34 quantum-period run-window margin and preloads the first sample batch before BIO start. The runner's summary output has now been corrected to write valid JSON with a real newline.
+
+Rebuild the current `main.c`, inspect generated `i2s_tx.rs` to confirm the output loop has a constant per-bit instruction schedule, run the host tests and complete suite, then inspect the new waveform. Pay special attention to:
+- Whether the 11 recurring short pulses disappear.
+- Whether all 64 clocks appear in every isolated frame.
+- Whether LRCLK is stable before BCLK rises after each FIFO refill.
+- Whether the +34 run window produces complete edge counts.
+- Whether invalid-count sentinels still behave correctly.
+
+No firmware was flashed. Digital audio output remains unqualified.
