@@ -250,7 +250,20 @@ def main() -> int:
         print(f"[{'PASS' if ok else 'FAIL'}] invalid frame count {count}: {detail}")
 
     passed = sum(ok for _, ok, _ in results)
-    print(f"\nSUITE RESULT: {passed}/{len(results)} cases passed")
+    summary = {
+        "suite": "BaoBAB BIO I2S TX simulator matrix",
+        "passed": passed,
+        "failed": len(results) - passed,
+        "total": len(results),
+        "cases": [
+            {"name": name, "status": "PASS" if ok else "FAIL", "detail": detail}
+            for name, ok, detail in results
+        ],
+    }
+    summary_path = output_dir / "summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\\n")
+    print(f"\\nSUITE RESULT: {passed}/{len(results)} cases passed")
+    print(f"Machine-readable summary: {summary_path}")
     print(f"Detailed logs: {output_dir}")
     return 0 if passed == len(results) else 1
 
