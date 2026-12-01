@@ -251,3 +251,6 @@ Host-only test count is 10. These tests exercise the current TX probe and its si
 The one-period PCM test is now exactly 110 samples at 48 kHz, peak amplitude 512. At 440 Hz, one period is 48,000 / 440 ≈109.09 samples; 110 samples cover one nominal sine cycle. The current BIO probe's accepted frame-count range was increased from 64 to 128 so this vector fits in one BIO invocation. The runner feeds the 110 samples in seven-word FIFO batches: fifteen batches of seven and a final batch of five, with fifteen expected FIFO refill pauses.
 
 Invalid frame-count coverage now tests 0 and 129 (just above MAX_FRAMES=128). The 64-frame maximum was not sufficient for a full nominal 440 Hz cycle.
+
+
+The 2026-12-01 revision supersedes the earlier 64-sample/invalid-65 descriptions above: the current C probe accepts up to 128 frames, the tone vector is 110 samples, and the invalid upper-bound test is 129.
