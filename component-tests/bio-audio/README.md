@@ -1,6 +1,6 @@
 # BIO-powered I2S audio experiment (Xous / Dabao)
 
-**Status (2026-11-26):** clock-only BIO test completed; GPIO pad readback passed 4/4; user reports all three static far-end line-hold voltage checks passed; BIO 440 Hz PCM/FIFO path completed and released resources, but user heard no audible sound at PCM amplitudes 512, 1024, 2048 and 4096. Dynamic I2S waveforms have not been measured. See [RESEARCH_SUMMARY.md](RESEARCH_SUMMARY.md) for the consolidated test ledger and architecture decisions.
+**Status (updated 2026-12-01):** clock-only BIO test completed; GPIO pad readback passed 4/4; user reports all three static far-end line-hold voltage checks passed; BIO 440 Hz PCM/FIFO path completed and released resources, but user heard no audible sound at PCM amplitudes 512, 1024, 2048 and 4096. Dynamic I2S waveforms have not been measured. See [RESEARCH_SUMMARY.md](RESEARCH_SUMMARY.md) for the consolidated test ledger and architecture decisions.
 
 ## 1. Verified wiring
 
@@ -303,3 +303,46 @@ The full test ledger, interpretation and decisions are maintained in [RESEARCH_S
 
 The user's reports establish that the static wiring and BIO FIFO transfer work, but do not establish valid I2S waveforms or successful amplifier output. No more amplitude increase is recommended until the live signals are measured.
 
+
+
+## 15. Reconstructed Xous integration and successful build — 2026-12-01
+
+The audio experiment was integrated into a clean linked worktree at `~/Documents/Code/xous-recovery`, while the original `xous-core` checkout (which contained uncommitted e-paper, haptic and BIO experiments) was preserved untouched.
+
+The BaoBAB component-test sources were taken from `angyts/BaoBAB` commit `674c935`. The first clock installer copied the newer shared command dispatcher, which already contained command arms for `tone440`, `pintest` and `linehold`. The older `install_audio.py` then refused to proceed because it expected the old clock-only command file. No existing command file was overwritten. The remaining six source files were copied into `libs/bio-lib/src/` and the six module declarations were added to `libs/bio-lib/src/lib.rs`.
+
+Final BIO module registration:
+
+```rust
+pub mod i2s_clock_kernel;
+pub mod i2s_clock;
+pub mod i2s_audio_kernel;
+pub mod i2s_audio;
+pub mod i2s_pin_audit_kernel;
+pub mod i2s_pin_audit;
+pub mod i2s_line_hold_kernel;
+pub mod i2s_line_hold;
+```
+
+The command dispatcher imports and calls `I2sTone`, `I2sPinAudit` and `I2sLineHold`. `git diff --check` passed before compilation.
+
+The initial `cargo xtask dabao dabao-console` compiled the BIO library, console and kernel but failed during packaging because of the misplaced `SVD_PATH` manifest described in the getting-started guide. After copying the generated manifest to the path expected by this xtask revision, the same command completed:
+- Xous services compiled.
+- Loader compiled and was signed.
+- Detached Dabao console app was created and signed.
+- Xous kernel + services image was assembled and signed.
+- All three UF2 files were created.
+
+Recorded image identities for that exact build:
+
+| Image | SHA-256 |
+|---|---|
+| `loader.uf2` | `f0460c2c58a549d49f6b4ab1c9d6eeb504b61d4782780197c4076e1826bb294e` |
+| `xous.uf2` | `7794b0273801515b0985520f0416af7159fd7114be0d44936f3be3e8ef95b86c` |
+| `apps.uf2` | `2af2842b5c705253ae4d8f533501670cdcafcfb35242fa836e584f0866c8987e` |
+
+The files were identified by macOS `file` as UF2 firmware images with family ID `0xa7d76373`; the reported start addresses were loader `0x60060000`, Xous `0x6009fd00` and apps `0x602ffd00`.
+
+**Build success is not hardware validation.** At the time of this record, these new images had not yet been flashed and the new command set had not been exercised on the Dabao. The existing audio evidence still shows that static GPIO and far-end line-hold tests passed, while a correct dynamic I2S waveform and audible output remain unverified.
+
+For the human-readable Boot1 update-mode button sequence, image transfer order, checksums and recovery precautions, see the [getting-started-baochip main README](https://github.com/angyts/getting-started-baochip#flashing-a-rebuilt-dabao-xous-firmware-human-readable-procedure).
