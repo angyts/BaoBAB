@@ -53,7 +53,6 @@ def verify_log(text: str) -> dict[str, int]:
     last_bclk_cycle: int | None = None
     last_bclk_level: int | None = None
     ws_before_last_fall: int | None = None
-    ws_after_last_fall: int | None = None
 
     for cycle in sorted(grouped):
         changes = grouped[cycle]
@@ -101,14 +100,12 @@ def verify_log(text: str) -> dict[str, int]:
                 if at_frame_boundary:
                     if (
                         ws_before_last_fall != 1
-                        or ws_after_last_fall != 0
                         or state[WS] != 0
                         or state[DIN] != 0
                     ):
                         raise AssertionError(
                             f"Invalid stereo-frame boundary ({duration} cycles): "
-                            f"WS before boundary fall={ws_before_last_fall}, "
-                            f"WS after boundary fall={ws_after_last_fall}, "
+                            f"WS before park fall={ws_before_last_fall}, "
                             f"WS at next BCLK rise={state[WS]}, DIN={state[DIN]}"
                         )
                     if duration > MAX_ALLOWED_BATCH_PAUSE:
@@ -129,7 +126,6 @@ def verify_log(text: str) -> dict[str, int]:
             if last_bclk_cycle is not None and last_bclk_level == 1:
                 high_pulses.append(cycle - last_bclk_cycle)
             ws_before_last_fall = before[WS]
-            ws_after_last_fall = state[WS]
 
         last_bclk_cycle = cycle
         last_bclk_level = new
@@ -202,27 +198,15 @@ def synthetic_log() -> str:
             bits.extend((sample >> bit) & 1 for bit in range(15, -1, -1))
             bits.extend([0] * 15)
             for bit_index, bit in enumerate(bits):
+                # Match emit_bit(): lower BCLK and establish DIN/WS first.
+                # At the first bit of a slot, WS may change while BCLK is
+                # already LOW; only after another quantum does BCLK rise.
                 cycle += 100
                 record(BCLK, 0)
                 record(DIN, bit)
-                # Exercise same-cycle WS/BCLK event ordering: emit the BCLK
-                # line first, then the WS line at the identical timestamp.
+                record(WS, ws)
                 cycle += 100
-                if bit_index == 0 and state[WS] != ws:
-                    old_bclk = state[BCLK]
-                    old_ws = state[WS]
-                    lines.append(
-                        f"[mon] cyc={cycle} (synthetic) gpio_out[{BCLK}]: "
-                        f"{old_bclk} -> 1"
-                    )
-                    lines.append(
-                        f"[mon] cyc={cycle} (synthetic) gpio_out[{WS}]: "
-                        f"{old_ws} -> {ws}"
-                    )
-                    state[BCLK] = 1
-                    state[WS] = ws
-                else:
-                    record(BCLK, 1)
+                record(BCLK, 1)
 
         # In the real probe BCLK is parked LOW after each completed frame.
         cycle += 100
@@ -240,7 +224,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.self_test:
         report = verify_log(synthetic_log())
-        print("Verifier self-test: PASS (same-cycle ordering, 39 frame boundaries, 5 FIFO refill gaps)")
+        print("Verifier self-test: PASS (40 complete frames, 39 frame boundaries, 5 FIFO refill gaps)")
         print(report)
         return
     if not args.log:
