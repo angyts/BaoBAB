@@ -66,6 +66,21 @@ class ConfigAndVerifierTests(unittest.TestCase):
         self.assertEqual([len(batch) for batch in sample_batches], [7, 7, 7, 7, 7, 5])
         self.assertTrue(all(len(batch) <= 7 for batch in sample_batches))
 
+    def test_custom_64_frame_tone_config_uses_correct_count(self) -> None:
+        tone = [(f"tone-{n}", n - 32) for n in range(64)]
+        cfg = make_config(700.0, 6_144_000, 7, patterns=tone)
+        first_data_write = next(
+            command for command in cfg["commands"]
+            if command["cmd"] == "fifo_write"
+        )
+        self.assertEqual(first_data_write["data"], [64])
+        sample_batches = [
+            command["data"] for command in cfg["commands"]
+            if command["cmd"] == "fifo_write" and len(command["data"]) > 1
+        ]
+        self.assertEqual([len(batch) for batch in sample_batches],
+                         [7, 7, 7, 7, 7, 7, 7, 7, 7, 1])
+
     def test_synthetic_trace_passes_protocol_verifier(self) -> None:
         result = verify_log(synthetic_log())
         self.assertEqual(result["stereo_frames"], 40)
