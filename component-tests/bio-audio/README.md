@@ -403,3 +403,23 @@ This confirms:
 - BIO I2S resources are idle at the time of the status query.
 
 Next test: run `i2sclock pintest` to validate the three BIO pad outputs/readbacks before any tone playback. The pin audit is an electrical GPIO test, not a dynamic I2S waveform or audible-output test. Follow the safety note in this README and leave the amplifier output disabled for the static pin audit if practicable.
+
+
+## 18. Post-flash BIO pin readback audit — 2026-12-01
+
+After the new firmware booted, the user ran `i2sclock pintest` from the BaoBAB Xous console. All four snapshots matched the expected values:
+
+```text
+[console] i2sclock pintest
+
+all-low: readback=0x00000000, expected=0x00000000 PASS
+DIN-high: readback=0x01000000, expected=0x01000000 PASS
+LRCLK-high: readback=0x04000000, expected=0x04000000 PASS
+BCLK-high: readback=0x08000000, expected=0x08000000 PASS
+
+Pin readback audit: 4/4 PASS
+```
+
+This confirms the current Xous BIO test can drive the selected BIO24/PC8, BIO26/PC10 and BIO27/PC11 outputs and read back the expected pad states. It does not verify the external jumper path (the earlier static far-end line-hold checks are separately user-reported), dynamic BCLK/LRCLK frequency, duty cycle, I2S framing, DIN setup/hold, or amplifier output.
+
+Next stage: run the clock-only BIO test and verify its start/status/stop and resource cleanup. Do not infer valid audio or audible output from this static pin audit alone.
