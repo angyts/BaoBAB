@@ -39,17 +39,32 @@ def make_config(
         {"cmd": "monitor", "signal": "gpio_out", "bit": 26},
         {"cmd": "monitor", "signal": "gpio_out", "bit": 24},
         {"cmd": "fifo_write", "bank": 1, "data": [len(pattern_list)]},
-        {"cmd": "start", "cores": [0]},
     ]
-    for offset in range(0, len(pattern_list), chunk_frames):
-        batch = pattern_list[offset:offset + chunk_frames]
-        commands.append({"cmd": "fifo_write", "bank": 1,
-                         "data": [(sample & 0xFFFF) << 16 for _, sample in batch]})
-        # Add enough margin to finish the final bit and execute the frame-end
-        # BCLK-low park before the run budget expires. The 16-quantum margin
-        # stopped each seven-frame run one BCLK edge before completion.
-        run_cycles = len(batch) * 128 * qperiod + 32 * qperiod
+    batches = [
+        pattern_list[offset:offset + chunk_frames]
+        for offset in range(0, len(pattern_list), chunk_frames)
+    ]
+    # Prime the first sample batch before starting the BIO core. The isolated
+    # one-frame cases do this and show the required LRCLK HIGH->LOW startup;
+    # starting with only the frame count queued produced a different initial
+    # waveform in the multi-batch logs.
+    commands.append({
+        "cmd": "fifo_write", "bank": 1,
+        "data": [(sample & 0xFFFF) << 16 for _, sample in batches[0]],
+    })
+    commands.append({"cmd": "start", "cores": [0]})
+    for index, batch in enumerate(batches):
+        # The subsequent streaming run windows consistently ended one BCLK
+        # rising edge short with +32 quantum periods. A BCLK period is two
+        # quantum periods, so use +34 to provide one full-cycle margin.
+        run_cycles = len(batch) * 128 * qperiod + 34 * qperiod
         commands.append({"cmd": "run", "cycles": run_cycles, "stop_on_trap": False})
+        if index + 1 < len(batches):
+            next_batch = batches[index + 1]
+            commands.append({
+                "cmd": "fifo_write", "bank": 1,
+                "data": [(sample & 0xFFFF) << 16 for _, sample in next_batch],
+            })
     commands.append({"cmd": "fifo_read", "bank": 2, "count": 1})
     return {"fclk_mhz": fclk_mhz, "trace": {"file": "baobab-i2s-tx.fst"},
             "commands": commands}
