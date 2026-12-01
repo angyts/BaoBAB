@@ -79,8 +79,8 @@ new_text = text[:start] + constructor + text[end:]
 
 if new_text.count(new_marker) != 1 or new_text.count(dispatch_marker) != 1:
     raise SystemExit("Post-edit function-boundary validation failed. No files changed.")
-if new_text.count("audiosuite_cmd: AudioSuiteCmd,") != 1:
-    raise SystemExit("Expected exactly one AudioSuiteCmd field. No files changed.")
+if new_text.count("audiosuite_cmd: AudioSuiteCmd,") != 2:
+    raise SystemExit("Expected exactly one AudioSuiteCmd field and one initializer. No files changed.")
 if "&mut self.audiosuite_cmd," not in new_text:
     raise SystemExit("AudioSuiteCmd dispatch entry missing. No files changed.")
 if "            touch_cmd: Touch::new(),\n            i2s_clock_cmd: I2sClockCmd::new(),\n            audiosuite_cmd: AudioSuiteCmd,\n        }\n    }\n\n    pub fn dispatch(" not in new_text:
