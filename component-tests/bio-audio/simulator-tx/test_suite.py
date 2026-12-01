@@ -44,12 +44,12 @@ class PatternMatrixTests(unittest.TestCase):
         self.assertEqual(zero, [0] * 32)
         self.assertEqual(ones, [0] + [1] * 16 + [0] * 15)
 
-    def test_440_hz_pcm_window_is_bounded(self) -> None:
+    def test_440_hz_pcm_cycle_is_bounded(self) -> None:
         samples = [
             round(512 * math.sin(2 * math.pi * 440 * n / 48_000))
-            for n in range(64)
+            for n in range(110)
         ]
-        self.assertEqual(len(samples), 64)
+        self.assertEqual(len(samples), 110)
         self.assertTrue(all(-512 <= sample <= 512 for sample in samples))
         self.assertGreater(len(set(samples)), 1)
 
@@ -66,21 +66,21 @@ class ConfigAndVerifierTests(unittest.TestCase):
         self.assertEqual([len(batch) for batch in sample_batches], [7, 7, 7, 7, 7, 5])
         self.assertTrue(all(len(batch) <= 7 for batch in sample_batches))
 
-    def test_custom_64_frame_tone_config_uses_correct_count(self) -> None:
-        tone = [(f"tone-{n}", n - 32) for n in range(64)]
+    def test_custom_110_frame_tone_config_uses_correct_count(self) -> None:
+        tone = [(f"tone-{n}", n - 55) for n in range(110)]
         cfg = make_config(700.0, 6_144_000, 7, patterns=tone)
         first_data_write = next(
             command for command in cfg["commands"]
             if command["cmd"] == "fifo_write"
         )
-        self.assertEqual(first_data_write["data"], [64])
+        self.assertEqual(first_data_write["data"], [110])
         fifo_writes = [
             command["data"] for command in cfg["commands"]
             if command["cmd"] == "fifo_write"
         ]
         sample_batches = fifo_writes[1:]  # skip the frame-count control word
         self.assertEqual([len(batch) for batch in sample_batches],
-                         [7, 7, 7, 7, 7, 7, 7, 7, 7, 1])
+                         [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 5])
 
     def test_synthetic_trace_passes_protocol_verifier(self) -> None:
         result = verify_log(synthetic_log())
