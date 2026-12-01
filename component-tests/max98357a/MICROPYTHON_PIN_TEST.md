@@ -182,11 +182,35 @@ The machine module exports I2C, PWM, Pin, RTC, SPI, SoftI2C, SoftSPI, WDT and ot
 
 The static GPIO and continuity tests establish DC pin operation and wire continuity only. They do not establish I2S waveform timing or audio output.
 
-## 10. Acceptance record to fill
+## 11. MAX98357A power and speaker checks — 2026-12-01
+
+Builder's current MicroPython/bench report:
+- DIN, LRC and BCLK objects initialise as outputs and each reads back LOW when commanded LOW.
+- `machine.I2S` is absent; `machine.PWM` is present.
+- MAX98357A VIN-to-GND measured 3.3 V.
+- SD_MODE-to-GND measured 0.27 V.
+- Speaker resistance reported as 8.7 ohms.
+- The user says the speaker is connected to OUT+ and OUT-; polarity has not yet been identified.
+
+Interpretation from MAX98357A datasheet Table 5 (SD_MODE control):
+- SD_MODE LOW below B0 is shutdown (B0 typical 0.16 V).
+- Pull-up through R_LARGE, between B0 and B1 (B1 typical 0.77 V), selects (Left/2 + Right/2).
+- Pull-up through R_SMALL, between B1 and B2 (B2 typical 1.4 V), selects Right.
+- SD_MODE HIGH above B2 selects Left.
+
+Therefore the measured 0.27 V is in the nominal (Left/2 + Right/2) mono-mix region, not shutdown. This is consistent with a breakout board's default SD_MODE pull-up arrangement. It does not prove valid I2S input or audio output.
+
+The previous notes that described 0.27 V as a near-shutdown condition were incorrect. Use the manufacturer's Table 5 and typical trip points, while recognising the actual thresholds are comparator trip points with tolerances; the measured 0.27 V is comfortably above the typical shutdown point and below the typical first channel-select boundary.
+
+The 3.3 V VIN is within the IC's specified 2.5–5.5 V supply range. The 8.7-ohm speaker DC resistance is compatible with a nominal 8-ohm speaker but does not establish its power rating. Do not infer output power from this resistance.
+
+Because current MicroPython lacks native I2S, these checks establish supply and default channel selection only. A valid I2S stream is still required for audible playback. Do not attempt to generate I2S using an interpreted Python GPIO/PWM loop.
+
+## 12. Acceptance record to fill
 
 | Item | Result |
 |---|---|
-| Current MicroPython firmware/build | Pending |
+| Current MicroPython firmware/build | I2S absent; PWM present |
 | PC8 / pin 7 LOW voltage | User reports passed; numeric voltage not recorded |
 | PC8 / pin 7 HIGH voltage | User reports passed; numeric voltage not recorded |
 | PC10 / pin 5 LOW voltage | User reports passed; numeric voltage not recorded |
@@ -198,6 +222,9 @@ The static GPIO and continuity tests establish DC pin operation and wire continu
 | `machine.I2S` availability | **False** in current MicroPython firmware |
 | `machine.PWM` availability | **True** in current MicroPython firmware |
 | Measured BCLK/LRCLK/DIN waveform | Pending |
-| Audible low-level test | Pending |
+| Amplifier VIN | 3.3 V reported |
+| SD_MODE | 0.27 V reported; nominal mono-mix mode |
+| Speaker DC resistance | 8.7 ohms reported |
+| Audible low-level test | Pending — valid I2S source still required |
 
 Do not mark a waveform or audio test passed on the basis of a GPIO pad readback, static HIGH/LOW voltage or successful FIFO submission alone.
