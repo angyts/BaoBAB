@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import re
 import statistics
 import sys
@@ -21,23 +22,27 @@ MIN_PULSE_CYCLES = 11  # 15 ns at 700 MHz.
 
 
 def expected_bits() -> list[tuple[int, int]]:
-    expected: list[tuple[int, int]] = []
+    result: list[tuple[int, int]] = []
     for _, sample in PATTERNS:
         for ws in (0, 1):
             bits = [0]
             bits.extend((sample >> bit) & 1 for bit in range(15, -1, -1))
             bits.extend([0] * 15)
-            expected.extend((ws, bit) for bit in bits)
-    return expected
+            result.extend((ws, bit) for bit in bits)
+    return result
 
 
 def verify_log(text: str) -> dict[str, int]:
-    events = [
+    raw = [
         (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
         for m in EVENT_RE.finditer(text)
     ]
-    if not events:
+    if not raw:
         raise AssertionError("No monitored GPIO events found")
+
+    grouped: dict[int, list[tuple[int, int, int]]] = collections.defaultdict(list)
+    for cycle, pin, old, new in raw:
+        grouped[cycle].append((pin, old, new))
 
     state = {BCLK: 0, WS: 0, DIN: 0}
     observed: list[tuple[int, int]] = []
@@ -45,75 +50,87 @@ def verify_log(text: str) -> dict[str, int]:
     low_pulses: list[int] = []
     batch_pauses = 0
     last_bclk_cycle: int | None = None
-    last_bclk_state: int | None = None
-    ws_at_fall: int | None = None
+    last_bclk_level: int | None = None
+    ws_at_last_fall: int | None = None
 
-    for cycle, pin, old, new in events:
-        if state[pin] != old:
-            raise AssertionError(
-                f"GPIO {pin} discontinuity at cycle {cycle}: {old} != {state[pin]}. "
-                "Keep simulator stdout and stderr in separate files; merging them "
-                "can corrupt monitor lines."
-            )
+    for cycle in sorted(grouped):
+        changes = grouped[cycle]
+        before = state.copy()
+        seen: set[int] = set()
 
-        if pin == BCLK:
-            if old == 0 and new == 1:
-                observed.append((state[WS], state[DIN]))
-                if last_bclk_state == 0 and last_bclk_cycle is not None:
-                    duration = cycle - last_bclk_cycle
-                    if duration > MAX_NORMAL_HALF_CYCLE:
-                        # A FIFO refill gap is legal only while BCLK is LOW,
-                        # WS is moved from right to left, and DIN stays low.
-                        if ws_at_fall != 1 or state[WS] != 0 or state[DIN] != 0:
-                            raise AssertionError(
-                                f"Unexpected BCLK-low pause of {duration} cycles "
-                                f"(WS at fall={ws_at_fall}, WS at rise={state[WS]}, "
-                                f"DIN={state[DIN]})"
-                            )
-                        if duration > MAX_ALLOWED_BATCH_PAUSE:
-                            raise AssertionError(
-                                f"FIFO batch pause too long: {duration} cycles"
-                            )
-                        batch_pauses += 1
-                    else:
-                        low_pulses.append(duration)
-            elif old == 1 and new == 0:
-                if last_bclk_state == 1 and last_bclk_cycle is not None:
-                    high_pulses.append(cycle - last_bclk_cycle)
-                ws_at_fall = state[WS]
+        # A monitor can print distinct GPIO pin changes at the same fclk
+        # cycle. Apply the complete cycle atomically rather than letting log
+        # line order determine which pin value is sampled at a BCLK edge.
+        for pin, old, new in changes:
+            if pin in seen:
+                raise AssertionError(f"Multiple transitions for GPIO {pin} at cycle {cycle}")
+            seen.add(pin)
+            if state[pin] != old:
+                raise AssertionError(
+                    f"GPIO {pin} discontinuity at cycle {cycle}: "
+                    f"log old={old}, expected={state[pin]}"
+                )
+        for pin, old, new in changes:
+            state[pin] = new
 
-            last_bclk_cycle = cycle
-            last_bclk_state = new
+        bclk_changes = [(old, new) for pin, old, new in changes if pin == BCLK]
+        if not bclk_changes:
+            continue
+        old, new = bclk_changes[0]
 
-        state[pin] = new
+        if old == 0 and new == 1:
+            observed.append((state[WS], state[DIN]))
+            if last_bclk_cycle is not None and last_bclk_level == 0:
+                duration = cycle - last_bclk_cycle
+                if duration > MAX_NORMAL_HALF_CYCLE:
+                    # A legal FIFO refill gap begins only after the completed
+                    # right slot, with BCLK parked LOW and WS HIGH. Before the
+                    # first left-slot delay-bit sampling edge, WS must be LOW
+                    # and DIN must be the delay zero.
+                    if ws_at_last_fall != 1 or state[WS] != 0 or state[DIN] != 0:
+                        raise AssertionError(
+                            f"Unsafe or mid-slot FIFO pause ({duration} cycles): "
+                            f"WS at preceding BCLK fall={ws_at_last_fall}, "
+                            f"WS at next BCLK rise={state[WS]}, DIN={state[DIN]}"
+                        )
+                    if duration > MAX_ALLOWED_BATCH_PAUSE:
+                        raise AssertionError(f"FIFO pause too long: {duration} cycles")
+                    batch_pauses += 1
+                else:
+                    low_pulses.append(duration)
+        elif old == 1 and new == 0:
+            if last_bclk_cycle is not None and last_bclk_level == 1:
+                high_pulses.append(cycle - last_bclk_cycle)
+            ws_at_last_fall = state[WS]
+
+        last_bclk_cycle = cycle
+        last_bclk_level = new
 
     expected = expected_bits()
     if len(observed) != len(expected):
         raise AssertionError(
-            f"BCLK rising-edge count {len(observed)} != {len(expected)}"
+            f"BCLK rising edges {len(observed)} != {len(expected)} "
+            f"({len(PATTERNS)} frames x 64 clocks)"
         )
     for index, (got, want) in enumerate(zip(observed, expected)):
         if got != want:
             raise AssertionError(
-                f"I2S bit mismatch at edge {index}: got {got}, expected {want}"
+                f"I2S mismatch at edge {index}: got WS/DIN={got}, expected={want}"
             )
 
     if not high_pulses or not low_pulses:
-        raise AssertionError("Insufficient BCLK high/low pulse measurements")
-
+        raise AssertionError("Insufficient normal BCLK pulse measurements")
     if max(high_pulses) - min(high_pulses) > PULSE_TOLERANCE_CYCLES:
         raise AssertionError(
-            f"BCLK high pulse varies: {min(high_pulses)}.."
-            f"{max(high_pulses)} fclk cycles"
+            f"BCLK high pulse varies: {min(high_pulses)}..{max(high_pulses)} fclk cycles"
         )
     if max(low_pulses) - min(low_pulses) > PULSE_TOLERANCE_CYCLES:
         raise AssertionError(
-            f"BCLK low pulse varies: {min(low_pulses)}.."
-            f"{max(low_pulses)} fclk cycles"
+            f"BCLK low pulse varies: {min(low_pulses)}..{max(low_pulses)} fclk cycles"
         )
     if min(high_pulses) < MIN_PULSE_CYCLES or min(low_pulses) < MIN_PULSE_CYCLES:
         raise AssertionError(
-            f"BCLK pulse shorter than 15 ns: high_min={min(high_pulses)}, "
+            f"BCLK pulse under 15 ns: high_min={min(high_pulses)}, "
             f"low_min={min(low_pulses)} cycles"
         )
 
@@ -133,36 +150,55 @@ def verify_log(text: str) -> dict[str, int]:
 
 
 def synthetic_log() -> str:
-    """Idealized continuous trace used only to self-test the parser."""
+    """Synthetic verifier test: five safe batch gaps and same-cycle pin changes."""
     cycle = 0
     state = {BCLK: 0, WS: 0, DIN: 0}
     lines: list[str] = []
 
-    def apply(pin: int, value: int) -> None:
+    def record(pin: int, value: int, *, same_cycle: bool = False) -> None:
         nonlocal cycle
         old = state[pin]
-        if old != value:
-            lines.append(
-                f"[mon] cyc={cycle} (synthetic) gpio_out[{pin}]: {old} -> {value}"
-            )
-            state[pin] = value
+        if old == value:
+            return
+        lines.append(
+            f"[mon] cyc={cycle} (synthetic) gpio_out[{pin}]: {old} -> {value}"
+        )
+        state[pin] = value
 
-    for _, sample in PATTERNS:
+    for frame_index, (_, sample) in enumerate(PATTERNS):
         for ws in (0, 1):
             bits = [0]
             bits.extend((sample >> bit) & 1 for bit in range(15, -1, -1))
             bits.extend([0] * 15)
-            for bit in bits:
+            for bit_index, bit in enumerate(bits):
                 cycle += 100
-                apply(BCLK, 0)
-                apply(WS, ws)
-                apply(DIN, bit)
+                record(BCLK, 0)
+                record(DIN, bit)
+                # Exercise same-cycle WS/BCLK event ordering: emit the BCLK
+                # line first, then the WS line at the identical timestamp.
                 cycle += 100
-                apply(BCLK, 1)
-    cycle += 100
-    apply(BCLK, 0)
-    apply(WS, 0)
-    apply(DIN, 0)
+                if bit_index == 0 and state[WS] != ws:
+                    old_bclk = state[BCLK]
+                    old_ws = state[WS]
+                    lines.append(
+                        f"[mon] cyc={cycle} (synthetic) gpio_out[{BCLK}]: "
+                        f"{old_bclk} -> 1"
+                    )
+                    lines.append(
+                        f"[mon] cyc={cycle} (synthetic) gpio_out[{WS}]: "
+                        f"{old_ws} -> {ws}"
+                    )
+                    state[BCLK] = 1
+                    state[WS] = ws
+                else:
+                    record(BCLK, 1)
+
+        # In the real probe BCLK is parked LOW after each completed frame.
+        cycle += 100
+        record(BCLK, 0)
+        if (frame_index + 1) % 7 == 0 and frame_index + 1 < len(PATTERNS):
+            cycle += 1_500  # bounded FIFO refill gap while BCLK remains LOW
+
     return "\n".join(lines)
 
 
@@ -172,8 +208,9 @@ def main() -> None:
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
-        print("Verifier self-test: PASS (synthetic trace only)")
-        print(verify_log(synthetic_log()))
+        report = verify_log(synthetic_log())
+        print("Verifier self-test: PASS (synthetic same-cycle ordering and 5 batch gaps)")
+        print(report)
         return
     if not args.log:
         parser.error("provide simulator log or --self-test")
