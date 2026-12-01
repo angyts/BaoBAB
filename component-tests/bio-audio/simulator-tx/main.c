@@ -29,11 +29,27 @@ void emit_bit(uint32_t bit, uint32_t ws)
     /* The data value never selects a branch: zero and one use same path. */
     const uint32_t pins = ((ws & 1u) << WS_PIN) | ((bit & 1u) << DIN_PIN);
 
+    /*
+     * Materialize both GPIO words before the first quantum wait. The +r
+     * operands force the compiler to have both values ready at this point;
+     * the memory clobber prevents memory-visible GPIO operations from being
+     * moved across this compiler barrier.
+     */
+    uint32_t low_pins = pins;
+    uint32_t high_pins = pins | BCLK_MASK;
+    __asm__ volatile(
+        ""
+        : "+r"(low_pins), "+r"(high_pins)
+        :
+        : "memory"
+    );
+
     /* Establish DIN/WS while BCLK is low, then raise BCLK on next quantum. */
     wait_quantum();
-    write_gpio_pins(pins);
+    write_gpio_pins(low_pins);
+
     wait_quantum();
-    write_gpio_pins(pins | BCLK_MASK);
+    write_gpio_pins(high_pins);
 }
 
 static inline __attribute__((always_inline))
@@ -59,6 +75,8 @@ void main(void)
      * the initial channel transition and shifts the first slot boundary.
      */
     write_gpio_pins(WS_MASK);
+    /* Commit the initial WS-high idle state before starting the first slot. */
+    wait_quantum();
 
     const uint32_t frames = pop_fifo1();
     if (frames == 0u || frames > MAX_FRAMES) {
