@@ -17,7 +17,17 @@ PATTERNS += [(f"walking-zero-{bit}", 0xFFFF ^ (1 << (15 - bit))) for bit in rang
 PATTERNS += [("prbs-a5c3", 0xA5C3), ("prbs-6d2b", 0x6D2B),
              ("prbs-c96e", 0xC96E), ("prbs-3a95", 0x3A95)]
 
-def make_config(fclk_mhz: float, quantum_hz: int, chunk_frames: int) -> dict:
+def make_config(
+    fclk_mhz: float,
+    quantum_hz: int,
+    chunk_frames: int,
+    patterns: list[tuple[str, int]] | None = None,
+) -> dict:
+    pattern_list = PATTERNS if patterns is None else patterns
+    if not pattern_list:
+        raise ValueError("patterns must not be empty")
+    if len(pattern_list) > 64:
+        raise ValueError("the current BIO probe accepts at most 64 frames")
     fclk_hz = int(round(fclk_mhz * 1_000_000))
     qperiod = math.ceil(fclk_hz / quantum_hz)
     commands: list[dict] = [
@@ -29,8 +39,8 @@ def make_config(fclk_mhz: float, quantum_hz: int, chunk_frames: int) -> dict:
         {"cmd": "fifo_write", "bank": 1, "data": [len(PATTERNS)]},
         {"cmd": "start", "cores": [0]},
     ]
-    for offset in range(0, len(PATTERNS), chunk_frames):
-        batch = PATTERNS[offset:offset + chunk_frames]
+    for offset in range(0, len(pattern_list), chunk_frames):
+        batch = pattern_list[offset:offset + chunk_frames]
         commands.append({"cmd": "fifo_write", "bank": 1,
                          "data": [(sample & 0xFFFF) << 16 for _, sample in batch]})
         # Add enough margin to finish the final bit and execute the frame-end
@@ -56,7 +66,7 @@ def main() -> None:
     out = Path(a.output).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(make_config(a.fclk_mhz, a.quantum_hz, a.chunk_frames), indent=2) + "\n")
-    print(f"Wrote {out}; {len(PATTERNS)} patterns; nominal BCLK={a.quantum_hz // 2} Hz; "
+    print(f"Wrote {out}; {len(pattern_list)} patterns; nominal BCLK={a.quantum_hz // 2} Hz; "
           f"nominal LRCLK={a.quantum_hz // 128} Hz")
 
 if __name__ == "__main__":
