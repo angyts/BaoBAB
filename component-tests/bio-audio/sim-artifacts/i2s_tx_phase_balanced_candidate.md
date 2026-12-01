@@ -33,7 +33,7 @@ The current Xous wrapper instead sends two equal sample words per frame. This si
 
 The 128-frame cap is intentional for this regression harness (the archived matrix also tests rejection of 129). It does not support the current 250 ms Xous tone length of approximately 11,992 frames at 47,971 samples/s.
 
-The code builds an entire 64-bit-frame GPIO table before emitting it. That preparation occurs once per frame, so there is a substantial gap between frames. The output loop is uniform *within* a frame, but this architecture is not yet suitable for continuous-rate audio. The multi-frame and FIFO-starvation cases must check inter-frame behavior; the design likely needs pipelining or a different fixed-cycle serializer before it can be a real audio engine.
+The code builds an entire 64-bit-frame GPIO table before emitting it. That preparation occurs once per frame, so there is an inter-frame gap. The output loop is uniform *within* a frame, but continuous-rate sample cadence is not yet established. The multi-frame and FIFO-starvation cases must measure this gap; the design likely needs ping-pong buffering or another pipeline so the next frame is prepared while the current one is emitted.
 
 ## Build and next test
 
@@ -51,3 +51,8 @@ Then run the 45-case matrix with the regenerated `i2s_tx.bin`. Require:
 - invalid counts 0 and 129 are rejected.
 
 Do not widen the timing tolerance. Simulator success is still not a physical measurement at the MAX98357A pins.
+
+
+## PCM bit-field correction
+
+The archived 440 Hz test JSON encodes samples in bits [31:16] (for example decimal 1,900,544 is 0x001D0000). The candidate now extracts `(sample_word >> 16) & 0xffff`. Masking the low 16 bits would silently turn the provided tone samples into zero. This is a source review correction; it still needs a fresh build and simulator run.
