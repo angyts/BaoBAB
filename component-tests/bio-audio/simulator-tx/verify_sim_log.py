@@ -177,10 +177,13 @@ def verify_log(text: str) -> dict[str, int]:
 def synthetic_log() -> str:
     """Synthetic verifier test: five safe batch gaps and same-cycle pin changes."""
     cycle = 0
-    # Match the transmitter's idle state: LRCLK high before the initial
-    # HIGH -> LOW transition which precedes the first left-slot delay bit.
-    state = {BCLK: 0, WS: 1, DIN: 0}
-    lines: list[str] = []
+    # The verifier models reset GPIO output as all-low. The real program
+    # explicitly moves WS/LRCLK HIGH before the first FIFO word is consumed.
+    state = {BCLK: 0, WS: 0, DIN: 0}
+    lines: list[str] = [
+        f"[mon] cyc={cycle} (synthetic) gpio_out[{WS}]: 0 -> 1"
+    ]
+    state[WS] = 1
 
     def record(pin: int, value: int, *, same_cycle: bool = False) -> None:
         nonlocal cycle
