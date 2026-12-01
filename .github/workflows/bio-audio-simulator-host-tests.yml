@@ -1,0 +1,33 @@
+name: BIO audio simulator host tests
+
+on:
+  push:
+    branches:
+      - work/bio-audio-sim-first
+    paths:
+      - "component-tests/bio-audio/simulator-tx/**"
+      - ".github/workflows/bio-audio-simulator-host-tests.yml"
+  pull_request:
+    paths:
+      - "component-tests/bio-audio/simulator-tx/**"
+      - ".github/workflows/bio-audio-simulator-host-tests.yml"
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out BaoBAB
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python test tools
+        working-directory: component-tests/bio-audio/simulator-tx
+        run: python -m compileall -q .
+      - name: Run host regression tests
+        working-directory: component-tests/bio-audio/simulator-tx
+        run: python -m unittest -v test_suite
+      - name: Run verifier synthetic self-test
+        working-directory: component-tests/bio-audio/simulator-tx
+        run: python verify_sim_log.py --self-test
