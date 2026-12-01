@@ -21,7 +21,7 @@
 #define WS_MASK   (1u << WS_PIN)
 #define BCLK_MASK (1u << BCLK_PIN)
 #define PIN_MASK  (DIN_MASK | WS_MASK | BCLK_MASK)
-#define MAX_FRAMES 64u
+#define MAX_FRAMES 128u
 
 static inline __attribute__((always_inline))
 void emit_bit(uint32_t bit, uint32_t ws)
