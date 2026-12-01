@@ -120,3 +120,14 @@ This is consistent with edge 64 being the I2S one-bit delay and edge 65 being th
 The trace also revealed startup WS was initialized LOW and therefore there was no initial HIGH-to-LOW channel transition before the first left-slot delay bit. The BIO probe now idles with WS HIGH, BCLK LOW, DIN LOW before the first FIFO sample, so the first left-slot transition can occur before its delay bit. The synthetic verifier test starts from the same idle state.
 
 IMPORTANT: the uploaded run used a 103,968-cycle budget for each seven-frame chunk, which corresponds to the earlier +16 quantum margin. The generator was subsequently changed to +32 quantum periods (105,792 cycles at 700 MHz/6.144 MHz). Regenerate the config after pulling current branch changes. Rebuild because `main.c` changed. Then run synthetic verifier self-test and the actual simulator. Do not use the previous log as a current-build waveform result.
+
+
+## Startup WS and frame-boundary verifier correction — 2026-12-01
+
+The user inspected the earlier simulator trace and found that the first left slot began with WS already LOW. The TX program now initializes the three pins to BCLK LOW, DIN LOW and WS HIGH before consuming the first sample. This lets the first left-slot delay bit be preceded by the normal HIGH-to-LOW WS transition.
+
+The verifier now treats the boundary interval as the LOW interval immediately before the first rising edge of the next stereo frame (rising edges 65, 129, ...), because each sample's emitted frame contains 64 rising edges. It checks that WS was HIGH before the frame-end BCLK park, and is LOW with DIN=0 at the next frame's first rising edge. WS is allowed to change during the LOW phase after BCLK has been parked; it need not change on the same timestamp as the BCLK falling edge.
+
+The synthetic trace was updated to model the actual GPIO operation order: BCLK LOW, establish DIN and WS while LOW, then BCLK HIGH. It starts from WS HIGH and includes 39 frame boundaries and five FIFO refill gaps.
+
+The user’s immediately preceding real-log verification failure was from a trace generated before the latest WS-high startup correction. Do not use that old trace to qualify the changed kernel. Pull the latest branch, rebuild `main.c`, regenerate the JSON config (which includes the +32 quantum run margin), run `verify_sim_log.py --self-test`, then produce a fresh simulator trace. No Xous firmware flash is authorized until the fresh simulation is accepted.
