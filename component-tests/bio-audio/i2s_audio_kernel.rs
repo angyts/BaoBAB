@@ -1,11 +1,12 @@
-//! BIO I2S transmitter for MAX98357A.
+//! Streaming BIO I2S transmitter for the MAX98357A.
 //!
-//! FIFO1 format: first word is frame_count, then one u16 sample word for
-//! left and one u16 sample word for right for each frame.
-//! 32-bit I2S slots are used; samples are 16-bit, MSB-aligned with the
-//! standard one-BCLK I2S delay. After the one-bit delay, the sample occupies bits 30..15; the unused low 15 bits are zero.
+//! BIO FIFO1 contract: frame_count, then left and right u16 samples per frame.
+//! One 32-bit slot per channel: one I2S delay bit, 16 MSB-first sample bits,
+//! and 15 zero padding bits. Every bit follows an identical instruction path.
+//! DIN=PC8/BIO24, LRCLK=PC10/BIO26, BCLK=PC11/BIO27.
 //!
-//! BIO24/PC8 = DIN, BIO26/PC10 = LRCLK, BIO27/PC11 = BCLK.
+//! Generated from the independently simulated RV32IMC candidate. The compiler
+//! reserved BIO-special registers x17, x18, x20, x21, x24, x26 and x31.
 
 use bao1x_api::bio_code;
 
@@ -14,85 +15,86 @@ pub const BIO_LRCLK: u8 = 26;
 pub const BIO_BCLK: u8 = 27;
 pub const PIN_MASK: u32 = (1 << BIO_DIN) | (1 << BIO_LRCLK) | (1 << BIO_BCLK);
 pub const TARGET_QUANTUM_HZ: u32 = 6_144_000;
+pub const MAX_FRAMES: u32 = 120_000;
 
-/// 2 quantum ticks per BCLK period, 64 BCLK periods per stereo frame.
-/// Therefore BCLK ~= 3.072 MHz and LRCLK ~= 48 kHz.
-/// FIFO1 reads block while the host refills the queue. The clock pauses only
-/// at the frame boundary, before the next sample pair is fetched.
 #[rustfmt::skip]
 bio_code!(i2s_audio_kernel, I2S_AUDIO_START, I2S_AUDIO_END,
-    "li x26, 0x0D000000", // BIO24 + BIO26 + BIO27 output mask
-    "mv x24, x26",        // configure the three BIO pins as outputs
-    "mv x23, x0",         // start with DIN, LRCLK and BCLK low
-    "li x5, 0x08000000",  // BCLK set mask
-    "li x6, 0x04000000",  // LRCLK set mask
-    "li x7, 0x01000000",  // DIN set mask
-    "li x8, 0x0C000000",  // clear DIN only
-    "li x9, 0x05000000",  // clear BCLK only
-    "li x11, 0x09000000", // clear LRCLK only
-    "li x3, 0x40000000",  // sample MSB after 1-bit I2S delay (bit 30)
-    "mv x12, x17",        // frame count from FIFO1
-
-"10:",                    // next stereo frame; fetch both samples before clocks
-    "mv x4, x17",          // left sample (unsigned 16-bit payload)
-    "mv x13, x17",         // right sample (unsigned 16-bit payload)
-    "mv x23, x11",         // LRCLK low: MAX98357A left channel
-    "mv x23, x8",          // DIN low during the mandatory I2S delay bit
-    "mv x22, x5",          // delay-bit BCLK rising edge
-    "mv x20, x0",
-    "mv x23, x9",          // delay-bit BCLK falling edge
-    "mv x20, x0",
-    "slli x4, x4, 15",     // next 16 bits are the signed sample MSBs
-    "li x14, 31",          // remaining 31 clocks: 16 data + 15 zero padding
-
-"20:",                    // left slot
-    "and x15, x4, x3",
-    "beq x15, x0, 21f",
-    "mv x22, x7",          // DIN high for a one
-    "j 22f",
-"21:",
-    "mv x23, x8",          // DIN low for a zero
-"22:",
-    "mv x20, x0",           // wait one quantum with data stable
-    "mv x22, x5",           // BCLK rising edge: MAX98357A samples here
-    "mv x20, x0",           // hold BCLK high for one quantum
-    "mv x23, x9",           // BCLK falling edge
-    "slli x4, x4, 1",
-    "addi x14, x14, -1",
-    "bne x14, x0, 20b",
-
-    "mv x22, x6",           // LRCLK high: right channel
-    "mv x23, x8",          // DIN low during the mandatory I2S delay bit
-    "mv x22, x5",          // delay-bit BCLK rising edge
-    "mv x20, x0",
-    "mv x23, x9",          // delay-bit BCLK falling edge
-    "mv x20, x0",
-    "mv x4, x13",
-    "slli x4, x4, 15",
-    "li x14, 31",
-
-"30:",                    // right slot
-    "and x15, x4, x3",
-    "beq x15, x0, 31f",
-    "mv x22, x7",
-    "j 32f",
-"31:",
-    "mv x23, x8",
-"32:",
-    "mv x20, x0",
-    "mv x22, x5",
-    "mv x20, x0",
-    "mv x23, x9",
-    "slli x4, x4, 1",
-    "addi x14, x14, -1",
-    "bne x14, x0, 30b",
-
-    "addi x12, x12, -1",
-    "bne x12, x0, 10b",
-
-    // Stop at the end of a complete LRCLK frame, with all outputs low.
-    "mv x23, x0",
-    "mv x18, x31",          // completion token to host through FIFO2
-"40:",
-    "j 40b"
+    "lui sp, 1",
+    "call BIO_AUDIO_MAIN",
+    "BIO_AUDIO_HALT:",
+    "j BIO_AUDIO_HALT",
+    "BIO_AUDIO_MAIN:",
+    "addi\tsp, sp, -32",
+    "sw\ts2, 28(sp)",
+    "sw\ts4, 24(sp)",
+    "sw\ts5, 20(sp)",
+    "sw\ts8, 16(sp)",
+    "sw\ts10, 12(sp)",
+    "lui\ta0, 53248",
+    "mv\ts10, a0",
+    "mv\ts8, a0",
+    "mv\ta6, a7",
+    "lui\ta0, 1048547",
+    "addi\ta1, a0, -1217",
+    "add\ta1, a1, a6",
+    "addi\ta0, a0, -1216",
+    "bgeu\ta1, a0, BIO_AUDIO_BB3",
+    "lui\ta0, 765184",
+    "addi\ta0, a0, 1",
+    "mv\ts2, a0",
+    "BIO_AUDIO_BB2:",
+    "li\ts4, 0",
+    "j BIO_AUDIO_BB2",
+    "BIO_AUDIO_BB3:",
+    "li\tt0, 0",
+    "lui\tt3, 32768",
+    "lui\ta3, 16384",
+    "lui\ta4, 49152",
+    "li\tt2, 0",
+    "BIO_AUDIO_BB4:",
+    "mv\ta0, a7",
+    "mv\tt1, a7",
+    "slli\ta0, a0, 16",
+    "srli\ta0, a0, 1",
+    "mv\ts5, t0",
+    "li\ta1, 32",
+    "BIO_AUDIO_BB5:",
+    "srli\ta5, a0, 31",
+    "slli\ta0, a0, 1",
+    "slli\ta5, a5, 24",
+    "mv\ts5, a5",
+    "li\ts4, 0",
+    "or\ta2, a5, t3",
+    "mv\ts5, a2",
+    "li\ts4, 0",
+    "addi\ta1, a1, -1",
+    "mv\ts5, a5",
+    "bnez\ta1, BIO_AUDIO_BB5",
+    "slli\ta1, t1, 16",
+    "srli\ta1, a1, 1",
+    "mv\ts5, a3",
+    "li\ta0, 32",
+    "BIO_AUDIO_BB7:",
+    "srli\ta2, a1, 31",
+    "slli\ta1, a1, 1",
+    "slli\ta2, a2, 24",
+    "or\ta5, a2, a3",
+    "mv\ts5, a5",
+    "li\ts4, 0",
+    "or\ta2, a2, a4",
+    "mv\ts5, a2",
+    "li\ts4, 0",
+    "addi\ta0, a0, -1",
+    "mv\ts5, a5",
+    "bnez\ta0, BIO_AUDIO_BB7",
+    "addi\tt2, t2, 1",
+    "bne\tt2, a6, BIO_AUDIO_BB4",
+    "lui\ta0, 16384",
+    "mv\ts5, a0",
+    "lui\ta0, 658705",
+    "addi\ta0, a0, -1023",
+    "mv\ts2, a0",
+    "BIO_AUDIO_BB10:",
+    "li\ts4, 0",
+    "j BIO_AUDIO_BB10"
 );
