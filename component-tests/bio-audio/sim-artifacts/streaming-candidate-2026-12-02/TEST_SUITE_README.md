@@ -1,32 +1,39 @@
 # Reproducible BIO I2S streaming test suite
 
-The full source archive is stored as seven base64 fragments under
-`bundle-parts/`. Reconstruct it on macOS with `./rebuild_bundle.sh`, then
-extract `bio-i2s-simulator-source.tar.xz`.
+The complete simulator source archive is stored as seven base64 fragments
+under `bundle-parts/`. From this directory on macOS, run:
 
-Expected archive SHA-256:
-`31b26e7bacbb6451e40d2bc45a9a8f78b98c56cad1efd9d96aa03cd87a2892ed`.
+```sh
+./rebuild_bundle.sh
+```
+
+The output archive is `bio-i2s-simulator-source.tar.xz` and its SHA-256 is
+verified by the reconstruction script.
 
 ## Re-run
 
-From the extracted archive:
-
 ```sh
+mkdir -p /tmp/bao-bio-i2s-source
+tar -xJf bio-i2s-simulator-source.tar.xz -C /tmp/bao-bio-i2s-source
+cd /tmp/bao-bio-i2s-source
 c++ -O3 -std=c++17 bio_sim_cpp.cpp -o bio_sim_cpp
 python3 run_bio_code_payload_suite.py
 python3 run_starvation.py
 ```
 
-The C++ instruction-level model executes 49 cases. The runner adds the Python
-FIFO starvation/refill/resume case as case 50, reporting 50/50. The separate
-`run_starvation.py` invocation repeats that Python case independently.
+The user's 2026-12-02 run reports:
+- Primary C++/instruction-level suite: `SUMMARY 50 / 50`.
+- Separate Python starvation/refill/resume rerun: `SUMMARY 1 / 1`.
+
+The separately invoked Python script repeats the starvation case independently;
+it is not a 51st unique case in the primary 50-case suite.
 
 ## Two-second stream
 
 - 95,942 stereo frames at 47,971 frames/s.
 - 6,140,288 BCLK rising edges.
 - 12,280,576 BCLK transitions.
-- Zero sample/DIN/LRCLK mismatches.
+- Zero sample/DIN/LRCLK mismatches in the model.
 - Modelled BCLK half-edge interval: 113–114 core cycles, including frame
   boundaries.
 - Reference BIO payload: 188 bytes.
