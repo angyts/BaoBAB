@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-02",
+  "candidate_payload_bytes": 188,
+  "candidate_payload_sha256": "bb7ce65686423efa951457368e0bda5a50f43a57f4d973f23054d077c587360f",
+  "simulator": "independent RV32IMC/BIO instruction-level model; not Baochip Verilator RTL",
+  "total": 50,
+  "passed": 50,
+  "failed": 0,
+  "two_second_stream": {
+    "sample_rate_hz": 47971,
+    "stereo_frames": 95942,
+    "bclk_rising_edges": 6140288,
+    "bclk_transitions": 12280576,
+    "fifo1_words_consumed": 191885,
+    "modelled_instructions": 71764643,
+    "sample_mismatches": 0,
+    "lrclk_mismatches": 0,
+    "bclk_half_edge_cycles_min": 113,
+    "bclk_half_edge_cycles_max": 114,
+    "completion_token": "0xA0D10C01"
+  },
+  "groups": {
+    "data_patterns": 40,
+    "stereo_patterns": 4,
+    "chunked_stream": 1,
+    "tone_110_frames": 1,
+    "tone_two_seconds": 1,
+    "invalid_frame_counts": 2,
+    "fifo_starvation_resume": 1
+  },
+  "hardware_qualified": false,
+  "verilator_rtl_tested": false,
+  "xous_target_build_tested": false,
+  "physical_pins_measured": false,
+  "audible_output_verified": false
+}
