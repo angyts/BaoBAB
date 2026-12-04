@@ -1,9 +1,31 @@
 # BaoBAB prototype — consolidated hardware wiring plan
 
-**Updated:** 2026-11-27  
+**Updated:** 2026-12-04  
 **Target:** Baochip-1x Dabao, Waveshare 2.13-inch e-Paper HAT V4, MAX98357A audio breakout, DRV2605L haptic breakout, GY-521 MPU6050, salvaged 8-ohm-class speaker, five-way joystick and four push buttons.
 
 This is the current source of truth for prototype wiring. It deliberately separates manufacturer-/board-documented connections from items that still need a physical check. A documented pin mapping is not a claim that the completed assembly has passed electrical or functional testing.
+
+## Current physical prototype — confirmed 2026-12-04
+
+**This section supersedes the historical HAT wiring below for the current assembly.** The builder confirmed DIN is physically connected to PC2 (pin 11) and supplied a photograph of the blue board marked 墨水屏驱动板 V1.5 (e-paper driver board V1.5). This is a separate 24-pin FPC adapter, not the Waveshare Raspberry Pi HAT. The panel/controller identity is not established by the adapter marking alone.
+
+| Adapter silkscreen | Dabao GPIO | Physical pin | Wire convention |
+|---|---|---:|---|
+| GND | GND | 3 | Black |
+| 3V3 | 3V3 | 36 | Red |
+| SCK | PC0 | 14 | Blue |
+| SDA (SPI DIN) | PC2 | 11 | Green |
+| RST | PB3 | 32 | Green |
+| DC | PB2 | 31 | Green |
+| CS1 | PC3 | 10 | Green |
+| BUSY | PB4 | 34 | Blue |
+| CS2 | Unconnected | — | — |
+
+The board legend says CS1 is the default; CS2 is for dual-chip panels, and CS1/CS2 may be shorted for shared dual-chip operation. Leave CS2 disconnected for this known-good single-CS setup. SW1 selects the sampling resistor (3 ohms or 0.47 ohms; printed default 0.47 ohms). Do not change the switch without panel-specific documentation. Supply this adapter with 3.3 V only, not the historical HAT 5 V rail.
+
+The known-good MicroPython baseline used SoftSPI mode 0, MSB first, 100 kHz, PC2 MOSI and unused PC1 MISO. Full black/white and graphics were demonstrated. Xous vendor v5 on PC1 failed white and black refreshes with 4031 attempted bytes and no BUSY assertion; the builder subsequently confirmed PC2. Restore the repository's fixed-PC2 vendor adapter; Xous refresh and partial refresh remain unverified. Do not use the PC1 SPIM2 driver on this harness.
+
+**Control conflict:** PC2 and PC3 must be exclusively reserved for the display; isolate any joystick/button connections to these pins before display tests. The historical matrix below is not approved for this assembly.
 
 ## 1. Wire-colour convention
 
@@ -19,7 +41,7 @@ Only the five wire colours currently available are assumed:
 
 Blue and green are reused, so label both ends of every signal wire (for example `EPD-DIN`, `EPD-CS`, `I2C-SDA`, `AUDIO-DIN`). Wire colours are a project convention, not a manufacturer standard.
 
-## 2. Waveshare display — exact V4 manual supplied by the builder
+## 2. Historical Waveshare HAT wiring — not the current adapter
 
 Reference: [Waveshare 2.13-inch e-Paper HAT Manual](https://www.waveshare.com/wiki/2.13inch_e-Paper_HAT_Manual) and its [HAT schematic](https://files.waveshare.com/upload/4/44/2.13inch_e-Paper_HAT_Schematic_diagram.pdf).
 
