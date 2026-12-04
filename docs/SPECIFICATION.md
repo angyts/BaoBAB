@@ -1,3 +1,45 @@
+# BaoBAB v0.4 — platform and client architecture amendment
+
+**Date:** 2026-12-04. **Status:** agreed design requirements; feasibility not yet verified. This amendment supersedes conflicting v0.3 client, packaging and platform choices below. The December 15 Ethereum prototype remains the immediate deliverable.
+
+## Client: static local-first PWA
+
+Use Vue 3, plain JavaScript, Vite, viem, IndexedDB, locally bundled QR decoding/generation and local audio clips or offline-capable speech. No Django/Python runtime, backend API, RocksDB or native desktop wrapper. Python remains optional for engineering scripts and tests. Cloudflare Pages is primary static HTTPS hosting (client root, npm run build, dist output); IPFS content-addressed releases are an alternative, with pinned availability and trusted publication of CIDs. No Workers or server database. Users visit the site; installation is optional. Service worker caches versioned application assets, not live RPC responses; IndexedDB holds preferences and public data, not private keys or RPC secrets by default. Offline operation depends on retained browser storage. Reviewed releases, pinned dependencies, checksums, restrictive CSP, no runtime CDN or telemetry, explicit update activation outside pending operations. Origin-specific storage and USB permissions apply. Use isolated HTTPS IPFS origins; test gateway compatibility.
+
+Direct Web Serial or WebHID from supported Chromium browsers, with explicit user permission. Validate actual bidirectional Xous application transport before committing implementation; console enumeration alone is insufficient. RPC is optional, configurable and must support browser CORS; validate chain ID. Local Anvil is separately started and optional; test HTTPS-to-local RPC browser restrictions. Offline fixtures and manual fees remain available. Use BigInt/exact integer strings for Ethereum amounts. Preserve all transaction, QR, gas, clear-signing and physical approval requirements below. Browser speech may use remote voices; use bundled audio or verified local voices for offline/privacy mode. Vitest or equivalent for client tests. No mandatory backend; if transport feasibility fails, reassess explicitly.
+
+## Platform: independent applications, one foreground process
+
+Do not compile wallet, games and reader into a single executable. Independently compiled Xous applications with separate address spaces, shared mediated system services and a trusted launcher. One user application active at a time; system services remain resident. Launch, exit, revoke capabilities, cancel requests, reclaim memory and clear sensitive state before switching. No host-initiated launch or automatic switching. Verify actual process creation/termination and isolation APIs on Dabao. Initial detached applications may require a complete apps.uf2 update and reboot; do not claim runtime loading is already supported.
+
+## Trust classes (proposed BaoBAB policy, not existing Xous classes)
+
+- S0: trusted launcher, installer, resource manager and hardware services. Least privilege by role.
+- S1: trusted Ethereum, Bitcoin, FIDO2/U2F and password manager applications. Independently compiled and distributed only through authenticated apps.uf2 releases. Application-specific capabilities, no unrestricted RRAM writes.
+- S2: all sideloaded non-security applications (games, reader, calculator). Lowest trust and lowest practical scheduling priority; assume malicious even when signed or open source. Zero privileged access, deny by default.
+
+S2 receives only own bounded memory and explicitly mediated nonprivileged display/input/own-storage interfaces as necessary. No direct GPIO, MMIO, peripherals, raw RRAM, privileged IPC, keys, credentials, signing, trusted confirmation indicators, firmware writes, package installation, arbitrary process creation or USB by default. Enforce CPU/memory quotas and trusted termination; priority alone is not isolation. Verify kernel and hardware enforcement, including IPC access and memory clearing. Unsafe Rust is not a sandbox; experimental Xous unsafe-app-loading must not be enabled in security-enabled builds until isolation is demonstrated. If enforcement cannot be established, disable sideloading in those builds.
+
+## Explicit physical activation
+
+Installed, enabled and active are distinct. Only the user physically selecting an enabled security application may activate it. No background security apps, host launch, automatic switching, or authentication prompts in other apps. Launcher and S2 expose no security functionality. Ethereum only signs Ethereum, Bitcoin only Bitcoin, FIDO2 only authenticates while explicitly open, password manager only exposes its own authorised functionality. USB service may remain resident but must reject inactive application requests; dynamic interface enumeration optional if supported. Each operation requires appropriate physical authorisation. Exit cancels pending operations, revokes access, clears sensitive working memory and terminates the process. Already emitted signatures cannot be revoked.
+
+## Trusted packages and mutable storage
+
+Users should not compile Rust to install security features. Publish reviewed precompiled authenticated apps.uf2 bundles, initially one bundle if it fits; optional minimal/crypto/identity profiles later. Runtime enable/disable must enforce launch and service access, not merely hide icons; disabled code still occupies storage. Removing code requires authenticated image update. Actual signing authority and compatibility with Boot1 must be verified; developer-key builds are not production security. Separate protected credentials from executable updates; validate keystore and secret-erasure policy before persistent credentials. Never promise updates preserve keys until verified.
+
+Fixed security boundaries, dynamic allocation inside the reserved untrusted storage pool, dynamic working RAM for one active application. Reserve pool outside signed immutable image contents or use explicitly authenticated mutable storage support. No arbitrary patching of apps.uf2 or direct host memory writes. Trusted installer alone may write authorised pool; hardware/kernel enforcement and exact partition sizes must be verified. Use existing storage mechanisms if suitable, bounded allocation, metadata integrity, interrupted-install recovery and resource quotas. SD optional later, not required; storage is not RAM. No fixed per-app slots required. Measure actual compiled sizes and peak RAM before promising capacity.
+
+PWA catalogue on Cloudflare Pages/IPFS may list versions, compatibility, hashes, publisher signatures and permissions. Package import requests install/remove/list, never raw address writes. Verify bounded package format, signature/provenance, ABI, sizes and policy; physical installation approval. Signature does not confer privileged trust. Trusted display/input ownership, reserved nonspoofable security indicator and trusted exit action; clear stale e-ink and button events on switch. Enforce write-or-execute where supported. Test hostile applications attempting memory reads, protected writes, privileged IPC, signing, UI spoofing, resource exhaustion, termination resistance and stale capabilities. Fail closed.
+
+## Delivery scope
+
+Hackathon: Ethereum as first independent trusted app, browser USB feasibility, secure Sepolia signing, local-first client and tests. Launcher and detached builds only if feasible without sacrificing testing. Future: multiple trusted apps, reserved storage, verified sandbox, sideloading, public catalogue and SDK. No runtime sideloading or production key custody claims until validated. Original UI remains developer-designed. No hardware changes required now. Existing research and component tests preserved.
+
+---
+
+# Previous v0.3 specification (retained for detailed requirements; conflicting architecture superseded above)
+
 # BaoBAB application and system specification — v0.3
 
 **Date:** 2026-12-03. **Target:** 2026-12-15. **Status:** agreed direction; implementation and hardware validation pending.
