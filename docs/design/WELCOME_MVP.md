@@ -1,0 +1,38 @@
+# BaoBaB Welcome MVP
+
+## Device-first architecture
+BaoBaB runs native Rust/Xous diagnostics independently of the host. The Python companion starts at a welcome screen, shows connection status, and follows the active device application. It cannot launch security apps or decide test outcomes. Welcome, Debug Console and future MicroPython Console are separate applications.
+
+## Storyboard
+Use monochrome baobab tree and bird artwork, landscape device screens and portrait companion screens. Launcher includes ETH, BTC, physical security key, first-boot tests, debug and MicroPython. Future wallet flow: waiting, amount and network review, full recipient address, fees, explicit physical confirm/cancel, signed, broadcast, and independently distinguished blockchain confirmation. Host labels and fiat estimates are advisory. Wallet screens are concepts, not MVP signing functionality.
+
+## Welcome diagnostic sequence
+1. Welcome and firmware version.
+2. Fly the bird: detect each joystick direction, centre and physical button press/release.
+3. Shake the tree: haptic driver response plus human confirmation.
+4. Day/night: black, white, checkerboard and supported refresh modes; human confirmation.
+5. Balance the bird: accelerometer/gyroscope if fitted, verify axis changes and gravity; unsupported sensors explicitly marked.
+6. Birdsong: bounded low-volume audio test and human confirmation.
+7. Know your roots: read-only device identity, version, available memory, bounded SRAM test, TRNG basic health checks, RTC and expected peripheral responses, USB round trip if connected.
+8. Results: pass, fail, skipped, unavailable, pending; continue after failures, allow reruns. No simulated results represented as physical measurements.
+
+Reuse existing component-test drivers after checking pin ownership, bus sharing and current board configuration. Audio output remains subject to bench verification. No automatic flashing, fuse writes, destructive audit commands, secret reads or production wallet keys.
+
+## Integrity evidence
+Distinguish archived pre-development Boot1 audit, live self-reported measurements, build manifest hashes and independently verified signatures. Development-signed firmware is not production trusted. Do not assume Boot1 audit is available after developer flashing. Never export seeds, private keys or unrestricted memory. Optional future nonce-bound signed report requires a separately established trust root; self-signing is not attestation. Basic TRNG tests are not proof of cryptographic quality.
+
+## Companion and USB
+Host is untrusted. Default screen: welcome, connection status, choose application on BaoBaB. Optional diagnostic report only after explicit device consent, with a bounded allowlisted schema. Separate consent for interactive debug console. Debug console available only while its dedicated device app is open and explicitly enabled; revoke on exit, disconnect or reset. Do not run security-sensitive apps concurrently. Enforce at device USB/console service, not merely GUI. Existing unrestricted development console is a bring-up tool, not a production security boundary.
+
+Implement a tio-like terminal using pyserial initially: port selection, raw serial output, ANSI handling, command history, configurable line endings/baud, local log export and reconnect without restoring permission. Optional external tio launch with exclusive port ownership. No automatic command replay. Debug commands must be allowlisted and bounded; no destructive boot commands or secret export.
+
+## Implementation milestones
+- Confirm actual wiring and driver interfaces against component tests.
+- Native diagnostic state machine with mock hardware adapters and host-side tests.
+- Monochrome graphics (editable masters and packed 1-bit device assets).
+- Integrate display, controls, haptic, motion and audio individually.
+- Add read-only integrity evidence and permission-gated USB reports.
+- Minimal companion and serial terminal.
+- Bench acceptance: each real peripheral tested, failures accurately reported, permission revocation verified.
+
+References: https://github.com/angyts/getting-started-baochip and https://github.com/clawdbotatg/wedgie-welcome (concept inspiration).
