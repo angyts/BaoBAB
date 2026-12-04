@@ -2,7 +2,11 @@
 
 **Hardware identity:** the builder supplied the [Waveshare 2.13-inch e-Paper HAT Manual](https://www.waveshare.com/wiki/2.13inch_e-Paper_HAT_Manual) and identified the panel as V4. Use this standard HAT V4 documentation, not the separate 2.13-inch HAT+ LSK4 schematic/product.
 
-## Canonical wiring
+## Current hardware — 2026-12-04
+
+The actual BaoBAB assembly uses the blue Chinese adapter marked 墨水屏驱动板 V1.5, with DIN/SDA on PC2 (physical pin 11), confirmed by the builder. Use the current prototype table at the top of [WIRING_PLAN.md](../../hardware/WIRING_PLAN.md), not the historical HAT table below. Use 3.3 V only, CS1 on PC3, CS2 disconnected. The fixed-PC2 vendor v5 adapter is the intended Xous test path. PC1 tests failed to assert BUSY; PC2 Xous refresh is not yet verified. Isolate control switches sharing PC2/PC3.
+
+## Historical HAT wiring (not current prototype)
 
 The complete, reviewed prototype wiring plan is maintained in [hardware/WIRING_PLAN.md](../../hardware/WIRING_PLAN.md).
 
