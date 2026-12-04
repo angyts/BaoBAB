@@ -1,0 +1,79 @@
+#![no_std]
+
+//! Hardware-independent diagnostic flow. The device adapter owns all I/O.
+//! No host command can mark a test as passed.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Step { Buttons, Haptic, Display, Motion, Audio, Integrity }
+
+pub const STEPS: [Step; 6] = [Step::Buttons, Step::Haptic, Step::Display,
+    Step::Motion, Step::Audio, Step::Integrity];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome { Pending, Pass, Fail, Skipped, Unavailable }
+
+pub struct Welcome {
+    index: usize,
+    results: [Outcome; 6],
+    pressed: u8,
+    released: u8,
+}
+
+impl Welcome {
+    pub const fn new() -> Self {
+        Self { index: 0, results: [Outcome::Pending; 6], pressed: 0, released: 0 }
+    }
+    pub fn current(&self) -> Option<Step> { STEPS.get(self.index).copied() }
+    pub fn results(&self) -> &[Outcome; 6] { &self.results }
+    // Seven logical inputs: four directions, centre, two buttons.
+    // Adapter must debounce and map physical inputs.
+    pub fn button(&mut self, id: u8, down: bool) {
+        if self.current() != Some(Step::Buttons) || id >= 7 { return; }
+        let bit = 1u8 << id;
+        if down { self.pressed |= bit; }
+        else if self.pressed & bit != 0 { self.released |= bit; }
+    }
+    pub fn buttons_complete(&self) -> bool {
+        self.pressed == 0x7f && self.released == 0x7f
+    }
+    // Called only by trusted local diagnostic adapter, never directly by USB.
+    pub fn finish(&mut self, result: Outcome) -> bool {
+        if self.current().is_none() || result == Outcome::Pending { return false; }
+        if self.current() == Some(Step::Buttons) && result == Outcome::Pass
+            && !self.buttons_complete() { return false; }
+        self.results[self.index] = result;
+        self.index += 1;
+        true
+    }
+}
+
+impl Default for Welcome { fn default() -> Self { Self::new() } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn requires_all_press_release_pairs() {
+        let mut w = Welcome::new();
+        assert!(!w.finish(Outcome::Pass));
+        for i in 0..7 { w.button(i, true); }
+        assert!(!w.finish(Outcome::Pass));
+        for i in 0..7 { w.button(i, false); }
+        assert!(w.finish(Outcome::Pass));
+        assert_eq!(w.current(), Some(Step::Haptic));
+    }
+    #[test]
+    fn failures_do_not_block_remaining_tests() {
+        let mut w = Welcome::new();
+        for _ in STEPS { assert!(w.finish(Outcome::Fail)); }
+        assert_eq!(w.current(), None);
+        assert!(!w.finish(Outcome::Pass));
+    }
+    #[test]
+    fn stray_release_does_not_count() {
+        let mut w = Welcome::new();
+        for i in 0..7 { w.button(i, false); w.button(i, true); }
+        assert!(!w.buttons_complete());
+    }
+}
