@@ -23,3 +23,48 @@ Hardware audit passed immediate, delayed, standby and rewake readback and restor
 ## Speaker bring-up: I2S pin accessibility assumption
 
 We found UDMA_I2S in the Baochip SVD and initially treated its existence as if it could be wired directly to the Dabao expansion header. RTL inspection showed UDMA I2S master signals are AF1 on Port D pins PD10 (SD), PD11 (WS/LRCLK), PD12 (SCK/BCLK), while the official Dabao 40-pin GPIO pinout lists PB and PC header GPIOs, not those PD pins. The exact accessibility of PD pins on test pads/other connectors is not yet known. Do not wire guessed PC9/PC10/PC11 as UDMA I2S. If using accessible PB/PC pads, we must explicitly implement/validate a BIO-generated I2S stream and check resource/timing conflicts. Lesson: a peripheral's register map and presence in RTL do not imply its pads are exposed on the dev-board header; trace SoC AF mux, package pads, board routing and header pinout before proposing wiring.
+
+
+## Welcome device integration: console removal and incorrect application packaging (2026-12-05)
+
+### What happened
+
+The first physical Welcome candidate was packaged with the standalone `xous-app-uf2` tool. Its output contained only `baobab-welcome-device`. It replaced the previous detached-app image and removed `dabao-console`, the USB serial REPL and hardware-debugging interface.
+
+After flashing, the board continued to enumerate as a USB serial device, but the familiar console commands were gone. Reset caused the USB TTY to disconnect and reconnect. That only establishes USB re-enumeration; it does not prove that Xous or either application reached its entry point. We had removed the diagnostic interface needed to distinguish kernel boot, app-loader startup, console startup and Welcome startup.
+
+### Mistakes
+
+- Treated a valid standalone app UF2 as equivalent to integrating the app into the existing Dabao detached-app layout.
+- Did not inspect and verify the final process inventory before recommending a flash.
+- Failed to preserve `dabao-console` as a mandatory recovery/debug process in the development image.
+- Did not make console presence a hard build acceptance requirement before the first flash.
+- Initially assumed that passing a named `name:path` prebuilt binary to `cargo xtask dabao` would include it. Inspection of the pinned Xous revision showed that although the cratespec parser recognizes `BinaryFile`, the Dabao `create_detached_image()` path receives only app ELF paths returned by `builder(&self.apps, ...)`; it does not append the external binary file. The proposed invocation was therefore not a reliable way to include Welcome.
+- Initially made Welcome panic if display transport initialization failed. That would terminate the app instead of leaving a stable process and useful diagnostic trail.
+- Treated USB disconnect/reconnect during reset as if it could indicate successful Xous/application startup. USB enumeration alone cannot prove that the kernel, detached-app loader, console or Welcome process started.
+- A README initially described the first page as Software when the entry point rendered `SystemInfoPage::Device`; corrected the documentation.
+- Added a local verification check that searched `strings candidate/apps.uf2` for `dabao-console`, then encountered a local false negative / unexplained mismatch even though CI's equivalent check passed. The check was not sufficiently diagnostic: it did not report whether the console ELF existed, whether its bytes were in `app-presign.img` and `apps.img`, or whether process-name metadata was correct. A single opaque grep failure is not enough to identify the packaging stage that failed.
+
+### Corrective implementation
+
+Inspected pinned upstream Xous source at `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`, including `xtask/src/main.rs`, `xtask/src/builder.rs`, `tools/src/bin/xous-create-detached-app.rs`, `tools/src/bin/xous-sign-image.rs`, `apps-dabao/dabao-console`, `apps/hello`, `apps/app-loader`, `services/xous-log` and `services/usb-bao1x`.
+
+The corrected build flow:
+
+1. Builds the matching Dabao loader/kernel and upstream `dabao-console` ELF using `cargo xtask dabao dabao-console --no-timestamp`.
+2. Builds the Welcome Xous ELF with the explicit `debug-boot` feature.
+3. Invokes the upstream `xous-create-detached-app` tool with two `--inif` entries: the console ELF and Welcome ELF.
+4. Signs the combined detached image with upstream `xous-sign-image`, using pinned Dabao constants: `APP_RRAM_START - KERNEL_START = 0x260000`, `SIGBLOCK_LEN = 768`, minimum Xous version `v0.9.8-791`.
+5. Requires both process names in the final app image and verifies ELF/UF2 SHA-256 checksums before accepting a candidate.
+
+Welcome now has an explicit `debug-boot` feature and ordered `[WELCOME-BOOT]`, `[WELCOME-BOOT BIO]` and `[WELCOME-BOOT FAIL]` checkpoints. They cover log service, Ticktimer, BIO/IOX resource acquisition, BIO core initialization, pin mapping, FIFO handles, framebuffer rendering and initial display presentation. If display transport initialization fails, Welcome logs the error and remains resident rather than panicking. The upstream USB console hooks the Xous log server's USB mirror, so Welcome log records can be observed over the console while retaining the REPL.
+
+### Verification and remaining limits
+
+GitHub Actions run 29 (`47511665764`) passed portable host tests and the Xous device build. Its log confirms that the combined detached image contains both `dabao-console` and `baobab-welcome-device`, and confirms the ELF/loader/Xous/apps checksums. Artifact ID: `15928534760`. This verifies compilation and packaging in CI only; it does not prove physical boot, USB log mirroring or e-paper operation.
+
+A subsequent local run reached signing and produced `apps.uf2`, but the local post-build marker check reported `dabao-console marker missing`. This is unresolved and must be diagnosed before flashing. Do not weaken or remove the check. Improve it to inspect the console ELF, unsigned detached image (`app-presign.img`), signed image (`apps.img`) and final UF2 independently, and verify the actual Xous process-name tag rather than relying solely on a generic strings grep. Compare the local process inventory with the successful CI artifact.
+
+Do not flash a development `apps.uf2` unless both process entries are positively verified and checksums pass. Keep the console in every development image until a separate recovery interface is designed and tested. Never interpret USB enumeration alone as proof of successful app startup. Capture console boot output before diagnosing a blank display.
+
+Relevant BaoBAB commits include `45fbe46` (debug-boot feature), `1811b85` (Welcome boot checkpoints), `85a9972` and `dc1ecdd` (BIO diagnostics), `ef0bd9d` (corrected detached-app packaging), `c7d79be` (packaging documentation correction) and `1870086` (successful CI handoff).
