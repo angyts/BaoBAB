@@ -376,3 +376,12 @@ Added source-controlled console overlay at `patches/xous-console-overlay/`: `app
 App launch model: `app start welcome` activates an already resident process through IPC. It does not spawn a new process. The upstream `app-loader` fetches arbitrary ELF binaries over HTTP and uses a spawn stub; do not use it for security apps. A trusted on-demand launcher requires signed, allowlisted package verification.
 
 Not yet implemented from advanced MicroPython tests: PC2 input turnaround, 0x27 register read with dummy byte, 0x41 plane selector, 0x24/0x26 RAM readback, 8-pattern exhaustive RAM test, verified RAM wipe and secure-clean. Do not claim secure erasure or RAM-integrity qualification. Physical BIO SPI waveform, BUSY readings and visual screen tests still require hardware validation.
+
+## Follow-up source audit — 2026-12-05
+
+A focused audit of the pinned MicroPython baseline and the source-controlled Xous console overlay found two startup discrepancies:
+
+1. The upstream console's USB input path logged each keypress at Debug level. The BaoBAB development overlay enables Debug logging, so this could flood the same USB log stream used for REPL input and boot diagnostics. The overlay now changes only that per-keypress record to Trace, adds `src/shell.rs` to its exact modified-file allowlist, and verifies the Trace-level source marker. The existing Debug boot checkpoints and USB mirror remain enabled.
+2. The portable Rust SoftSPI reset setup previously drove DC and DIN high. The archived known-good V1.5 MicroPython setup explicitly initializes MOSI/DIN low, SCK low, CS high, DC low, RESET high. The Rust reset sequence and BIO adapter's initial PB2/DC level now match that source. A host mock assertion checks the DC/DIN initial levels.
+
+These are source corrections only. No physical panel result is claimed. The next clean GitHub Actions run is the compile/test gate. The current display transport remains an MVP candidate rather than the final trusted display service: BIO resource claims cover PC0/PC2/PC3, but PB2/PB3/PB4 still lack central HAL pin leasing; PC2 readback is absent; and the screen has not yet been physically requalified through this Rust BIO transport. Preserve the USB console in the image and do not flash until CI, image inventory, checksums, and the hardware recovery plan are reviewed.
