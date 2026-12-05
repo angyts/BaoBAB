@@ -31,7 +31,7 @@ impl ButtonMatrix {
    let pb=self.io.get_gpio_bank_value(IoxPort::PB);
    let pc=self.io.get_gpio_bank_value(IoxPort::PC);
    for (ci,(cp,cn)) in COLS.iter().copied().enumerate() {
-    let bank=if cp==IoxPort::PB {pb}else{pc};
+    let bank=if matches!(cp,IoxPort::PB) {pb}else{pc};
     if bank&(1u32<<cn)==0 {state|=1u16<<(ri*5+ci);}
    }
    self.io.set_gpio_pin_dir(p,n,IoxDir::Input);
