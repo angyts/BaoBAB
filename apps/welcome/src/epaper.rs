@@ -504,12 +504,14 @@ mod tests {
         DeepSleep,
         RefreshCooldown,
         RefreshRecorded,
+        ReadRegister(u8),
     }
 
     #[derive(Default)]
     struct MockTransport {
         events: Vec<Event>,
         fail_at: Option<usize>,
+        readback: Vec<u8>,
     }
 
     impl MockTransport {
@@ -551,6 +553,13 @@ mod tests {
         fn deep_sleep(&mut self) -> Result<(), TransportError> {
             self.record(Event::DeepSleep)
         }
+        fn read_register(&mut self, register:u8, bytes:&mut [u8]) -> Result<(),TransportError> {
+            self.record(Event::ReadRegister(register))?;
+            if bytes.len()!=self.readback.len()+1 {return Err(TransportError::Io);}
+            bytes[0]=0;
+            bytes[1..].copy_from_slice(&self.readback);
+            Ok(())
+        }
     }
 
     fn expected_region_write(region: DirtyRegion, payload: &[u8]) -> Vec<Event> {
@@ -570,6 +579,30 @@ mod tests {
             Event::Data(vec![region.y_start as u8, (region.y_start >> 8) as u8]),
             Event::Command(0x24), Event::Data(payload.to_vec()),
         ]
+    }
+
+    #[test]
+    fn ram_plane_verification_discards_dummy_byte_and_checks_all_bytes() {
+        let pattern=vec![0xa5;crate::display::FRAME_BYTES];
+        let mut controller=Controller::new(MockTransport::default());
+        controller.mark_base_ready().unwrap();
+        controller.transport_mut().readback=pattern.clone();
+        let mut readback=vec![0u8;crate::display::FRAME_BYTES+1];
+        assert_eq!(controller.verify_ram_plane(0,&pattern,&mut readback),Ok(()));
+        assert_eq!(controller.state(),ControllerState::Ready);
+        assert!(controller.transport().events.contains(&Event::Command(0x41)));
+        assert!(controller.transport().events.contains(&Event::ReadRegister(0x27)));
+    }
+
+    #[test]
+    fn ram_plane_mismatch_latches_controller_fault() {
+        let pattern=vec![0xa5;crate::display::FRAME_BYTES];
+        let mut controller=Controller::new(MockTransport::default());
+        controller.mark_base_ready().unwrap();
+        controller.transport_mut().readback=vec![0x5a;crate::display::FRAME_BYTES];
+        let mut readback=vec![0u8;crate::display::FRAME_BYTES+1];
+        assert!(controller.verify_ram_plane(0,&pattern,&mut readback).is_err());
+        assert_eq!(controller.state(),ControllerState::Fault);
     }
 
     #[test]
