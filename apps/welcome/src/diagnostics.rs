@@ -39,6 +39,9 @@ pub enum TestId {
     Audio = 26,
     UsbRoundTrip = 27,
     Rtc = 28,
+    CpuControlFlow = 29,
+    SramWalkingBits = 30,
+    BioResourceRelease = 31,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,11 +357,11 @@ mod tests {
             TestId::BioFifo2, TestId::BioFifo3, TestId::PeripheralUdma, TestId::BioBdma,
             TestId::SecurityStatusReadOnly, TestId::FirmwareIdentity, TestId::Buttons,
             TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
-            TestId::UsbRoundTrip, TestId::Rtc,
+            TestId::UsbRoundTrip, TestId::Rtc, TestId::CpuControlFlow,
+            TestId::SramWalkingBits, TestId::BioResourceRelease,
         ];
         for id in ids { report.begin(id).unwrap(); }
-        assert_eq!(report.len(), 29);
-        // The fixed capacity is intentionally larger than the current inventory.
-        assert!(report.begin(TestId::Buttons).is_err());
+        assert_eq!(report.len(), MAX_TEST_RECORDS);
+        assert_eq!(report.begin(TestId::Buttons), Err(ReportError::Full));
     }
 }
