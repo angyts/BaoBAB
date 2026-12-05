@@ -57,6 +57,8 @@ pub trait Transport {
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError>;
     /// Power-off mode permits a missing short BUSY assertion, but still waits for release.
     fn wait_busy_release(&mut self) -> Result<(), TransportError> { self.wait_busy_cycle() }
+    /// Optional short BUSY pulse used only by the vendor fast-init B1/91 stages.
+    fn wait_busy_optional(&mut self) -> Result<(), TransportError> { self.wait_busy_cycle() }
     /// Wait until the 180-second normal-refresh interval has elapsed. Mock transports may no-op.
     fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
     /// Record a normal F7 refresh only after strict BUSY assertion and release succeeded.
@@ -298,6 +300,64 @@ impl<T: Transport> Controller<T> {
             Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
             Err(error) => { self.state = ControllerState::Fault; Err(error) }
         }
+    }
+
+    /// Reproduce MicroPython init_fast(): B1 and 91 are internal short
+    /// waveform setup activations, not visible refreshes. Their BUSY assertion
+    /// is optional but any observed assertion must be followed by release.
+    pub fn initialize_fast(&mut self) -> Result<(), ControllerError> {
+        if !matches!(self.state,ControllerState::Uninitialized|ControllerState::Sleeping) {
+            return Err(ControllerError::InvalidState);
+        }
+        self.state=ControllerState::Refreshing;
+        let result=(|| {
+            self.transport.hardware_reset().map_err(ControllerError::Transport)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.send_command(0x12)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.send_command(0x18)?;
+            self.send_data(&[0x80])?;
+            self.send_command(CMD_DATA_ENTRY_MODE)?;
+            self.send_data(&[0x03])?;
+            self.set_full_window()?;
+            self.activate_optional(0xb1)?;
+            self.send_command(0x1a)?;
+            self.send_data(&[0x64,0x00])?;
+            self.activate_optional(0x91)?;
+            Ok(())
+        })();
+        match result {
+            Ok(())=>{self.state=ControllerState::Ready;self.partial_updates_since_full=0;Ok(())}
+            Err(error)=>{self.state=ControllerState::Fault;Err(error)}
+        }
+    }
+
+    /// C7 fast partial refresh, valid only after initialize_fast().
+    /// The physical refresh still requires a strict BUSY assertion and release.
+    pub fn refresh_fast_partial(&mut self,frame:&[u8])->Result<(),ControllerError>{
+        if self.state!=ControllerState::Ready{return Err(ControllerError::InvalidState);}
+        if frame.len()!=crate::display::FRAME_BYTES{return Err(ControllerError::PayloadLength);}
+        self.state=ControllerState::Refreshing;
+        let result=(||{
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.set_full_window()?;
+            self.send_command(0x24)?;
+            self.send_data(frame)?;
+            self.activate(0xc7)?;
+            Ok(())
+        })();
+        match result {
+            Ok(())=>{self.state=ControllerState::Ready;self.partial_updates_since_full=self.partial_updates_since_full.saturating_add(1);Ok(())}
+            Err(error)=>{self.state=ControllerState::Fault;Err(error)}
+        }
+    }
+
+    fn activate_optional(&mut self,control:u8)->Result<(),ControllerError>{
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
+        self.send_data(&[control])?;
+        self.send_command(CMD_MASTER_ACTIVATION)?;
+        self.transport.wait_busy_optional().map_err(ControllerError::Transport)
     }
 
     /// Power down the analogue driver and enter deep sleep. The panel image
