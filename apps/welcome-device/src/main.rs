@@ -266,6 +266,7 @@ fn main() -> ! {
                 let mut debouncer = button_matrix::Debouncer::new();
                 let started = ticktimer.elapsed_ms();
                 let mut last_rendered = u16::MAX;
+                let mut rendered_updates = 0u8;
                 let mut ambiguous_seen = false;
                 while ticktimer.elapsed_ms().saturating_sub(started) < 30_000 {
                     let raw = matrix.scan_raw(&ticktimer);
@@ -278,15 +279,17 @@ fn main() -> ! {
                         if let Some(stable) = debouncer.update(raw, ticktimer.elapsed_ms()) {
                             log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
                             last_rendered = stable;
-                            render_button_test(&font, &mut framebuffer, stable, false);
-                            if let Err(error) = display.as_mut().unwrap().present(&framebuffer, &mut scratch) {
-                                log::error!("[WELCOME-BUTTONS] screen update failed: {:?}", error);
-                                break;
+                            if rendered_updates < 4 {
+                                render_button_test(&font, &mut framebuffer, stable, false);
+                                if let Err(error) = display.as_mut().unwrap().present(&framebuffer, &mut scratch) {
+                                    log::error!("[WELCOME-BUTTONS] screen update failed: {:?}", error);
+                                    break;
+                                }
+                                rendered_updates += 1;
                             }
                         }
                     } else if last_rendered != u16::MAX {
-                        render_button_test(&font, &mut framebuffer, last_rendered, true);
-                        let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
+                        log::warn!("[WELCOME-BUTTONS] ghost/ambiguous matrix sample; ignored");
                         last_rendered = u16::MAX;
                     }
                     let _ = ticktimer.sleep_ms(3);
@@ -337,6 +340,7 @@ fn main() -> ! {
                 let mut failed = false;
                 for (name, color) in [("full-white", Color::White), ("full-black", Color::Black)] {
                     framebuffer.clear(color);
+                    active.invalidate();
                     let started = ticktimer.elapsed_ms();
                     match active.present(&framebuffer, &mut scratch) {
                         Ok(outcome) => log::info!("[WELCOME-TEST] {} elapsed_ms={} outcome={:?}", name, ticktimer.elapsed_ms().saturating_sub(started), outcome),
@@ -380,7 +384,6 @@ fn main() -> ! {
                         Ok(())=>log::info!("[WELCOME-TEST] D7 temperature-override full refresh elapsed_ms={}",ticktimer.elapsed_ms().saturating_sub(started)),
                         Err(error)=>{log::error!("[WELCOME-TEST] D7 FAILED: {:?}",error);failed=true;}
                     }
-                    active.invalidate();
                 }
                 last_error_code=if failed {8}else{0};
                 log::info!("[WELCOME-TEST] display suite finished success={}",!failed);
