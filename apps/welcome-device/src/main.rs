@@ -8,6 +8,8 @@
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
 mod gpio_spi;
+mod bio_spi;
+mod display_io;
 mod button_matrix;
 mod test_runner;
 
@@ -20,7 +22,7 @@ use baobab_welcome::system_info_view::{
     render_system_info, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
-use gpio_spi::GpioSpiIo;
+use display_io::DisplayIo;
 use blitstr2::fonts;
 use ticktimer::Ticktimer;
 
@@ -38,6 +40,8 @@ const CONTROL_FAST_TEST: usize = 10;
 const CONTROL_FF_TEST: usize = 11;
 const CONTROL_SECURE_CLEAN: usize = 12;
 const CONTROL_GHOST_TEST: usize = 13;
+const CONTROL_BIO_TEST: usize = 14;
+const CONTROL_GPIO_TEST: usize = 15;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -75,20 +79,28 @@ impl GlyphSource for BlitstrGlyphs {
     }
 }
 
-pub(crate) type WelcomeDisplay = DisplayService<SoftSpiTransport<GpioSpiIo>>;
+pub(crate) type WelcomeDisplay = DisplayService<SoftSpiTransport<DisplayIo>>;
 
 /// Construct the display owner on demand. Keeping this retryable is important:
 /// if BIO resources are temporarily unavailable, the console must still be
 /// able to query Welcome and explicitly retry after the conflict is resolved.
 fn create_display() -> Result<WelcomeDisplay, TransportError> {
     let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
-    let io = GpioSpiIo::new(ticktimer)?;
+    let io = DisplayIo::gpio(ticktimer)?;
+    log::info!("[WELCOME] selected GPIO fallback transport");
+    Ok(DisplayService::new(SoftSpiTransport::new(io)))
+}
+
+fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
+    let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
+    let io = DisplayIo::bio(ticktimer)?;
+    log::info!("[WELCOME] selected BIO FIFO-backed SPI transport");
     Ok(DisplayService::new(SoftSpiTransport::new(io)))
 }
 
 fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
     if display.is_none() {
-        log::info!("[WELCOME-CONTROL] creating GPIO-backed display transport on explicit request");
+        log::info!("[WELCOME-CONTROL] creating GPIO fallback display transport on explicit request");
         *display = Some(create_display()?);
     }
     Ok(())
