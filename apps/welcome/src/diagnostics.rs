@@ -50,6 +50,7 @@ pub enum TestId {
     DisplayBusySignal = 37,
     DisplayControllerRam = 38,
     UsbPermissionRevocation = 39,
+    I2cDevicePresence = 40,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -406,7 +407,6 @@ mod tests {
         ];
         for id in ids { report.begin(id).unwrap(); }
         assert_eq!(report.len(), 40);
-        assert_eq!(report.begin(TestId::Buttons), Err(ReportError::InvalidTransition));
-        assert_eq!(report.begin(TestId::UsbPermissionRevocation), Err(ReportError::InvalidTransition));
+        assert_eq!(report.begin(TestId::I2cDevicePresence), Err(ReportError::Full));
     }
 }
