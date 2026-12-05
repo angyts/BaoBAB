@@ -93,3 +93,40 @@ The currently running Xous image was built from a local worktree that contained 
 - [ ] PB2/PB3/PB4 ownership is upgraded before multi-app production use.
 
 Until these gates are complete, this package must be described as a candidate, not a working physical MVP.
+
+## Xous application packaging convention: keep the console
+
+The pinned Xous source at revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 uses the Dabao detached-app builder. The upstream xtask dabao configuration accepts multiple application cratespecs and passes them to xous-create-detached-app to build one signed detached application image. A local prebuilt ELF can be included with the documented name:path cratespec syntax.
+
+The development image therefore includes both:
+- dabao-console — the upstream USB serial REPL and hardware diagnostics.
+- baobab-welcome-device — the BaoBaB System Information / e-paper application.
+
+The build helper first compiles the Welcome ELF, then invokes the pinned Xous builder with both app entries. It does NOT call xous-app-uf2 for the final image. That standalone tool produced a single-process app image and was the reason the console disappeared in the previous hardware test.
+
+The console is a permanent development/recovery app in this development image. Welcome must never replace it. The combined app image is checked for both process-name markers before it is accepted.
+
+## Boot logging
+
+Build with Cargo feature debug-boot (enabled by build-clean.sh). The Welcome app sets the Xous log level to Debug and emits ordered checkpoints:
+
+- [WELCOME-BOOT 00..09] for log service, Ticktimer, system information, transport, framebuffer, refresh and resident state.
+- [WELCOME-BOOT BIO 00..07] for BIO/IOX connection, resource grant, pin setup, BIO core, mapping, run state and FIFO handles.
+- [WELCOME-BOOT FAIL] for initialization or display failures.
+
+The application no longer panics merely because the BIO display transport cannot initialize. It logs the failure and remains resident, leaving the console available for inspection. The console itself is a separate process in the same detached image and continues to provide the USB serial REPL.
+
+The Xous log service is initialized before Welcome's structured boot messages. Use the console's USB serial connection to inspect the boot output. The console remains the recovery interface even when the e-paper is blank.
+
+## Current candidate build
+
+Run:
+
+```sh
+XOUS_CORE_DIR="$HOME/Documents/Code/xous-core-clean" \
+  bash apps/welcome-device/build-clean.sh
+```
+
+The resulting candidate/apps.uf2 must contain both dabao-console and baobab-welcome-device. The script checks both markers and records source revisions and SHA-256 checksums. It builds a complete matched loader/kernel/application set but does not flash it.
+
+**Do not flash an apps image that contains only Welcome.** The console marker is a mandatory acceptance gate.
