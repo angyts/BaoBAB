@@ -35,3 +35,9 @@ Inspect existing Xous graphics facilities before selecting embedded-graphics or 
 
 ## Local workflow
 Check git status before switching branches. Welcome is on main, not the bio-i2s-streaming-candidate branch. From main run git pull --ff-only origin main and cargo test -p baobab-welcome. Actual Xous firmware build remains in separate checkout. No physical hardware integration has been verified by the Welcome tests.
+
+
+## Expanded silicon diagnostics
+The owner requested that Welcome cover on-chip silicon, not just attached peripherals. The detailed safe test matrix is now in [SILICON_SELF_TEST_PLAN.md](SILICON_SELF_TEST_PLAN.md). It covers CPU/execution, bounded SRAM scratch testing, read-only RRAM/image evidence, TRNG API/status, cryptographic known-answer tests, all four BIO cores and four BIO FIFOs as distinct resources, DMA variants, read-only security status and the separate physical-peripheral suite.
+
+Important terminology: four BIO cores and four BIO FIFO queues, not four "BIOS channels". Driver/API availability must be checked against the exact Xous revision and silicon stepping before implementation. No test is claimed to have run or passed. All tests must be bounded and non-destructive; no key export, destructive RRAM/fuse/IFR/security operations, tamper triggering, or arbitrary memory/DMA access. Execute shared-resource tests sequentially. Preserve the e-paper qualification pause until physical screen testing is complete.
