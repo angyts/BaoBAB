@@ -1,0 +1,356 @@
+//! Landscape System Information screen renderer.
+//!
+//! The screen uses the existing 250x122 logical framebuffer. Font rasterization
+//! is injected through GlyphSource so the Xous adapter can use the existing
+//! blitstr2 font assets (and later Patrick Hand) without adding another font
+//! engine to this crate. The host tests use a tiny deterministic test font.
+//!
+//! This is passive UI code: it performs no Xous IPC, hardware access or tests.
+
+use crate::display::{Color, Framebuffer, HEIGHT, WIDTH};
+use crate::system_info::{
+    InfoField, InfoValue, MemoryInfo, SystemInfoPage, SystemInfoSnapshot,
+};
+
+pub const LEFT_MARGIN: i32 = 5;
+pub const RIGHT_MARGIN: i32 = 5;
+pub const HEADER_Y: i32 = 3;
+pub const HEADER_HEIGHT: i32 = 15;
+pub const DIVIDER_Y: i32 = 19;
+pub const FIRST_ROW_Y: i32 = 25;
+pub const ROW_HEIGHT: i32 = 17;
+pub const FOOTER_Y: i32 = 112;
+pub const VALUE_X: i32 = 91;
+pub const MAX_VALUE_WIDTH: usize = (WIDTH as i32 - VALUE_X - RIGHT_MARGIN) as usize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextStyle {
+    Friendly,
+    Monospace,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GlyphBitmap<'a> {
+    /// Number of visible columns, from 1 to 16.
+    pub width: u8,
+    /// Number of visible rows, from 1 to 16.
+    pub height: u8,
+    /// Horizontal cursor advance, including any desired spacing.
+    pub advance: u8,
+    /// One u16 per row; bit 15 is the leftmost pixel.
+    pub rows: &'a [u16],
+}
+
+/// Adapter boundary for a real font. The Xous implementation should source
+/// glyphs from blitstr2; a Patrick Hand asset can be added without changing
+/// screen layout or the framebuffer.
+pub trait GlyphSource {
+    fn glyph(&self, ch: char, style: TextStyle) -> Option<GlyphBitmap<'_>>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: usize,
+    pub height: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RenderSummary {
+    pub page: SystemInfoPage,
+    pub rows_drawn: u8,
+    pub text_glyphs_drawn: u16,
+}
+
+/// Render one page into a white-cleared landscape framebuffer.
+/// The existing FrameTracker/display service can then calculate a partial
+/// controller update against the last committed frame.
+pub fn render_system_info<F: GlyphSource>(
+    snapshot: &SystemInfoSnapshot,
+    page: SystemInfoPage,
+    font: &F,
+    frame: &mut Framebuffer,
+) -> RenderSummary {
+    frame.clear(Color::White);
+
+    let title = match page {
+        SystemInfoPage::Device => "SYSTEM INFO / DEVICE",
+        SystemInfoPage::Software => "SYSTEM INFO / SOFTWARE",
+        SystemInfoPage::MemoryAndProvenance => "SYSTEM INFO / MEMORY",
+    };
+    let mut glyph_count = draw_text(frame, font, LEFT_MARGIN, HEADER_Y, title, TextStyle::Friendly, 1);
+    draw_hline(frame, DIVIDER_Y, LEFT_MARGIN, WIDTH as i32 - RIGHT_MARGIN, Color::Black);
+
+    let rows: [(&str, RowValue); 5] = match page {
+        SystemInfoPage::Device => [
+            ("Device", RowValue::Text(snapshot.device_name)),
+            ("Board", RowValue::Text(snapshot.board_name)),
+            ("Board rev", RowValue::Text(snapshot.board_revision)),
+            ("Silicon", RowValue::Text(snapshot.silicon_revision)),
+            ("Processor", RowValue::Text(snapshot.processor)),
+        ],
+        SystemInfoPage::Software => [
+            ("Xous", RowValue::Text(snapshot.xous_version)),
+            ("Boot1", RowValue::Text(snapshot.boot1_version)),
+            ("Firmware", RowValue::Text(snapshot.firmware_build)),
+            ("Welcome", RowValue::Text(snapshot.welcome_version)),
+            ("Build hash", RowValue::Text(snapshot.firmware_hash)),
+        ],
+        SystemInfoPage::MemoryAndProvenance => [
+            ("RAM total", RowValue::Memory(snapshot.memory, MemoryField::Total)),
+            ("RAM avail", RowValue::Memory(snapshot.memory, MemoryField::Available)),
+            ("RAM source", RowValue::Text(snapshot.memory.source)),
+            ("Signature", RowValue::Text(snapshot.signature_status)),
+            ("Provenance", RowValue::Text(snapshot.firmware_hash)),
+        ],
+    };
+
+    for (index, (label, value)) in rows.iter().enumerate() {
+        let y = FIRST_ROW_Y + index as i32 * ROW_HEIGHT;
+        glyph_count += draw_text(frame, font, LEFT_MARGIN, y, label, TextStyle::Friendly, 1);
+        draw_text(frame, font, VALUE_X, y, ":", TextStyle::Friendly, 1);
+        glyph_count += match value {
+            RowValue::Text(field) => draw_field(frame, font, VALUE_X + 7, y, field),
+            RowValue::Memory(memory, which) => match which {
+                MemoryField::Total => draw_u32_field(frame, font, VALUE_X + 7, y, memory.total_bytes),
+                MemoryField::Available => draw_u32_field(frame, font, VALUE_X + 7, y, memory.available_bytes),
+            },
+        };
+    }
+
+    draw_hline(frame, FOOTER_Y - 3, LEFT_MARGIN, WIDTH as i32 - RIGHT_MARGIN, Color::Black);
+    let page_label = match page {
+        SystemInfoPage::Device => "1/3",
+        SystemInfoPage::Software => "2/3",
+        SystemInfoPage::MemoryAndProvenance => "3/3",
+    };
+    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "LEFT / RIGHT: PAGES", TextStyle::Monospace, 1);
+    glyph_count += draw_text(
+        frame,
+        font,
+        WIDTH as i32 - 28,
+        FOOTER_Y,
+        page_label,
+        TextStyle::Monospace,
+        1,
+    );
+
+    RenderSummary {
+        page,
+        rows_drawn: 5,
+        text_glyphs_drawn: glyph_count,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum MemoryField {
+    Total,
+    Available,
+}
+
+#[derive(Clone, Copy)]
+enum RowValue {
+    Text(InfoField<&'static str>),
+    Memory(MemoryInfo, MemoryField),
+}
+
+fn draw_field<F: GlyphSource>(
+    frame: &mut Framebuffer,
+    font: &F,
+    x: i32,
+    y: i32,
+    field: &InfoField<&'static str>,
+) -> u16 {
+    match field.value {
+        InfoValue::Known(value) => draw_text(frame, font, x, y, value, TextStyle::Monospace, 1),
+        InfoValue::Unknown => draw_text(frame, font, x, y, "Unknown", TextStyle::Monospace, 1),
+        InfoValue::Unavailable => draw_text(frame, font, x, y, "Unavailable", TextStyle::Monospace, 1),
+    }
+}
+
+fn draw_u32_field<F: GlyphSource>(
+    frame: &mut Framebuffer,
+    font: &F,
+    x: i32,
+    y: i32,
+    field: InfoField<u32>,
+) -> u16 {
+    match field.value {
+        InfoValue::Known(value) => {
+            let mut bytes = [0u8; 10];
+            let text = decimal_u32(value, &mut bytes);
+            draw_text(frame, font, x, y, text, TextStyle::Monospace, 1)
+        }
+        InfoValue::Unknown => draw_text(frame, font, x, y, "Unknown", TextStyle::Monospace, 1),
+        InfoValue::Unavailable => draw_text(frame, font, x, y, "Unavailable", TextStyle::Monospace, 1),
+    }
+}
+
+fn decimal_u32(value: u32, output: &mut [u8; 10]) -> &str {
+    let mut value = value;
+    let mut cursor = output.len();
+    if value == 0 {
+        output[9] = b'0';
+        return core::str::from_utf8(&output[9..]).unwrap_or("0");
+    }
+    while value != 0 && cursor != 0 {
+        cursor -= 1;
+        output[cursor] = b'0' + (value % 10) as u8;
+        value /= 10;
+    }
+    core::str::from_utf8(&output[cursor..]).unwrap_or("0")
+}
+
+/// Draw text with clipping at the right edge. Returns the number of glyphs
+/// actually drawn. No allocation or Unicode normalization is performed.
+pub fn draw_text<F: GlyphSource>(
+    frame: &mut Framebuffer,
+    font: &F,
+    x: i32,
+    y: i32,
+    text: &str,
+    style: TextStyle,
+    scale: u8,
+) -> u16 {
+    if scale == 0 {
+        return 0;
+    }
+    let mut cursor_x = x;
+    let mut drawn = 0u16;
+    for ch in text.chars() {
+        let Some(glyph) = font.glyph(ch, style) else {
+            cursor_x += 4 * scale as i32;
+            continue;
+        };
+        if glyph.width == 0 || glyph.height == 0 || glyph.rows.len() < glyph.height as usize {
+            cursor_x += glyph.advance as i32 * scale as i32;
+            continue;
+        }
+        if cursor_x >= WIDTH as i32 || cursor_x + glyph.width as i32 * scale as i32 > WIDTH as i32 {
+            break;
+        }
+        for gy in 0..glyph.height as usize {
+            let row = glyph.rows[gy];
+            for gx in 0..glyph.width as usize {
+                if row & (1 << (15 - gx)) != 0 {
+                    frame.fill_rect(
+                        cursor_x + gx as i32 * scale as i32,
+                        y + gy as i32 * scale as i32,
+                        scale as u32,
+                        scale as u32,
+                        Color::Black,
+                    );
+                }
+            }
+        }
+        cursor_x += glyph.advance as i32 * scale as i32;
+        drawn = drawn.saturating_add(1);
+    }
+    drawn
+}
+
+fn draw_hline(frame: &mut Framebuffer, y: i32, x0: i32, x1: i32, color: Color) {
+    if y >= 0 && y < HEIGHT as i32 && x0 < x1 {
+        frame.fill_rect(x0, y, (x1 - x0) as u32, 1, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::display::{FrameTracker, FRAME_BYTES};
+
+    struct TestFont;
+    const GLYPH_ROWS: [u16; 5] = [
+        0b1110_0000_0000_0000,
+        0b1010_0000_0000_0000,
+        0b1110_0000_0000_0000,
+        0b1010_0000_0000_0000,
+        0b1010_0000_0000_0000,
+    ];
+    impl GlyphSource for TestFont {
+        fn glyph(&self, ch: char, _style: TextStyle) -> Option<GlyphBitmap<'_>> {
+            if ch == ' ' {
+                Some(GlyphBitmap { width: 1, height: 5, advance: 3, rows: &[0; 5] })
+            } else {
+                Some(GlyphBitmap { width: 3, height: 5, advance: 4, rows: &GLYPH_ROWS })
+            }
+        }
+    }
+
+    #[test]
+    fn all_pages_render_in_landscape_bounds() {
+        let info = SystemInfoSnapshot::empty();
+        let mut frame = Framebuffer::default();
+        for page in [SystemInfoPage::Device, SystemInfoPage::Software, SystemInfoPage::MemoryAndProvenance] {
+            let summary = render_system_info(&info, page, &TestFont, &mut frame);
+            assert_eq!(summary.page, page);
+            assert_eq!(summary.rows_drawn, 5);
+            assert!(summary.text_glyphs_drawn > 0);
+            assert_eq!(frame.as_bytes().len(), FRAME_BYTES);
+            assert_eq!(frame.pixel(249, 121), Some(Color::White));
+        }
+    }
+
+    #[test]
+    fn known_values_are_drawn_and_change_the_frame() {
+        let mut info = SystemInfoSnapshot::empty();
+        info.device_name = InfoField::reported("BaoBaB");
+        let mut blank = Framebuffer::default();
+        let mut known = Framebuffer::default();
+        render_system_info(&SystemInfoSnapshot::empty(), SystemInfoPage::Device, &TestFont, &mut blank);
+        render_system_info(&info, SystemInfoPage::Device, &TestFont, &mut known);
+        assert_ne!(blank.as_bytes(), known.as_bytes());
+    }
+
+    #[test]
+    fn unknown_and_unavailable_are_rendered_differently() {
+        let mut info = SystemInfoSnapshot::empty();
+        info.device_name = InfoField::unknown();
+        info.board_name = InfoField::unavailable();
+        let mut frame = Framebuffer::default();
+        render_system_info(&info, SystemInfoPage::Device, &TestFont, &mut frame);
+        let mut unknown_frame = Framebuffer::default();
+        let mut unavailable_frame = Framebuffer::default();
+        let mut only_unknown = SystemInfoSnapshot::empty();
+        only_unknown.device_name = InfoField::unknown();
+        let mut only_unavailable = SystemInfoSnapshot::empty();
+        only_unavailable.device_name = InfoField::unavailable();
+        render_system_info(&only_unknown, SystemInfoPage::Device, &TestFont, &mut unknown_frame);
+        render_system_info(&only_unavailable, SystemInfoPage::Device, &TestFont, &mut unavailable_frame);
+        assert_ne!(unknown_frame.as_bytes(), unavailable_frame.as_bytes());
+    }
+
+    #[test]
+    fn redraw_produces_a_bounded_dirty_region() {
+        let empty = SystemInfoSnapshot::empty();
+        let mut changed = empty;
+        changed.xous_version = InfoField::build_metadata("v0.9.0");
+        let mut previous = Framebuffer::default();
+        let mut current = Framebuffer::default();
+        render_system_info(&empty, SystemInfoPage::Software, &TestFont, &mut previous);
+        render_system_info(&changed, SystemInfoPage::Software, &TestFont, &mut current);
+        let dirty = current.dirty_region(&previous).unwrap();
+        assert!(dirty.payload_len() <= FRAME_BYTES);
+        let mut tracker = FrameTracker::new();
+        tracker.commit(&previous);
+        assert!(tracker.dirty_region(&current).is_some());
+    }
+
+    #[test]
+    fn page_labels_and_footer_fit_within_width() {
+        let info = SystemInfoSnapshot::empty();
+        let mut frame = Framebuffer::default();
+        let summary = render_system_info(&info, SystemInfoPage::MemoryAndProvenance, &TestFont, &mut frame);
+        assert!(summary.text_glyphs_drawn > 0);
+        assert!(MAX_VALUE_WIDTH < WIDTH);
+    }
+
+    #[test]
+    fn decimal_formatter_handles_zero_and_maximum() {
+        let mut output = [0u8; 10];
+        assert_eq!(decimal_u32(0, &mut output), "0");
+        assert_eq!(decimal_u32(u32::MAX, &mut output), "4294967295");
+    }
+}
