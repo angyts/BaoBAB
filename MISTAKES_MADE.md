@@ -176,3 +176,6 @@ A GitHub Actions run was deliberately used as the next validation gate after the
 2. The console-overlay verifier sliced Git porcelain status lines from index 3. The checkout produced a status layout where that dropped the first character of the path. The parser now starts after the two status columns and strips the separator whitespace.
 
 The first CI run also exposed that the already-applied overlay needs a migration path when enabling the console debug feature. That migration and its feature-anchor correction are now in `patches/xous-console-overlay/apply.py`. Do not flash any candidate until the new full CI run passes. Relevant correction commits: `8dad3b7`, `5377ad6`, `cdd3548`, plus overlay migration commits `976b532`, `67190b4`, `03f8a0b`.
+
+
+The first attempt to make the status parser more robust introduced a literal `\\n` inside a Python comment, which commented out the subsequent `path = ...` assignment and raised `UnboundLocalError` in CI. The source now contains a real newline and the assignment is active. This was caught by the full clean-checkout workflow before any firmware was produced. Fix: `f7524e9`.
