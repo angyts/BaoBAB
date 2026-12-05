@@ -166,3 +166,13 @@ Correction: `Controller::power_off_and_sleep()` now calls the transport's `wait_
 The final candidate metadata block in `apps/welcome-device/build-clean.sh` contained literal backslash-`n` sequences between several `echo` commands. This did not affect the firmware image itself, but it could concatenate the metadata lines and make the build report difficult to parse.
 
 Correction: each metadata field and the process-inventory summary now has its own shell command line. Commit: `8760120`.
+
+
+## CI caught two more development-build verification mistakes (2026-12-05)
+
+A GitHub Actions run was deliberately used as the next validation gate after the screen-spec changes. It caught:
+
+1. The edge-pixel host test still expected the old bit mask. Under the confirmed `MONO_HLSB` layout, logical landscape pixel (249,121) maps to native (121,0), i.e. bit 1 of the last byte. Clearing it produces `0xFD`; the six padding bits (2..7) remain white. The test expected `0xFF` in the low six bits and was stale. Corrected to assert the exact `0xFD` byte.
+2. The console-overlay verifier sliced Git porcelain status lines from index 3. The checkout produced a status layout where that dropped the first character of the path. The parser now starts after the two status columns and strips the separator whitespace.
+
+The first CI run also exposed that the already-applied overlay needs a migration path when enabling the console debug feature. That migration and its feature-anchor correction are now in `patches/xous-console-overlay/apply.py`. Do not flash any candidate until the new full CI run passes. Relevant correction commits: `8dad3b7`, `5377ad6`, `cdd3548`, plus overlay migration commits `976b532`, `67190b4`, `03f8a0b`.
