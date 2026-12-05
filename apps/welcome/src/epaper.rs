@@ -66,6 +66,8 @@ pub trait Transport {
     fn deep_sleep(&mut self) -> Result<(), TransportError>;
     /// Read bytes from a controller register after sending its command. Default transports are write-only.
     fn read_register(&mut self, _register: u8, _bytes: &mut [u8]) -> Result<(), TransportError> { Err(TransportError::Io) }
+    /// The MicroPython partial() helper uses a short 1ms low / 1ms high reset pulse.
+    fn partial_reset(&mut self) -> Result<(), TransportError> { self.hardware_reset() }
 }
 
 pub struct Controller<T> {
@@ -228,6 +230,34 @@ impl<T: Transport> Controller<T> {
         match result {
             Ok(()) => { self.state = ControllerState::Ready; self.partial_updates_since_full = 0; Ok(()) }
             Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
+    /// Reproduce the reset-based full-frame FF partial sequence from
+    /// MicroPython partial(): 1ms reset pulse, 3C/80, 01/F9-00-00,
+    /// 11/03, full window, 24/frame, strict FF activation.
+    pub fn refresh_partial_ff(&mut self,frame:&[u8])->Result<(),ControllerError>{
+        if self.state!=ControllerState::Ready{return Err(ControllerError::InvalidState);}
+        if frame.len()!=crate::display::FRAME_BYTES{return Err(ControllerError::PayloadLength);}
+        self.state=ControllerState::Refreshing;
+        let result=(||{
+            self.transport.partial_reset().map_err(ControllerError::Transport)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.send_command(0x3c)?;
+            self.send_data(&[0x80])?;
+            self.send_command(0x01)?;
+            self.send_data(&[0xf9,0x00,0x00])?;
+            self.send_command(CMD_DATA_ENTRY_MODE)?;
+            self.send_data(&[0x03])?;
+            self.set_full_window()?;
+            self.send_command(0x24)?;
+            self.send_data(frame)?;
+            self.activate(0xff)?;
+            Ok(())
+        })();
+        match result {
+            Ok(())=>{self.state=ControllerState::Ready;self.partial_updates_since_full=self.partial_updates_since_full.saturating_add(1);Ok(())}
+            Err(error)=>{self.state=ControllerState::Fault;Err(error)}
         }
     }
 
