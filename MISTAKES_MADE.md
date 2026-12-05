@@ -83,3 +83,29 @@ The script uses `set -o pipefail`. `grep -q` exits as soon as it finds a match; 
 The user's first four diagnostic commands also used the wrong relative path: from `BaoBAB-clean/apps/welcome-device`, `../xous-core-clean` points inside `apps/`; the sibling checkout is `../../xous-core-clean`. Those four missing-file errors were path mistakes, not evidence of missing build artifacts.
 
 The final `strings candidate/apps.uf2` output did show both application name markers. This is positive evidence that both names occur in the image, but a generic strings match alone is not a complete validation of the Xous `PNam` process-name argument or runtime launch. Keep the stronger image/process inventory check and inspect the detached-image tool's reported process names before flashing. Do not claim the board will boot either process solely from strings output.
+
+
+## First combined-image physical boot: application starts, display transport times out (2026-12-05)
+
+The combined image with both `dabao-console` and `baobab-welcome-device` booted far enough to provide the console and emit Welcome logs. The Welcome app reached its idle/event loop, so this was **not** an application-launch failure. The initial display operation failed with:
+
+```text
+[WELCOME-BOOT FAIL] initial e-paper present failed:
+    Controller(Transport(BusyTimeout))
+[WELCOME] Startup sequence finished; entering idle/event loop
+[WELCOME-BOOT 09] application remains resident; console remains available
+```
+
+The console process listing also showed Xous services and the running Welcome process. This confirms the app is resident, but the display did not complete its first present.
+
+The error alone does not identify the failing stage. In this transport, `BusyTimeout` can arise from either:
+- waiting for the BIO program's FIFO2 completion token after a CS-release control word, or
+- waiting for the active-high panel BUSY pin to reach its requested level.
+
+The portable controller also distinguishes failure to observe BUSY assertion (`ActivationNotObserved`) from a timeout waiting for BUSY to return low. The observed raw `BusyTimeout` therefore must not be simplistically described as "panel BUSY never asserted" without the new stage-specific trace.
+
+Corrective action: added debug logs for BIO FIFO completion waits (sequence number, completion token, elapsed time or timeout), CS control enqueue, DC mode, SPI transfer length/first byte, RESET transitions, and PB4 BUSY wait sequence (requested level, initial sample, reached level or timeout/last sample). Commits: `4b376e4` and `27ab3ec`. These logs are intended to distinguish a stalled BIO FIFO program from an incorrect/stuck BUSY input and to identify which controller wait fails.
+
+Do not yet change BUSY polarity, pin mapping, timing, BIO program or wiring based only on the generic error. The physical wiring plan defines PB4 as active-high BUSY. First collect the new trace. If FIFO completion times out, audit BIO instruction/FIFO semantics and queue handling. If PB4 wait times out, compare sampled level against a direct electrical measurement and verify IOX setup/pin routing. If all BUSY waits pass but refresh is visually absent, then inspect SPI waveform, CS/DC framing, reset and controller command sequence.
+
+This is the first physical runtime confirmation that the combined Xous image launches Welcome; it is **not** evidence that the BIO SPI transport or e-paper refresh works. Keep the USB console in all development images.
