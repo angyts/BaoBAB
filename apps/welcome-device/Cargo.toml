@@ -31,3 +31,8 @@ rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 [patch.crates-io.getrandom]
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+
+[features]
+default = []
+bao1x = ["utralib/bao1x"]
+board-dabao = ["bao1x-hal/board-dabao"]
