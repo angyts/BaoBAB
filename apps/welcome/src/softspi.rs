@@ -26,6 +26,12 @@ pub trait SoftSpiIo {
     fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError>;
     /// Match the MicroPython power-off helper: tolerate no short assertion
     /// within 20ms, but if BUSY does assert, require its bounded release.
+    fn wait_busy_optional(&mut self, assertion_timeout_us: u64, release_timeout_us: u64) -> Result<(), TransportError> {
+        match self.wait_busy_level(true, assertion_timeout_us) {
+            Ok(()) | Err(TransportError::BusyTimeout) => self.wait_busy_level(false, release_timeout_us),
+            Err(error) => Err(error),
+        }
+    }
     fn wait_busy_release(&mut self, assertion_timeout_us: u64, release_timeout_us: u64) -> Result<(), TransportError> {
         match self.wait_busy_level(true, assertion_timeout_us) {
             Ok(()) | Err(TransportError::BusyTimeout) => self.wait_busy_level(false, release_timeout_us),
@@ -208,6 +214,12 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.io.wait_busy_level(true, self.busy_assert_timeout_us)
             .map_err(|error| if error == TransportError::BusyTimeout { TransportError::ActivationNotObserved } else { error })?;
         self.io.wait_busy_level(false, self.busy_timeout_us)?;
+        self.io.delay_us(10_000);
+        Ok(())
+    }
+
+    fn wait_busy_optional(&mut self) -> Result<(), TransportError> {
+        self.io.wait_busy_optional(20_000,self.busy_timeout_us)?;
         self.io.delay_us(10_000);
         Ok(())
     }
