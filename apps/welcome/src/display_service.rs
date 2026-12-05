@@ -236,8 +236,9 @@ mod tests {
         assert_eq!(service.controller().partial_updates_since_full(), 0);
 
         let events = &service.controller().transport().events;
-        assert_eq!(events.iter().filter(|event| **event == Event::Busy).count(), 2);
-        assert_eq!(events.iter().filter(|event| **event == Event::Command(0xf7)).count(), 2);
+        assert_eq!(events.iter().filter(|event| **event == Event::Busy).count(), 7);
+        assert_eq!(events.iter().filter(|event| **event == Event::Data(vec![0xf7])).count(), 2);
+        assert_eq!(events.iter().filter(|event| **event == Event::Data(vec![0xfc])).count(), 5);
     }
 
     #[test]
