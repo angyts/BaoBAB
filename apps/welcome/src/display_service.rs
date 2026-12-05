@@ -126,6 +126,20 @@ impl<T: Transport> DisplayService<T> {
         Ok(PresentOutcome::FullRefresh)
     }
 
+    /// Commit a controller frame after an explicitly invoked external partial
+    /// waveform (C7/FF). The caller may use this only after the controller
+    /// confirms successful activation and the supplied frame is exactly what
+    /// was transferred.
+    pub fn commit_external_partial(&mut self, frame: &Framebuffer) -> Result<(), DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
+        if self.controller.state() != ControllerState::Ready {
+            self.tracker.invalidate();
+            return Err(DisplayServiceError::Controller(ControllerError::InvalidState));
+        }
+        self.tracker.commit(frame);
+        Ok(())
+    }
+
     /// Explicit diagnostic full-screen D7 refresh. This is never selected by
     /// ordinary UI presentation: the caller must deliberately opt in to the
     /// measured 0x1A=0x64 temperature override. A successful full-screen D7
