@@ -7,7 +7,8 @@
 //! page, rendered through the portable framebuffer/controller and a GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
-mod gpio_spi;\nmod button_matrix;
+mod gpio_spi;
+mod button_matrix;
 
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
@@ -26,7 +27,10 @@ const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
 const CONTROL_SELFTEST: usize = 3;
-const CONTROL_PAGE: usize = 4;\nconst CONTROL_BUTTON_TEST: usize = 5;\nconst CONTROL_ANIMATION_TEST: usize = 6;\nconst CONTROL_DISPLAY_TESTS: usize = 7;
+const CONTROL_PAGE: usize = 4;
+const CONTROL_BUTTON_TEST: usize = 5;
+const CONTROL_ANIMATION_TEST: usize = 6;
+const CONTROL_DISPLAY_TESTS: usize = 7;
 
 struct BlitstrGlyphs;
 
