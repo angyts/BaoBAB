@@ -12,6 +12,12 @@ pub const DEFAULT_BUSY_TIMEOUT_US: u64 = 30_000_000;
 
 pub trait SoftSpiIo {
     /// Enforce the panel's documented minimum interval between normal F7 refreshes.
+    fn wait_busy_release(&mut self) -> Result<(), TransportError> {
+        self.io.wait_busy_release(20_000, self.busy_timeout_us)?;
+        self.io.delay_us(10_000);
+        Ok(())
+    }
+
     fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
     /// Record completion only after BUSY assertion and release have both succeeded.
     fn record_normal_refresh_completed(&mut self) {}
@@ -24,6 +30,14 @@ pub trait SoftSpiIo {
     /// Implementations should use a GPIO interrupt or scheduler-friendly wait;
     /// do not spin for the entire e-paper refresh duration.
     fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError>;
+    /// Match the MicroPython power-off helper: tolerate no short assertion
+    /// within 20ms, but if BUSY does assert, require its bounded release.
+    fn wait_busy_release(&mut self, assertion_timeout_us: u64, release_timeout_us: u64) -> Result<(), TransportError> {
+        match self.wait_busy_level(true, assertion_timeout_us) {
+            Ok(()) | Err(TransportError::BusyTimeout) => self.wait_busy_level(false, release_timeout_us),
+            Err(error) => Err(error),
+        }
+    }
     fn delay_us(&mut self, us: u32);
 
     /// Transfer a complete byte slice. GPIO implementations may use the
@@ -163,6 +177,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         // action is required; keep CS high and the clock idle.
         self.io.set_cs(true)?;
         self.io.set_sck(false)?;
+        self.io.delay_us(2_000_000);
         Ok(())
     }
 }
