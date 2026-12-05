@@ -109,10 +109,10 @@ pub struct SystemInfoSnapshot<'a> {
     pub board_revision: InfoField<&'static str>,
     pub silicon_revision: InfoField<&'static str>,
     pub processor: InfoField<&'static str>,
-    pub xous_version: InfoField<&'static str>,
+    pub xous_version: InfoField<&'a str>,
     pub boot1_version: InfoField<&'static str>,
     pub firmware_build: InfoField<&'static str>,
-    pub welcome_version: InfoField<&'static str>,
+    pub welcome_version: InfoField<&'a str>,
     pub memory: MemoryInfo<'a>,
     /// A displayed hash is build metadata unless a separate verifier establishes
     /// an independent trust root. Never call this field "attestation" by default.
