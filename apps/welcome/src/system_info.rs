@@ -92,7 +92,7 @@ pub struct MemoryInfo<'a> {
     pub source: InfoField<&'a str>,
 }
 
-impl MemoryInfo<'_> {
+impl<'a> MemoryInfo<'a> {
     pub const fn unknown() -> Self {
         Self {
             total_bytes: InfoField::unknown(),
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn runtime_version_string_can_be_borrowed_and_is_build_metadata() {
-        let runtime_version = String::from("v0.9.0-test");
+        let runtime_version = std::string::String::from("v0.9.0-test");
         let mut info = SystemInfoSnapshot::empty();
         info.set_xous_version(runtime_version.as_str());
         assert_eq!(info.xous_version.value, InfoValue::Known("v0.9.0-test"));
