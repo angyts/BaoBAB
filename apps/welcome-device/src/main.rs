@@ -26,7 +26,7 @@ const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
 const CONTROL_SELFTEST: usize = 3;
-const CONTROL_PAGE: usize = 4;\nconst CONTROL_BUTTON_TEST: usize = 5;\nconst CONTROL_ANIMATION_TEST: usize = 6;
+const CONTROL_PAGE: usize = 4;\nconst CONTROL_BUTTON_TEST: usize = 5;\nconst CONTROL_ANIMATION_TEST: usize = 6;\nconst CONTROL_DISPLAY_TESTS: usize = 7;
 
 struct BlitstrGlyphs;
 
@@ -324,6 +324,68 @@ fn main() -> ! {
                 let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
                 xous::return_scalar2(message.sender, controller_state_code(display.as_ref().unwrap().controller().state()), 0)
                     .expect("Could not return animation benchmark result");
+            }
+            CONTROL_DISPLAY_TESTS => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return display-test transport error");
+                    continue;
+                }
+                log::warn!("[WELCOME-TEST] starting controlled display suite; F7 refresh interval remains enforced");
+                let active = display.as_mut().unwrap();
+                let mut failed = false;
+                for (name, color) in [("full-white", Color::White), ("full-black", Color::Black)] {
+                    framebuffer.clear(color);
+                    let started = ticktimer.elapsed_ms();
+                    match active.present(&framebuffer, &mut scratch) {
+                        Ok(outcome) => log::info!("[WELCOME-TEST] {} elapsed_ms={} outcome={:?}", name, ticktimer.elapsed_ms().saturating_sub(started), outcome),
+                        Err(error) => { log::error!("[WELCOME-TEST] {} FAILED: {:?}", name, error); failed=true; break; }
+                    }
+                }
+                // Five FC updates are the qualified maximum before the next F7.
+                if !failed {
+                    framebuffer.clear(Color::White);
+                    for (x,y) in [(4,4),(216,4),(4,92),(216,92)] {
+                        framebuffer.fill_rect(x,y,22,22,Color::Black);
+                    }
+                    let started=ticktimer.elapsed_ms();
+                    match active.present(&framebuffer,&mut scratch) {
+                        Ok(outcome)=>log::info!("[WELCOME-TEST] clipping/corner-pattern elapsed_ms={} outcome={:?}",ticktimer.elapsed_ms().saturating_sub(started),outcome),
+                        Err(error)=>{log::error!("[WELCOME-TEST] clipping-pattern FAILED: {:?}",error);failed=true;}
+                    }
+                }
+                if !failed {
+                    for (index,x) in [24,76,128].iter().copied().enumerate() {
+                        framebuffer.clear(Color::White);
+                        framebuffer.fill_rect(x,48,24,24,Color::Black);
+                        let started=ticktimer.elapsed_ms();
+                        match active.present(&framebuffer,&mut scratch) {
+                            Ok(outcome)=>log::info!("[WELCOME-TEST] regional-square step={} x={} elapsed_ms={} outcome={:?}",index,x,ticktimer.elapsed_ms().saturating_sub(started),outcome),
+                            Err(error)=>{log::error!("[WELCOME-TEST] regional-square FAILED: {:?}",error);failed=true;break;}
+                        }
+                    }
+                }
+                if !failed {
+                    render_walking_bird(&font,&mut framebuffer,100,0);
+                    let started=ticktimer.elapsed_ms();
+                    match active.present(&framebuffer,&mut scratch) {
+                        Ok(outcome)=>log::info!("[WELCOME-TEST] final-FC-ghost/graphics-pattern elapsed_ms={} outcome={:?}",ticktimer.elapsed_ms().saturating_sub(started),outcome),
+                        Err(error)=>{log::error!("[WELCOME-TEST] final FC pattern FAILED: {:?}",error);failed=true;}
+                    }
+                }
+                if !failed {
+                    let started=ticktimer.elapsed_ms();
+                    match active.controller_mut().refresh_fast_full_with_temperature_override(framebuffer.as_bytes()) {
+                        Ok(())=>log::info!("[WELCOME-TEST] D7 temperature-override full refresh elapsed_ms={}",ticktimer.elapsed_ms().saturating_sub(started)),
+                        Err(error)=>{log::error!("[WELCOME-TEST] D7 FAILED: {:?}",error);failed=true;}
+                    }
+                    active.invalidate();
+                }
+                last_error_code=if failed {8}else{0};
+                log::info!("[WELCOME-TEST] display suite finished success={}",!failed);
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return display-test result");
             }
             CONTROL_SELFTEST => {
                 let scalar = message.body.scalar_message().expect("e-paper selftest expects scalar arguments");
