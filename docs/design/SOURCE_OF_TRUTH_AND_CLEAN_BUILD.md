@@ -112,3 +112,10 @@ A successful host test is not evidence of a successful target build. A successfu
 A target-specific executable candidate now exists at `apps/welcome-device/`. The portable `apps/welcome` crate remains a library. The executable is pinned to Xous Core `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9` and uses the existing HAL BIO service for bulk SoftSPI on PC0/PC2/PC3, plus IoxHal for PB2/PB3/PB4. See [apps/welcome-device/README.md](../../apps/welcome-device/README.md).
 
 This is not yet a verified target build. The first build must be run from a clean checkout with `bash apps/welcome-device/build-clean.sh`. The resulting ELF and `apps.uf2` must be hashed and checked for a unique Welcome marker. Do not flash until target compilation succeeds and the running kernel/service ABI is confirmed. The MVP lacks a general IOX lease for PB2/PB3/PB4, PC2 RAM readback, button navigation and Patrick Hand; it is a single-app bring-up candidate, not the final multi-app trusted display service.
+
+
+
+
+## 9. Clean kernel is part of the first candidate
+
+The currently running Xous image reports the pinned Git revision but was produced from a local checkout containing uncommitted changes. Its version string alone does not prove it is identical to the canonical source. The clean build script therefore runs `cargo xtask dabao --no-timestamp` against the exact pinned Xous checkout before building the out-of-tree app. It collects `loader.uf2`, `xous.uf2`, and the Welcome `apps.uf2` into one candidate directory with SHA-256 checksums. Compare the loader with the known-good backup; do not reflash it if identical. Flash the clean matching Xous and app images only after target compilation and partition procedure are verified.
