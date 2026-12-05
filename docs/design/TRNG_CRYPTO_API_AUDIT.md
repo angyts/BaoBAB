@@ -221,3 +221,40 @@ This audit describes source-code capabilities and limitations only. It does not 
 A follow-up source check found that services/trng/src/lib.rs exposes generic client methods set_test_mode() and get_test_data(), and services/trng/src/api.rs defines TestSetMode=8 and TestGetData=9 plus the broader Av/Ro/Both/Cprng test-mode enum. That generic client/server pair is used by the separate services/trng implementation (notably the precursor/renode implementation in services/trng/src/main.rs).
 
 The Dabao HAL service uses a different local API in services/bao1x-hal-service/src/trng/mod.rs. Its Opcode enum contains only GetTrng, FillTrng, ErrorNotification, ErrorSubscribe, HealthStats and ErrorStats; it has no TestSetMode or TestGetData opcodes. Its Dabao Trng struct has an internal get_test_data() helper, but the Dabao server dispatcher does not call it or expose it. Therefore the generic client methods do not establish that raw test mode is available on the Dabao service. The generic client API and the Dabao server's local opcode/type definitions must not be conflated.
+
+
+
+## 8. Existing known-answer and unit-test coverage audit
+
+Inspected the pinned source files and repository tree for the exact revision above.
+
+### AES
+
+- `apps/vault/libraries/crypto/src/aes256.rs` contains NIST AES-256 ECB encrypt/decrypt vectors and additional software AES implementation tests.
+- Its test imports `aes::Aes256`, and the `services/aes` crate selects the Zkn implementation only when the `bao1x` feature is enabled on RISC-V (or `vexii-test` is enabled).
+- The `services/aes/src/zkn.rs` file contains the actual Zkn instruction implementation (`aes32esi`, `aes32dsmi`, etc.) but no local `#[cfg(test)]` KAT module was found in that file.
+- The owner's `cargo tree -p vault -e features -i aes@0.8.4 --target riscv32imac-unknown-xous-elf` output shows `aes feature "default"` flowing through pddb/ctap-crypto, with no `aes feature "bao1x"`. Therefore the Vault build shown is not selecting the Baochip Zkn implementation. Its NIST vector tests are software AES tests for that feature graph.
+- A separate BaoBaB hardware AES test should call the Zkn backend only after a build-level assertion proves `bao1x` is selected, and should use public NIST vectors for both encrypt and decrypt. Keep software AES KAT and Zkn AES KAT as separate report IDs/evidence.
+
+### SHA-256 / SHA-512
+
+- `apps/vault/libraries/crypto/src/sha256.rs` contains empty-message, split-update and multi-length known-answer tests, but it imports the generic `sha2::Sha256`.
+- The owner's `cargo tree -p vault -e features -i sha2 --target riscv32imac-unknown-xous-elf` shows the generic sha2 crate used by Vault, including P-256 and ctap-crypto. This does not select `sha2-bao1x`.
+- `bao1x-boot/sha2-bao1x/src/lib.rs` explicitly warns: "DO NOT USE IN ENVIRONMENTS WITH CONCURRENCY OR VIRTUAL MEMORY!!!" Its `core_api.rs` comments restrict unsafe fixed segment-memory access to single-threaded machine-mode environments.
+- No `#[cfg(test)]` KAT suite was found in `sha2-bao1x` itself. Its public Digest interface is used by trusted boot/security code, but that is not a callable Welcome diagnostic API.
+- Thus the existing Vault SHA vectors validate software SHA-256. A hardware SCE SHA-256/SHA-512 KAT requires a trusted single owner of ComboHash and its segment RAM, serialized requests, bounded completion and an explicit Xous IPC contract. Do not run it directly from Welcome.
+
+### HMAC
+
+- Vault `hmac.rs` has RFC-style software HMAC tests and imports the Vault `Hash256` trait; its test instantiates `hmac_256::<Sha256>` where `Sha256` is the generic software SHA implementation.
+- No SCE HMAC driver or KAT was found. The ComboHash HMAC phase selectors are not a complete callable engine API.
+
+### Ed25519
+
+- `bao1x-boot/ed25519-dalek-bao1x/tests/ed25519.rs` contains extensive reference-vector and RFC8032-style tests.
+- Its manifest depends on `sha2-bao1x` for SHA and `curve25519-dalek-bao1x` for curve arithmetic. The package describes itself as a pure-Rust Ed25519 implementation; it is not a dedicated PKE/Ed25519 hardware engine.
+- These are crate tests and are not an ordinary runtime Xous diagnostic service. They can validate the software curve implementation and integration with the SCE SHA backend only in an appropriate controlled execution environment. Do not assume the test suite can run directly on the physical Xous target without checking its std/dev-dependency and MMIO requirements.
+
+### Conclusion
+
+The inspected source contains reusable public vectors for AES, SHA-256, HMAC and Ed25519, but most existing app-level tests are software tests. The actual Zkn AES implementation has no obvious local KAT module, and the SCE SHA crate has no ordinary safe Xous runtime KAT interface. The right next step is to create a trusted diagnostic adapter/service with backend identity and bounded requests—not to simply copy the existing Vault tests into Welcome.
