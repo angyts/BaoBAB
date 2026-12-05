@@ -68,3 +68,18 @@ A subsequent local run reached signing and produced `apps.uf2`, but the local po
 Do not flash a development `apps.uf2` unless both process entries are positively verified and checksums pass. Keep the console in every development image until a separate recovery interface is designed and tested. Never interpret USB enumeration alone as proof of successful app startup. Capture console boot output before diagnosing a blank display.
 
 Relevant BaoBAB commits include `45fbe46` (debug-boot feature), `1811b85` (Welcome boot checkpoints), `85a9972` and `dc1ecdd` (BIO diagnostics), `ef0bd9d` (corrected detached-app packaging), `c7d79be` (packaging documentation correction) and `1870086` (successful CI handoff).
+
+
+### Follow-up: false-negative console marker check caused by shell pipefail (2026-12-05)
+
+The local build printed `ERROR: dabao-console marker missing`, but the user's immediate follow-up showed that `strings candidate/apps.uf2` contains both `dabao-console` and `baobab-welcome-device`. The marker check was:
+
+```sh
+strings "$CANDIDATE_DIR/apps.uf2" | grep -q "dabao-console"
+```
+
+The script uses `set -o pipefail`. `grep -q` exits as soon as it finds a match; `strings` can then receive SIGPIPE while still writing. With pipefail enabled, the pipeline may return non-zero even though grep found the marker. This created a false failure and incorrectly suggested the console was absent. Corrected in commit `78ac66d`: capture the complete `strings` output to a temporary file, then search that file, avoiding the early-exit pipeline.
+
+The user's first four diagnostic commands also used the wrong relative path: from `BaoBAB-clean/apps/welcome-device`, `../xous-core-clean` points inside `apps/`; the sibling checkout is `../../xous-core-clean`. Those four missing-file errors were path mistakes, not evidence of missing build artifacts.
+
+The final `strings candidate/apps.uf2` output did show both application name markers. This is positive evidence that both names occur in the image, but a generic strings match alone is not a complete validation of the Xous `PNam` process-name argument or runtime launch. Keep the stronger image/process inventory check and inspect the detached-image tool's reported process names before flashing. Do not claim the board will boot either process solely from strings output.
