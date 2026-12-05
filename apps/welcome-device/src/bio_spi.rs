@@ -16,7 +16,7 @@ use bao1x_api::bio::{
 };
 use bao1x_api::bio_resources::{BioResources, ResourceGrant, ResourceSpec};
 use bao1x_api::{
-    IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoGpio, IoSetup,
+    IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoSetup,
 };
 use bao1x_hal::bio::{Bio, CoreCsr};
 use baobab_welcome::epaper::TransportError;
@@ -193,7 +193,7 @@ impl BioSpiIo {
             }
         };
 
-        let tx = CoreCsr::from_handle(&tx_handle);
+        let mut tx = CoreCsr::from_handle(&tx_handle);
         let rx = CoreCsr::from_handle(&rx_handle);
 
         // BIO program bootstrap: mask, SCK, DATA, CS.
