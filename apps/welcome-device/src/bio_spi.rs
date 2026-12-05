@@ -19,7 +19,7 @@ use bao1x_api::{
     IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoSetup,
 };
 use bao1x_hal::bio::{Bio, CoreCsr};
-use baobab_welcome::epaper::TransportError;
+use baobab_welcome::epaper::{TransportError, MIN_NORMAL_REFRESH_INTERVAL_MS};
 use baobab_welcome::softspi::{SoftSpiIo, DEFAULT_HALF_PERIOD_US};
 use ticktimer::Ticktimer;
 use utralib::utra::bio_bdma;
@@ -95,6 +95,7 @@ pub struct BioSpiIo {
     current_dc_data: bool,
     busy_wait_sequence: u32,
     bio_completion_sequence: u32,
+    last_normal_refresh_completed_ms: Option<u64>,
 }
 
 impl BioSpiIo {
@@ -261,6 +262,7 @@ impl BioSpiIo {
             current_dc_data: true,
             busy_wait_sequence: 0,
             bio_completion_sequence: 0,
+            last_normal_refresh_completed_ms: None,
         })
     }
 
@@ -300,6 +302,31 @@ impl BioSpiIo {
 }
 
 impl SoftSpiIo for BioSpiIo {
+    fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> {
+        let Some(last) = self.last_normal_refresh_completed_ms else {
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-REFRESH] first normal F7 refresh; no prior completion to throttle");
+            return Ok(());
+        };
+        let elapsed = self.ticktimer.elapsed_ms().saturating_sub(last);
+        let remaining = MIN_NORMAL_REFRESH_INTERVAL_MS.saturating_sub(elapsed);
+        if remaining != 0 {
+            #[cfg(feature = "debug-boot")]
+            log::info!(
+                "[WELCOME-REFRESH] normal F7 cooldown: {}ms remaining ({}ms minimum)",
+                remaining, MIN_NORMAL_REFRESH_INTERVAL_MS
+            );
+            self.ticktimer.sleep_ms(remaining as usize).map_err(|_| TransportError::Io)?;
+        }
+        Ok(())
+    }
+
+    fn record_normal_refresh_completed(&mut self) {
+        self.last_normal_refresh_completed_ms = Some(self.ticktimer.elapsed_ms());
+        #[cfg(feature = "debug-boot")]
+        log::info!("[WELCOME-REFRESH] normal F7 completion recorded");
+    }
+
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError> {
         self.send_control(if high { 1 } else { 0 })
     }
