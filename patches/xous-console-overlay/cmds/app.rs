@@ -8,14 +8,15 @@ use crate::{CommonEnv, ShellCmdApi};
 const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
+const CONTROL_PAGE: usize = 4;
 
 pub struct AppCmd;
 
 impl AppCmd {
-    fn request(opcode: usize) -> Result<(usize, usize), xous::Error> {
+    fn request(opcode: usize, arg1: usize) -> Result<(usize, usize), xous::Error> {
         let xns = XousNames::new()?;
         let cid = xns.request_connection_blocking(WELCOME_CONTROL_SERVER)?;
-        match xous::send_message(cid, Message::new_blocking_scalar(opcode, 0, 0, 0, 0))? {
+        match xous::send_message(cid, Message::new_blocking_scalar(opcode, arg1, 0, 0, 0))? {
             xous::Result::Scalar2(first, second) => Ok((first, second)),
             _ => Err(xous::Error::InternalError),
         }
@@ -47,7 +48,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 write!(ret, "Resident apps: welcome").unwrap();
             }
             ("status", "welcome") => {
-                let (state, diag) = Self::request(CONTROL_STATUS)?;
+                let (state, diag) = Self::request(CONTROL_STATUS, 0)?;
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state),
                     diag & 1,
@@ -57,7 +58,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 ).unwrap();
             }
             ("start", "welcome") => {
-                let (state, diag) = Self::request(CONTROL_ACTIVATE)?;
+                let (state, diag) = Self::request(CONTROL_ACTIVATE, 0)?;
                 write!(ret, "welcome activation request returned {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state),
                     diag & 1,
