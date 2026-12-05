@@ -316,7 +316,7 @@ mod tests {
             transport.io().events.iter().filter(|e| matches!(e, Event::BusyWait { .. })).count(),
             2
         );
-        assert!(transport.io().events.contains(&Event::BusyWait { high: true, timeout_us: DEFAULT_BUSY_TIMEOUT_US }));
+        assert!(transport.io().events.contains(&Event::BusyWait { high: true, timeout_us: DEFAULT_BUSY_ASSERT_TIMEOUT_US }));
         assert!(transport.io().events.contains(&Event::BusyWait { high: false, timeout_us: DEFAULT_BUSY_TIMEOUT_US }));
     }
 
