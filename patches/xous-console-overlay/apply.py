@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Apply the BaoBAB development diagnostics overlay to the pinned Xous console.
+
+This overlay is source-controlled in BaoBAB and is only valid for the pinned
+Xous Core revision documented by the parent build script. It is idempotent
+and refuses unexpected local modifications.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+EXPECTED_REV = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+MARKER = "// BAOBAB_CONSOLE_OVERLAY_V1"
+
+HERE = Path(__file__).resolve().parent
+XOUS = Path(sys.argv[1]).resolve()
+CONSOLE = XOUS / "apps-dabao/dabao-console"
+CMDS = CONSOLE / "src/cmds.rs"
+MAIN = CONSOLE / "src/main.rs"
+
+OVERLAY_FILES = [
+    ("cmds/app.rs", "src/cmds/app.rs"),
+    ("cmds/epaper.rs", "src/cmds/epaper.rs"),
+    ("cmds/buttons.rs", "src/cmds/buttons.rs"),
+    ("cmds/buttons/driver.rs", "src/cmds/buttons/driver.rs"),
+    ("cmds/haptic.rs", "src/cmds/haptic.rs"),
+    ("cmds/haptic_api.rs", "src/cmds/haptic_api.rs"),
+]
+
+EXPECTED_STATUS = {
+    "apps-dabao/dabao-console/src/cmds.rs",
+    "apps-dabao/dabao-console/src/main.rs",
+    "apps-dabao/dabao-console/src/cmds/app.rs",
+    "apps-dabao/dabao-console/src/cmds/epaper.rs",
+    "apps-dabao/dabao-console/src/cmds/buttons.rs",
+    "apps-dabao/dabao-console/src/cmds/buttons/driver.rs",
+    "apps-dabao/dabao-console/src/cmds/haptic.rs",
+    "apps-dabao/dabao-console/src/cmds/haptic_api.rs",
+}
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(XOUS), *args], text=True).strip()
+
+
+def verify_status():
+    lines = git("status", "--porcelain", "--untracked-files=all").splitlines()
+    actual = set()
+    for line in lines:
+        path = line[3:].strip()
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        actual.add(path)
+    unexpected = actual - EXPECTED_STATUS
+    missing = EXPECTED_STATUS - actual
+    if unexpected or missing:
+        raise SystemExit(
+            "Xous checkout has unexpected overlay state.\n"
+            f"Unexpected: {sorted(unexpected)}\nMissing: {sorted(missing)}\n"
+            "Do not clean or overwrite this checkout; inspect it first."
+        )
+
+
+def verify_overlay():
+    if MARKER not in CMDS.read_text():
+        raise SystemExit("Console overlay marker is missing.")
+    if "BAOBAB_CONSOLE_BOOT" not in MAIN.read_text():
+        raise SystemExit("Console boot logging marker is missing.")
+    for source, target in OVERLAY_FILES:
+        expected = (HERE / source).read_bytes()
+        actual = (CONSOLE / target).read_bytes()
+        if actual != expected:
+            raise SystemExit(f"Overlay file differs from BaoBAB source: {target}")
+    verify_status()
+    print("BaoBAB console overlay already applied and verified.")
+
+
+def apply_overlay():
+    revision = git("rev-parse", "HEAD")
+    if revision != EXPECTED_REV:
+        raise SystemExit(f"Wrong Xous revision {revision}; expected {EXPECTED_REV}")
+
+    if MARKER in CMDS.read_text():
+        verify_overlay()
+        return
+
+    status = git("status", "--porcelain", "--untracked-files=all")
+    if status:
+        raise SystemExit(
+            "Refusing to apply the BaoBAB console overlay to a dirty Xous checkout.\n"
+            + status
+        )
+
+    for source, target in OVERLAY_FILES:
+        destination = CONSOLE / target
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / source, destination)
+
+    cmds = CMDS.read_text()
+    anchors = [
+        "mod touch;\nuse touch::*;\n",
+        "    touch_cmd: Touch,\n",
+        "            touch_cmd: Touch::new(),\n",
+        "            &mut self.touch_cmd,\n",
+    ]
+    if any(anchor not in cmds for anchor in anchors):
+        raise SystemExit("Pinned cmds.rs structure differs from expected upstream source.")
+
+    cmds = cmds.replace(
+        anchors[0],
+        anchors[0]
+        + MARKER + "\n"
+        + "mod app;\nuse app::*;\n"
+        + "mod epaper;\nuse epaper::*;\n"
+        + "mod buttons;\nuse buttons::*;\n"
+        + "mod haptic;\nuse haptic::*;\n",
+        1,
+    )
+    cmds = cmds.replace(
+        anchors[1],
+        anchors[1]
+        + "    app_cmd: AppCmd,\n"
+        + "    epaper_cmd: EpaperCmd,\n"
+        + "    buttons_cmd: ButtonsCmd,\n"
+        + "    haptic_cmd: HapticCmd,\n",
+        1,
+    )
+    cmds = cmds.replace(
+        anchors[2],
+        anchors[2]
+        + "            app_cmd: AppCmd,\n"
+        + "            epaper_cmd: EpaperCmd,\n"
+        + "            buttons_cmd: ButtonsCmd,\n"
+        + "            haptic_cmd: HapticCmd,\n",
+        1,
+    )
+    cmds = cmds.replace(
+        anchors[3],
+        anchors[3]
+        + "            &mut self.app_cmd,\n"
+        + "            &mut self.epaper_cmd,\n"
+        + "            &mut self.buttons_cmd,\n"
+        + "            &mut self.haptic_cmd,\n",
+        1,
+    )
+    CMDS.write_text(cmds)
+
+    main = MAIN.read_text()
+    old = '    log::set_max_level(log::LevelFilter::Info);\n    log::info!("my PID is {}", xous::process::id());'
+    new = (
+        '    log::set_max_level(log::LevelFilter::Debug);\n'
+        '    log::info!("[BAOBAB_CONSOLE_BOOT 00] console starting; PID {}", xous::process::id());'
+    )
+    if old not in main:
+        raise SystemExit("Pinned console main.rs startup block differs from expected source.")
+    main = main.replace(old, new, 1)
+    main = main.replace(
+        "    let hal = bao1x_hal_service::Hal::new();",
+        '    log::debug!("[BAOBAB_CONSOLE_BOOT 01] connecting to Baochip HAL");\n'
+        "    let hal = bao1x_hal_service::Hal::new();\n"
+        '    log::debug!("[BAOBAB_CONSOLE_BOOT 02] HAL connected");',
+        1,
+    )
+    main = main.replace(
+        "    hal.set_preemption(true);",
+        "    hal.set_preemption(true);\n"
+        '    log::debug!("[BAOBAB_CONSOLE_BOOT 03] preemption enabled");',
+        1,
+    )
+    main = main.replace(
+        "    shell::start_shell();",
+        "    shell::start_shell();\n"
+        '    log::info!("[BAOBAB_CONSOLE_BOOT 04] command shell started");',
+        1,
+    )
+    main = main.replace(
+        "        usb.serial_console_input_injection();",
+        "        usb.serial_console_input_injection();\n"
+        '        log::info!("[BAOBAB_CONSOLE_BOOT 05] USB serial input injection active");',
+        1,
+    )
+    main = main.replace(
+        "    // idle the main thread, all children are spawned",
+        '    log::info!("[BAOBAB_CONSOLE_BOOT 06] console ready");\n'
+        "    // idle the main thread, all children are spawned",
+        1,
+    )
+    main = "// BAOBAB_CONSOLE_BOOT_V1\n" + main
+    MAIN.write_text(main)
+
+    verify_overlay()
+    print("Applied BaoBAB console diagnostics overlay.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: apply.py /path/to/xous-core-clean")
+    apply_overlay()
