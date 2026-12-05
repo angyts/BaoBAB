@@ -180,3 +180,11 @@ There is currently no general GPIO pin-ownership manager in the inspected API eq
 Reset timing now follows the committed MicroPython reference: RESET high 20 ms, low 2 ms, high 20 ms, then bounded idle wait. Both idle completion and physical BUSY release include the 10 ms settling delay used by the reference driver. A physical activation requires BUSY assertion followed by release; missing assertion is reported as ActivationNotObserved. This portable module does not configure pins, access IOX, perform PC2 readback, or constitute a Xous hardware driver.
 
 The MicroPython reference uses CS-low for each command/data transaction and releases CS after the transfer. PC2 bidirectional readback remains a separate required extension: set PC2 input before read clocks, sample on SCK high before falling edge, deselect CS before restoring output. Do not enable readback until the Xous pin-ownership/direction path is implemented.
+
+
+## 11. Exact MicroPython display format and diagnostic console
+The authoritative MicroPython driver uses native 122×250 `framebuf.MONO_HLSB`, 128-pixel stride (16 bytes), 4,000 bytes, with pixel x=0 in bit0 (LSB). This is separate from SoftSPI's MSB-first wire transmission. The first Rust framebuffer incorrectly used MSB-first pixel packing; fixed in `display.rs` and tests. The landscape transform `(x,y)->(y,249-x)` matches the MicroPython `lrect()` transform.
+
+The Rust implementation now encodes the 180-second minimum between successful normal F7 full refreshes, the FC regional sequence with idle waits and mandatory post-activation 0x24 rewrite, a forced F7 after five consecutive FC/fast updates, and explicit 0x83 power-off / 0x10/01 deep sleep. It includes visual white, black and graphics smoke tests. Advanced MicroPython RAM readback and secure-clean are not implemented; do not claim those guarantees.
+
+A source-controlled console overlay adds explicit `app`, `epaper`, `buttons` and `haptic` commands and console startup logging. `app start welcome` activates the already resident Welcome process via IPC; it does not dynamically spawn arbitrary binaries. The upstream HTTP app-loader is not used for security apps.
