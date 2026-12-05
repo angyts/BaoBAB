@@ -51,11 +51,11 @@ pub struct DirtyRegion {
 
 impl DirtyRegion {
     pub fn width_bytes(self) -> usize {
-        (self.x_end_byte - self.x_start_byte) as usize
+        self.x_end_byte.saturating_sub(self.x_start_byte) as usize
     }
 
     pub fn height(self) -> usize {
-        (self.y_end - self.y_start) as usize
+        self.y_end.saturating_sub(self.y_start) as usize
     }
 
     pub fn payload_len(self) -> usize {
@@ -65,10 +65,12 @@ impl DirtyRegion {
     /// Visible pixel width represented by this byte-aligned region. The last
     /// byte can include six padding bits beyond the 122-pixel panel edge.
     pub fn visible_width(self) -> usize {
-        core::cmp::min(
-            self.x_end_byte as usize * 8,
-            NATIVE_WIDTH,
-        ) - self.x_start_byte as usize * 8
+        let start = self.x_start_byte as usize * 8;
+        if start >= NATIVE_WIDTH {
+            return 0;
+        }
+        core::cmp::min(self.x_end_byte as usize * 8, NATIVE_WIDTH)
+            .saturating_sub(start)
     }
 }
 
@@ -203,7 +205,7 @@ impl Framebuffer {
     /// Ensure the six unused bits at the right edge of every native row are
     /// white, regardless of drawing or imported buffer operations.
     pub fn canonicalize_padding(&mut self) {
-        const LAST_BYTE_MASK: u8 = 0b1111_1100;
+        const LAST_BYTE_MASK: u8 = 0b1100_0000;
         for y in 0..NATIVE_HEIGHT {
             self.bytes[y * STRIDE + STRIDE - 1] |= !LAST_BYTE_MASK;
         }
@@ -319,7 +321,7 @@ mod tests {
         let mut fb = Framebuffer::default();
         fb.clear(Color::Black);
         for row in 0..NATIVE_HEIGHT {
-            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b0000_0011, 0b0000_0011);
+            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b0011_1111, 0b0011_1111);
         }
         fb.canonicalize_padding();
         for row in 0..NATIVE_HEIGHT {
