@@ -395,6 +395,19 @@ mod tests {
     }
 
     #[test]
+    fn partial_reset_matches_one_ms_low_high_pulse() {
+        let mut transport=SoftSpiTransport::new(MockIo::default());
+        transport.partial_reset().unwrap();
+        let events=&transport.io().events;
+        assert_eq!(events[0],Event::Cs(true));
+        assert_eq!(events[1],Event::Sck(false));
+        assert_eq!(events[2],Event::Reset(false));
+        assert_eq!(events[3],Event::Delay(1_000));
+        assert_eq!(events[4],Event::Reset(true));
+        assert_eq!(events[5],Event::Delay(1_000));
+    }
+
+    #[test]
     fn reset_sequence_leaves_bus_idle_and_cs_high() {
         let mut transport = SoftSpiTransport::new(MockIo::default());
         transport.hardware_reset().unwrap();
