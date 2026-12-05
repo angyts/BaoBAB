@@ -22,7 +22,7 @@ Use the generated hand-drawn tree-and-bird storyboard as temporary design refere
 
 ## Portable diagnostic model
 
-`src/diagnostics.rs` defines a fixed-capacity, no-heap report model with explicit NOT_RUN, PENDING, PASS, FAIL, SKIPPED, UNAVAILABLE and INCONCLUSIVE states. It records evidence class, duration, stable error code, attempts, firmware artifact digest slot and optional silicon stepping. PASS requires evidence; visible haptic/e-paper/audio PASS additionally requires human confirmation or hardware measurement. The 32 test IDs are an inventory only: they do not mean the hardware tests or drivers exist yet.
+`src/diagnostics.rs` defines a fixed-capacity, no-heap report model with explicit NOT_RUN, PENDING, PASS, FAIL, SKIPPED, UNAVAILABLE and INCONCLUSIVE states. It records evidence class, duration, stable error code, attempts, firmware artifact digest slot and optional silicon stepping. PASS requires evidence; visible haptic/e-paper/audio PASS additionally requires human confirmation or hardware measurement. The 47 test IDs are an inventory only: they do not mean the hardware tests or drivers exist yet.
 
 `src/lib.rs` tracks all nine physical matrix contacts (four cardinal directions, Select/centre and four diagonals) with required press/release pairs. The hardware adapter still needs to supply debounced, ambiguity-checked events.
 
@@ -35,7 +35,7 @@ The Baochip e-paper UI is **landscape 250×122 logical pixels**. Its native cont
 The silicon plan includes explicit CPU, allocated-SRAM, read-only RRAM, TRNG, cryptographic known-answer, BIO core/FIFO, DMA and read-only security checks. The diagnostic IDs are not hardware implementations. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 
-The 48-entry inventory includes separate TRNG bounded-output/health checks and cryptographic known-answer tests for SHA-256/hash, HMAC-SHA256, AES, Ed25519/public-key and modular arithmetic, plus SCE DMA. These are report IDs only until the exact Xous driver APIs and safe KAT implementations are integrated. Unsupported operations must be reported UNAVAILABLE. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md).
+The 47-entry inventory includes separate TRNG bounded-output/health checks and cryptographic known-answer tests for SHA-256/hash, HMAC-SHA256, AES, Ed25519/public-key and modular arithmetic, plus SCE DMA. These are report IDs only until the exact Xous driver APIs and safe KAT implementations are integrated. Unsupported operations must be reported UNAVAILABLE. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md).
 
 **Display orientation:** device panel is horizontal/landscape 250×122. The framebuffer maps those logical coordinates into native controller RAM 122×250 using the tested rotation. Only the companion client is portrait.
 
