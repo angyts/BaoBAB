@@ -94,6 +94,7 @@ pub struct BioSpiIo {
     ticktimer: Ticktimer,
     current_dc_data: bool,
     busy_wait_sequence: u32,
+    bio_completion_sequence: u32,
 }
 
 impl BioSpiIo {
@@ -259,17 +260,28 @@ impl BioSpiIo {
             ticktimer,
             current_dc_data: true,
             busy_wait_sequence: 0,
+            bio_completion_sequence: 0,
         })
     }
 
-    fn wait_bio_completion(&self) -> Result<(), TransportError> {
+    fn wait_bio_completion(&mut self) -> Result<(), TransportError> {
+        self.bio_completion_sequence = self.bio_completion_sequence.saturating_add(1);
+        let sequence = self.bio_completion_sequence;
         let start = self.ticktimer.elapsed_ms();
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BIO-FIFO {}] waiting for BIO completion token", sequence);
         loop {
             if self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) != 0 {
-                let _completion_token = self.rx.csr.r(bio_bdma::SFR_RXF2);
+                let token = self.rx.csr.r(bio_bdma::SFR_RXF2);
+                let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+                #[cfg(feature = "debug-boot")]
+                log::debug!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
                 return Ok(());
             }
-            if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS {
+            let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+            if elapsed >= FIFO_TIMEOUT_MS {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BIO-FIFO {}] TIMEOUT waiting for completion token after {}ms", sequence, elapsed);
                 return Err(TransportError::BusyTimeout);
             }
             self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
@@ -277,6 +289,8 @@ impl BioSpiIo {
     }
 
     fn send_control(&mut self, control: u32) -> Result<(), TransportError> {
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BIO-FIFO] enqueue CS control {}", control);
         self.tx.csr.wo(bio_bdma::SFR_TXF1, control);
         if control == 1 {
             self.wait_bio_completion()?;
