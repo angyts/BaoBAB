@@ -213,3 +213,11 @@ For Welcome:
 - [Vault HMAC implementation](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/apps/vault/libraries/crypto/src/hmac.rs)
 
 This audit describes source-code capabilities and limitations only. It does not establish that any KAT has been run on the user's physical Baochip.
+
+
+
+
+## Addendum: generic TRNG client test opcodes are not wired into Dabao
+A follow-up source check found that services/trng/src/lib.rs exposes generic client methods set_test_mode() and get_test_data(), and services/trng/src/api.rs defines TestSetMode=8 and TestGetData=9 plus the broader Av/Ro/Both/Cprng test-mode enum. That generic client/server pair is used by the separate services/trng implementation (notably the precursor/renode implementation in services/trng/src/main.rs).
+
+The Dabao HAL service uses a different local API in services/bao1x-hal-service/src/trng/mod.rs. Its Opcode enum contains only GetTrng, FillTrng, ErrorNotification, ErrorSubscribe, HealthStats and ErrorStats; it has no TestSetMode or TestGetData opcodes. Its Dabao Trng struct has an internal get_test_data() helper, but the Dabao server dispatcher does not call it or expose it. Therefore the generic client methods do not establish that raw test mode is available on the Dabao service. The generic client API and the Dabao server's local opcode/type definitions must not be conflated.
