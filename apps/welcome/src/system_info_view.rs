@@ -17,9 +17,9 @@ pub const RIGHT_MARGIN: i32 = 5;
 pub const HEADER_Y: i32 = 3;
 pub const HEADER_HEIGHT: i32 = 15;
 pub const DIVIDER_Y: i32 = 19;
-pub const FIRST_ROW_Y: i32 = 25;
-pub const ROW_HEIGHT: i32 = 17;
-pub const FOOTER_Y: i32 = 112;
+pub const FIRST_ROW_Y: i32 = 23;
+pub const ROW_HEIGHT: i32 = 15;
+pub const FOOTER_Y: i32 = 106;
 pub const VALUE_X: i32 = 91;
 pub const MAX_VALUE_WIDTH: usize = (WIDTH as i32 - VALUE_X - RIGHT_MARGIN) as usize;
 
