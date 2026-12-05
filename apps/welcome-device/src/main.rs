@@ -35,6 +35,7 @@ const CONTROL_RAM_TEST: usize = 8;
 const CONTROL_TEST_MENU: usize = 9;
 const CONTROL_FAST_TEST: usize = 10;
 const CONTROL_FF_TEST: usize = 11;
+const CONTROL_SECURE_CLEAN: usize = 12;
 
 struct BlitstrGlyphs;
 
@@ -538,6 +539,30 @@ fn main() -> ! {
                 }
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
+            }
+            CONTROL_SECURE_CLEAN => {
+                if let Err(error)=ensure_display(&mut display) {
+                    last_error_code=transport_error_code(error);
+                    xous::return_scalar2(message.sender,0,last_error_code<<24)
+                        .expect("Could not return secure-clean transport error");
+                    continue;
+                }
+                log::warn!("[WELCOME-CLEAN] explicit secure_clean requested; dummy display content only");
+                let mut readback=[0u8;FRAME_BYTES+1];
+                let active=display.as_mut().unwrap();
+                let result=active.secure_clean(&mut framebuffer,&mut scratch,&mut readback);
+                match result {
+                    Ok(())=>{
+                        last_error_code=0;
+                        log::info!("[WELCOME-CLEAN] SECURE CLEAN PASS: black/white F7, both RAM planes verified, host buffers zeroized, power-off complete");
+                    }
+                    Err(error)=>{
+                        last_error_code=display_error_code(error);
+                        log::error!("[WELCOME-CLEAN] SECURE CLEAN FAILED; service fault latched: {:?}",error);
+                    }
+                }
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return secure-clean result");
             }
             CONTROL_FF_TEST => {
                 if let Err(error)=ensure_display(&mut display) {
