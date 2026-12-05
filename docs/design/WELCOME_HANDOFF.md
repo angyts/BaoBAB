@@ -227,3 +227,11 @@ Owner's 2026-12-05 test run after pulling dfa57c0 found 65 passed / 1 failed: `d
 
 ### Diagnostic report capacity test correction — 2026-12-05
 Owner reran the suite after the duplicate AES variant fix: 65 passed, 1 failed. The remaining failure was a stale expectation: the report capacity is 48 slots, while the actual inventory has 47 distinct test IDs. There is intentionally one spare slot; no 48th fake test should be added. Corrected `complete_inventory_fits_fixed_report_capacity` to assert 47 inventory entries, uniqueness of numeric IDs, report length equal to the inventory length, and exactly one remaining slot. Commit: `ed7e2a9`. This is a source correction only; owner must pull and rerun before the suite can be called green.
+
+
+
+
+### Diagnostic inventory regression verified — owner confirmed 2026-12-05
+Owner reports `cargo test -p baobab-welcome` now passes after commit `ed7e2a9`, which corrected the inventory-capacity test to assert 47 distinct IDs in a 48-slot report. This closes the prior 65-pass/1-fail checkpoint. Exact final test count was not included in the confirmation; do not infer or restate 66 unless the test output is available. Host tests validate portable report/state/framebuffer/controller/lease/SoftSPI logic only; they do not implement or validate Xous hardware tests.
+
+Next engineering task: inspect the exact local Xous checkout at `~/Documents/Code/xous-core` (branch `feature/baobab-display-service`, dirty changes preserved) for the supported TRNG API and crypto/SCE operation APIs. Map each exposed hardware operation to a public known-answer vector, and distinguish hardware engine from software fallback. Implement only safe bounded KATs and TRNG availability/status/output handling; unavailable drivers return UNAVAILABLE. No entropy-quality certification, raw entropy export, production keys, key-slot reads, destructive RRAM/fuse operations or firmware flashing. Preserve all local Xous modifications.
