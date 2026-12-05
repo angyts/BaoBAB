@@ -224,3 +224,20 @@ No firmware flashing until the user's backup at `~/Documents/Code/firmware-backu
 - No production BIO program until the GPIO baseline and ownership contract pass.
 - No secure-clean implementation until trusted ownership, PC2 readback and fail-closed lifecycle are proven.
 - No firmware flashing or changes to the user's Xous checkout as part of this architecture document.
+
+
+
+## 11. Worker lifecycle and application sessions
+
+The display worker is a long-lived trusted system component, not an application-owned worker.
+
+- Start/register the display worker when the trusted HAL/display service starts during Xous boot.
+- Keep the worker and its exclusive physical pin lease alive across application launches and exits.
+- Applications connect to the already-running display API and submit validated display requests. They never create BIO workers, claim physical pins, configure IOX, or stop the worker.
+- Application open/close creates and releases only a logical client/display session (foreground ownership, request attribution, per-client state). It does not acquire/release the physical IOX pin lease.
+- When no application is using the panel, the trusted service may put the controller into its qualified low-power/sleep state. The worker and pin ownership remain resident; the next request triggers reinitialisation and a full refresh.
+- A client crash must not terminate the worker or release physical pins. Outstanding requests must be cancelled or completed safely; the client's logical session must be reclaimed using a verified Xous process-lifecycle mechanism. Do not assume a disconnect alone proves process death.
+- The service releases the physical lease only during controlled system shutdown, service restart, or an explicit fault-recovery path after forcing safe pin states and invalidating controller/framebuffer state.
+- If BIO acceleration is eventually selected, the trusted service claims its BIO core/FIFOs/pins at worker startup and retains those resources for the worker lifetime; it does not allocate them per application launch.
+
+For the MVP, keep one display worker and one controller state machine. A future multi-app UI/window manager may arbitrate which client is allowed to present, but that logical arbitration is separate from hardware worker lifetime.
