@@ -2,7 +2,7 @@
 //!
 //! Storage follows the native controller orientation: 122 visible bits per row,
 //! padded to 128 bits (16 bytes), 250 rows. White is 1, black is 0, and the
-//! leftmost pixel in each byte is the most-significant bit.
+//! leftmost pixel in each byte is the least-significant bit (MicroPython MONO_HLSB).
 //!
 //! The public drawing API uses landscape coordinates (250x122). This module
 //! performs no I/O and makes no assumptions about the Xous display transport.
@@ -118,7 +118,7 @@ impl Framebuffer {
             return None;
         }
         let (nx, ny) = self.map(x as usize, y as usize);
-        let mask = 0x80 >> (nx & 7);
+        let mask = 1 << (nx & 7);
         let set = self.bytes[ny * STRIDE + nx / 8] & mask != 0;
         Some(if set { Color::White } else { Color::Black })
     }
@@ -205,7 +205,7 @@ impl Framebuffer {
     /// Ensure the six unused bits at the right edge of every native row are
     /// white, regardless of drawing or imported buffer operations.
     pub fn canonicalize_padding(&mut self) {
-        const LAST_BYTE_MASK: u8 = 0b1100_0000;
+        const LAST_BYTE_MASK: u8 = 0b0000_0011;
         for y in 0..NATIVE_HEIGHT {
             self.bytes[y * STRIDE + STRIDE - 1] |= !LAST_BYTE_MASK;
         }
@@ -221,7 +221,7 @@ impl Framebuffer {
     #[inline]
     fn set_native_pixel(&mut self, x: usize, y: usize, color: Color) {
         let index = y * STRIDE + x / 8;
-        let mask = 0x80 >> (x & 7);
+        let mask = 1 << (x & 7);
         if color.bit() == 1 {
             self.bytes[index] |= mask;
         } else {
@@ -342,13 +342,13 @@ mod tests {
     }
 
     #[test]
-    fn white_is_one_black_is_zero_and_bits_are_msb_first() {
+    fn white_is_one_black_is_zero_and_bits_match_mono_hlsb() {
         let mut fb = Framebuffer::default();
         assert!(fb.set_pixel(0, 0, Color::Black));
         assert_eq!(fb.pixel(0, 0), Some(Color::Black));
         assert_eq!(fb.pixel(1, 0), Some(Color::White));
         let ny = NATIVE_HEIGHT - 1;
-        assert_eq!(fb.as_bytes()[ny * STRIDE], 0x7f);
+        assert_eq!(fb.as_bytes()[ny * STRIDE], 0xfe);
     }
 
     #[test]
@@ -362,7 +362,7 @@ mod tests {
         ] {
             fb.clear(Color::White);
             assert!(fb.set_pixel(x, y, Color::Black));
-            assert_eq!(fb.bytes[ny * STRIDE + nx / 8] & (0x80 >> (nx & 7)), 0);
+            assert_eq!(fb.bytes[ny * STRIDE + nx / 8] & (1 << (nx & 7)), 0);
         }
     }
 
@@ -414,11 +414,11 @@ mod tests {
         let mut fb = Framebuffer::default();
         fb.clear(Color::Black);
         for row in 0..NATIVE_HEIGHT {
-            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b0011_1111, 0b0011_1111);
+            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b1111_1100, 0b1111_1100);
         }
         fb.canonicalize_padding();
         for row in 0..NATIVE_HEIGHT {
-            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b0000_0011, 0b0000_0011);
+            assert_eq!(fb.bytes[row * STRIDE + 15] & 0b1111_1100, 0b1111_1100);
         }
     }
 
