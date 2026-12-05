@@ -370,7 +370,6 @@ mod tests {
         assert_eq!(events[read+1],Event::Sck(false));
         assert!(events.contains(&Event::InputMode(true)));
         assert_eq!(events.last(),Some(&Event::Dc(false)));
-        assert_eq!(events.last(),Some(&Event::Dc(false)));
     }
 
     #[test]
