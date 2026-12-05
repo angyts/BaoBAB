@@ -21,6 +21,22 @@ pub trait SoftSpiIo {
     /// do not spin for the entire e-paper refresh duration.
     fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError>;
     fn delay_us(&mut self, us: u32);
+
+    /// Transfer a complete byte slice. GPIO implementations may use the
+    /// default edge loop; a BIO-backed implementation should override this
+    /// with one FIFO-fed bulk transfer so there is no IPC per SPI edge.
+    fn transfer_bytes(&mut self, bytes: &[u8], half_period_us: u32) -> Result<(), TransportError> {
+        for &byte in bytes {
+            for bit in (0..8).rev() {
+                self.set_data_output(byte & (1 << bit) != 0)?;
+                self.delay_us(half_period_us);
+                self.set_sck(true)?;
+                self.delay_us(half_period_us);
+                self.set_sck(false)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub struct SoftSpiTransport<I> {
@@ -69,25 +85,13 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
         self.io
     }
 
-    fn transfer_byte(&mut self, byte: u8) -> Result<(), TransportError> {
-        for bit in (0..8).rev() {
-            self.io.set_data_output(byte & (1 << bit) != 0)?;
-            self.io.delay_us(self.half_period_us);
-            self.io.set_sck(true)?;
-            self.io.delay_us(self.half_period_us);
-            self.io.set_sck(false)?;
-        }
-        Ok(())
-    }
 
     fn transaction(&mut self, data_mode: bool, bytes: &[u8]) -> Result<(), TransportError> {
         self.io.set_sck(false)?;
         self.io.set_cs(false)?;
         let transfer = (|| {
             self.io.set_dc(data_mode)?;
-            for &byte in bytes {
-                self.transfer_byte(byte)?;
-            }
+            self.io.transfer_bytes(bytes, self.half_period_us)?;
             Ok(())
         })();
         // Always attempt to release CS, including after a failed GPIO operation.
