@@ -82,7 +82,7 @@ pub fn render_system_info<F: GlyphSource>(
     let mut glyph_count = draw_text(frame, font, LEFT_MARGIN, HEADER_Y, title, TextStyle::Friendly, 1);
     draw_hline(frame, DIVIDER_Y, LEFT_MARGIN, WIDTH as i32 - RIGHT_MARGIN, Color::Black);
 
-    let rows: [(&str, RowValue); 5] = match page {
+    let rows: [(&str, RowValue<'_>); 5] = match page {
         SystemInfoPage::Device => [
             ("Device", RowValue::Text(snapshot.device_name)),
             ("Board", RowValue::Text(snapshot.board_name)),
