@@ -230,6 +230,99 @@ impl Framebuffer {
     }
 }
 
+
+/// Tracks the last frame that the controller has successfully accepted.
+///
+/// A snapshot is committed only after the caller reports that the controller
+/// operation (including activation and the qualified post-write) succeeded.
+/// Any controller reset, sleep or fault must invalidate this tracker.
+pub struct FrameTracker {
+    committed: [u8; FRAME_BYTES],
+    valid: bool,
+}
+
+impl FrameTracker {
+    pub const fn new() -> Self {
+        Self {
+            committed: [0xff; FRAME_BYTES],
+            valid: false,
+        }
+    }
+
+    pub const fn is_valid(&self) -> bool {
+        self.valid
+    }
+
+    /// Invalidate after reset, sleep, transport failure or uncertain controller
+    /// state. The next plan will request a full-frame refresh.
+    pub fn invalidate(&mut self) {
+        self.valid = false;
+    }
+
+    /// Return the smallest byte-aligned region changed since the last
+    /// successful commit. None means a full base is required or no changes
+    /// exist; use needs_full_refresh() to distinguish those cases.
+    pub fn dirty_region(&self, current: &Framebuffer) -> Option<DirtyRegion> {
+        if !self.valid {
+            return None;
+        }
+        let mut min_byte = STRIDE;
+        let mut max_byte = 0usize;
+        let mut min_y = NATIVE_HEIGHT;
+        let mut max_y = 0usize;
+        for y in 0..NATIVE_HEIGHT {
+            for bx in 0..STRIDE {
+                let i = y * STRIDE + bx;
+                if current.bytes[i] != self.committed[i] {
+                    min_byte = core::cmp::min(min_byte, bx);
+                    max_byte = core::cmp::max(max_byte, bx + 1);
+                    min_y = core::cmp::min(min_y, y);
+                    max_y = core::cmp::max(max_y, y + 1);
+                }
+            }
+        }
+        if max_byte == 0 {
+            None
+        } else {
+            Some(DirtyRegion {
+                x_start_byte: min_byte as u8,
+                x_end_byte: max_byte as u8,
+                y_start: min_y as u16,
+                y_end: max_y as u16,
+            })
+        }
+    }
+
+    pub const fn needs_full_refresh(&self) -> bool {
+        !self.valid
+    }
+
+    /// Copy the current full frame into the snapshot. Call only after a
+    /// successful full refresh or successful regional refresh sequence.
+    pub fn commit(&mut self, current: &Framebuffer) {
+        self.committed.copy_from_slice(&current.bytes);
+        self.valid = true;
+    }
+
+    /// Compare current frame and copy the dirty payload into caller storage.
+    /// Returns None for invalid snapshot, unchanged frame, or undersized output.
+    pub fn prepare_region(
+        &self,
+        current: &Framebuffer,
+        output: &mut [u8],
+    ) -> Option<(DirtyRegion, usize)> {
+        let region = self.dirty_region(current)?;
+        let written = current.copy_region(region, output)?;
+        Some((region, written))
+    }
+}
+
+impl Default for FrameTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Default for Framebuffer {
     fn default() -> Self {
         Self::new(Rotation::Clockwise90)
