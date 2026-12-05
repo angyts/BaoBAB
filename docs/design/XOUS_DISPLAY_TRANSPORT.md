@@ -159,3 +159,24 @@ The current audio wiring uses PC8/BIO24 (DIN), PC10/BIO26 (LRC) and PC11/BIO27 (
 For display protocol behavior, follow the later DISPLAY_HANDOFF.md and EPAPER_HANDOFF.md: the earlier qualification's failed FF regional experiments are superseded by the later bounded FC regional sequence with the post-activation 0x24 rewrite. The physical Xous transport remains unverified. Keep the known-good MicroPython SoftSPI mode-0, MSB-first, 100 kHz baseline as reference; 500 kHz was also visually qualified. PC2 must be released to input before read clocks; sample while SCK high before falling edge; restore output only after CS is high.
 
 The recommended port sequence is now explicit: (1) preserve local Xous work; (2) use Xous-managed IOX/GPIO to reproduce the proven PC2 SoftSPI baseline first, not SPIM2 PC1; (3) qualify command/data/CS, BUSY and bidirectional RAM readback; (4) benchmark BIO acceleration using resource-manager claims for a core, required FIFOs and pins 16/18/19, without changing physical wiring; (5) keep PB control pins on IOX until mapping is resolved. Do not write a BIO program or configure pins until conflicts are checked and the user has reviewed the proposed allocation.
+
+
+
+## GPIO SoftSPI API finding and ownership requirement — 2026-12-05
+
+At the inspected Xous revision, `IoxHal` is an IPC client. Each `set_gpio_pin_value` call sends a blocking `SetGpioBank` message; each `get_gpio_pin_value` call sends a blocking `GetGpioBank` message; pin setup sends `ConfigureIox`. Therefore, do **not** implement 8-bit SoftSPI by calling `IoxHal` once or twice per edge. A 4000-byte frame would create tens of thousands of synchronous IPC calls and unpredictable timing.
+
+The in-process `bao1x_hal::iox::Iox` object performs direct IOX CSR operations, including masked bank writes and bank reads. A viable GPIO baseline needs a trusted service-side bulk transfer path that uses the in-process IOX object (or an equivalently bounded hardware mechanism), not per-edge IoxHal IPC. Options to evaluate:
+1. A dedicated display service started by the HAL service and given a controlled IOX handle, with explicit pin ownership.
+2. A bounded bulk SoftSPI request handled inside a service that already owns IOX, accepting that a long transfer blocks that service; measure impact before choosing this for production.
+3. BIO acceleration after the GPIO protocol is proven.
+
+There is currently no general GPIO pin-ownership manager in the inspected API equivalent to the BIO resource manager. Before reserving PC0/PC2/PC3 and PB2/PB3/PB4, add or identify a single authoritative ownership mechanism. All other ConfigureIox, SetGpioBank and alternate-function requests touching those pins must be rejected while the display owns them. Do not assume that putting the display code in its own process automatically prevents another HAL client from reconfiguring the same pads.
+
+## Portable SoftSPI core in BaoBAB
+
+`apps/welcome/src/softspi.rs` provides a no_std `SoftSpiTransport` implementing the existing controller `Transport` trait over a small `SoftSpiIo` interface. It encodes mode 0, MSB-first transfers, command/data DC selection, CS framing, reset pulse, bounded BUSY-level waits, and CS release on transfer errors. Default half-period is 5 us (100 kHz known-good baseline); 1 us (nominal 500 kHz) is only a candidate and must be measured on Xous. The hardware adapter must implement BUSY waits using an IRQ or scheduler-friendly blocking mechanism, not a multi-second spin loop.
+
+Reset timing now follows the committed MicroPython reference: RESET high 20 ms, low 2 ms, high 20 ms, then bounded idle wait. Both idle completion and physical BUSY release include the 10 ms settling delay used by the reference driver. A physical activation requires BUSY assertion followed by release; missing assertion is reported as ActivationNotObserved. This portable module does not configure pins, access IOX, perform PC2 readback, or constitute a Xous hardware driver.
+
+The MicroPython reference uses CS-low for each command/data transaction and releases CS after the transfer. PC2 bidirectional readback remains a separate required extension: set PC2 input before read clocks, sample on SCK high before falling edge, deselect CS before restoring output. Do not enable readback until the Xous pin-ownership/direction path is implemented.
