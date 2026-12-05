@@ -10,7 +10,7 @@ This package is deliberately separate from the host-test workspace. It is an out
 - Connects to the existing Xous Ticktimer and logging services.
 - Reads the Xous build version from Ticktimer.
 - Uses the existing `blitstr2` small and monospace fonts.
-- Renders the Software page of the portable landscape 250×122 System Information view.
+- Renders the Device page of the portable landscape 250×122 System Information view.
 - Uses the portable framebuffer, e-paper controller and transactional display orchestration.
 - Claims one available BIO core, FIFO1, FIFO2 and BIO pins 16/18/19 through the existing BIO resource manager.
 - Uses BIO for the high-rate PC0/SCK, PC2/DIN and PC3/CS signals; PB2/DC, PB3/RESET and PB4/BUSY use the existing IOX HAL API.
@@ -22,7 +22,7 @@ This is the first hardware integration candidate, not the final trusted display 
 
 - The BIO resource manager leases PC0/PC2/PC3. The inspected Xous revision has no general IOX pin lease for PB2/PB3/PB4. This MVP therefore assumes no competing app or service reconfigures those three control pins while Welcome is running.
 - The e-paper transport is BIO-backed and write-only for this first display test. PC2 RAM readback is not implemented in this app.
-- The app displays the Software information page only. Physical button navigation is not connected yet.
+- The app displays the Device information page only. Physical button navigation is not connected yet.
 - Board identity is build metadata. Silicon stepping, board revision, Boot1 version, memory totals, firmware hash and signature status remain Unknown/Unavailable unless a supported runtime source is added.
 - Patrick Hand is not included. The renderer uses the existing Xous blitstr2 small and monospace fonts.
 - No separate resident HAL display service exists yet. This app is the sole display client/owner in the minimal Dabao app image. A future HAL-resident worker and comprehensive PB/PC pin lease are required before multiple applications can share the panel safely.
