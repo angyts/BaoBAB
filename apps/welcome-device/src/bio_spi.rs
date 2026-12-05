@@ -166,7 +166,9 @@ impl BioSpiIo {
             None,
             None,
         );
-        iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::High);
+        // Match the recorded MicroPython pin startup levels exactly:
+        // DC low, RESET high. The BIO bootstrap holds SCK/DIN low and CS high.
+        iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::Low);
         iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
         #[cfg(feature = "debug-boot")]
         log::debug!("[WELCOME-BOOT BIO 03] PB2/DC, PB3/RESET, PB4/BUSY configured");
@@ -259,7 +261,7 @@ impl BioSpiIo {
             rx,
             iox,
             ticktimer,
-            current_dc_data: true,
+            current_dc_data: false,
             busy_wait_sequence: 0,
             bio_completion_sequence: 0,
             last_normal_refresh_completed_ms: None,
