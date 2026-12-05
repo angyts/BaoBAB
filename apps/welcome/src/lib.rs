@@ -32,7 +32,7 @@ pub struct Welcome {
 
 impl Welcome {
     pub const fn new() -> Self {
-        Self { index: 0, results: [Outcome::Pending; 6], pressed: 0, released: 0 }
+        Self { index: 0, results: [Outcome::Pending, Outcome::NotRun, Outcome::NotRun, Outcome::NotRun, Outcome::NotRun, Outcome::NotRun], pressed: 0, released: 0 }
     }
     pub fn current(&self) -> Option<Step> { STEPS.get(self.index).copied() }
     pub fn results(&self) -> &[Outcome; 6] { &self.results }
@@ -50,10 +50,12 @@ impl Welcome {
     // Called only by trusted local diagnostic adapter, never directly by USB.
     pub fn finish(&mut self, result: Outcome) -> bool {
         if self.current().is_none() || matches!(result, Outcome::Pending | Outcome::NotRun) { return false; }
+        if self.results[self.index] != Outcome::Pending { return false; }
         if self.current() == Some(Step::Buttons) && result == Outcome::Pass
             && !self.buttons_complete() { return false; }
         self.results[self.index] = result;
         self.index += 1;
+        if self.index < self.results.len() { self.results[self.index] = Outcome::Pending; }
         true
     }
 }
@@ -73,6 +75,17 @@ mod tests {
         assert!(w.finish(Outcome::Pass));
         assert_eq!(w.current(), Some(Step::Haptic));
     }
+    #[test]
+    fn only_current_step_is_pending_and_future_steps_are_not_run() {
+        let mut w = Welcome::new();
+        assert_eq!(w.results()[0], Outcome::Pending);
+        assert!(w.results()[1..].iter().all(|r| *r == Outcome::NotRun));
+        assert!(w.finish(Outcome::Skipped));
+        assert_eq!(w.results()[0], Outcome::Skipped);
+        assert_eq!(w.results()[1], Outcome::Pending);
+        assert!(w.results()[2..].iter().all(|r| *r == Outcome::NotRun));
+    }
+
     #[test]
     fn failures_do_not_block_remaining_tests() {
         let mut w = Welcome::new();
