@@ -102,3 +102,12 @@ Extended apps/welcome/src/epaper.rs with explicit transport reset/idle/deep-slee
 - power_off_and_sleep(): 0x83 power-off activation, strict BUSY cycle, then 0x10/0x01 deep sleep; controller state becomes Sleeping and partial refresh is rejected until reinitialisation.
 
 All operations latch Fault after transport/BUSY errors. Added mock tests for full-frame setup, both RAM planes, F7, bad frame length, sleep/base invalidation and explicit D7 temperature override. This remains a protocol model; no Xous transport or physical panel operation has been implemented. The new tests have not yet been run locally. Next action: pull main and run cargo test -p baobab-welcome; fix compiler/test feedback before adding dirty-frame orchestration. Do not flash.
+
+
+### Controller lifecycle tests passed — owner verified 2026-12-05
+Owner reports all expanded controller tests passed after the latest lifecycle commits. The earlier 20-test run was green; exact count for the expanded run was not included in the message, so do not invent a count. The new controller operations are still mock-only and have not been tested against Xous or physical hardware.
+
+### Transactional frame tracking — 2026-12-05
+Added `FrameTracker` in apps/welcome/src/display.rs. It starts invalid and therefore requires a full refresh before incremental updates. It compares a candidate framebuffer against the last committed 4000-byte snapshot, computes a byte-aligned dirty region and prepares the corresponding row-major payload into caller-owned storage. It does not commit automatically: the display-service caller must call `commit()` only after the controller confirms the entire update succeeded. Call `invalidate()` after reset, sleep or any uncertain transport/controller failure. Four new unit tests cover initial full-refresh requirement, delayed commit semantics, invalidation and right-edge payload extraction. These tests have not yet been run locally.
+
+Next local step: pull main and run `cargo test -p baobab-welcome`. After tests pass, implement a small orchestration function that combines FrameTracker with Controller: full refresh when tracker invalid; no-op when unchanged; FC region update when dirty; commit snapshot only after success; invalidate on controller error. Keep hardware transport out of this stage.
