@@ -87,7 +87,7 @@ fn main() -> ! {
     let font = BlitstrGlyphs;
     let summary = render_system_info(
         &snapshot,
-        SystemInfoPage::Software,
+        SystemInfoPage::Device,
         &font,
         &mut framebuffer,
     );
