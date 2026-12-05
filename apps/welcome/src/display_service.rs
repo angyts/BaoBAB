@@ -1,0 +1,253 @@
+//! Transactional orchestration between the framebuffer, snapshot tracker and
+//! mockable e-paper controller. This module contains no Xous hardware access.
+
+use crate::display::{Color, FrameTracker, Framebuffer, FRAME_BYTES};
+use crate::epaper::{Controller, ControllerError, ControllerState, Transport};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresentOutcome {
+    FullRefresh,
+    PartialRefresh,
+    Unchanged,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayServiceError {
+    Controller(ControllerError),
+    ScratchTooSmall,
+}
+
+pub struct DisplayService<T> {
+    controller: Controller<T>,
+    tracker: FrameTracker,
+}
+
+impl<T: Transport> DisplayService<T> {
+    pub const fn new(transport: T) -> Self {
+        Self {
+            controller: Controller::new(transport),
+            tracker: FrameTracker::new(),
+        }
+    }
+
+    pub fn controller(&self) -> &Controller<T> {
+        &self.controller
+    }
+
+    pub fn controller_mut(&mut self) -> &mut Controller<T> {
+        &mut self.controller
+    }
+
+    pub const fn tracker_is_valid(&self) -> bool {
+        self.tracker.is_valid()
+    }
+
+    /// Invalidate the remembered frame after an external reset, power loss or
+    /// any event that makes the controller's RAM contents uncertain.
+    pub fn invalidate(&mut self) {
+        self.tracker.invalidate();
+    }
+
+    /// Present a candidate frame.
+    ///
+    /// The caller supplies scratch space of at least FRAME_BYTES. Initial,
+    /// sleeping or invalidated states use a full F7 refresh. An unchanged
+    /// frame performs no I/O. Otherwise the minimal byte-aligned region is
+    /// sent using the qualified FC + post-activation 0x24 rewrite sequence.
+    ///
+    /// The snapshot is committed only after the controller operation returns
+    /// success. Any controller error invalidates the snapshot.
+    pub fn present(
+        &mut self,
+        frame: &Framebuffer,
+        scratch: &mut [u8],
+    ) -> Result<PresentOutcome, DisplayServiceError> {
+        if scratch.len() < FRAME_BYTES {
+            return Err(DisplayServiceError::ScratchTooSmall);
+        }
+
+        if self.tracker.needs_full_refresh() {
+            let result = match self.controller.state() {
+                ControllerState::Uninitialized | ControllerState::Sleeping => {
+                    self.controller.initialize_and_refresh(frame.as_bytes())
+                }
+                ControllerState::Ready => self.controller.refresh_full(frame.as_bytes()),
+                ControllerState::Refreshing | ControllerState::Fault => {
+                    Err(ControllerError::InvalidState)
+                }
+            };
+            return match result {
+                Ok(()) => {
+                    self.tracker.commit(frame);
+                    Ok(PresentOutcome::FullRefresh)
+                }
+                Err(error) => {
+                    self.tracker.invalidate();
+                    Err(DisplayServiceError::Controller(error))
+                }
+            };
+        }
+
+        let Some((region, written)) = self.tracker.prepare_region(frame, scratch) else {
+            return Ok(PresentOutcome::Unchanged);
+        };
+
+        match self.controller.refresh_region(region, &scratch[..written]) {
+            Ok(()) => {
+                self.tracker.commit(frame);
+                Ok(PresentOutcome::PartialRefresh)
+            }
+            Err(error) => {
+                self.tracker.invalidate();
+                Err(DisplayServiceError::Controller(error))
+            }
+        }
+    }
+
+    pub fn into_transport(self) -> T {
+        self.controller.into_transport()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::epaper::TransportError;
+    use std::{vec, vec::Vec};
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum Event {
+        Reset,
+        Idle,
+        Command(u8),
+        Data(Vec<u8>),
+        Busy,
+        Sleep,
+    }
+
+    #[derive(Default)]
+    struct MockTransport {
+        events: Vec<Event>,
+        fail_next: bool,
+    }
+
+    impl MockTransport {
+        fn record(&mut self, event: Event) -> Result<(), TransportError> {
+            if self.fail_next {
+                self.fail_next = false;
+                return Err(TransportError::Io);
+            }
+            self.events.push(event);
+            Ok(())
+        }
+    }
+
+    impl Transport for MockTransport {
+        fn command(&mut self, command: u8) -> Result<(), TransportError> {
+            self.record(Event::Command(command))
+        }
+        fn data(&mut self, bytes: &[u8]) -> Result<(), TransportError> {
+            self.record(Event::Data(bytes.to_vec()))
+        }
+        fn hardware_reset(&mut self) -> Result<(), TransportError> {
+            self.record(Event::Reset)
+        }
+        fn wait_idle(&mut self) -> Result<(), TransportError> {
+            self.record(Event::Idle)
+        }
+        fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
+            self.record(Event::Busy)
+        }
+        fn deep_sleep(&mut self) -> Result<(), TransportError> {
+            self.record(Event::Sleep)
+        }
+    }
+
+    #[test]
+    fn first_present_performs_full_refresh_and_commits_snapshot() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+        assert!(service.tracker_is_valid());
+        assert_eq!(service.controller().state(), ControllerState::Ready);
+        assert!(service.controller().transport().events.contains(&Event::Data(vec![0xf7])));
+    }
+
+    #[test]
+    fn unchanged_frame_performs_no_transport_io() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        service.present(&frame, &mut scratch).unwrap();
+        let count = service.controller().transport().events.len();
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::Unchanged));
+        assert_eq!(service.controller().transport().events.len(), count);
+    }
+
+    #[test]
+    fn changed_frame_uses_partial_refresh_and_commits_only_after_success() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let base = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        service.present(&base, &mut scratch).unwrap();
+
+        let mut next = base.clone();
+        next.fill_rect(40, 20, 17, 19, Color::Black);
+        assert_eq!(service.present(&next, &mut scratch), Ok(PresentOutcome::PartialRefresh));
+        let events = &service.controller().transport().events;
+        assert!(events.windows(2).any(|w| w == [Event::Command(0x22), Event::Data(vec![0xfc])]));
+        assert!(service.tracker_is_valid());
+        assert_eq!(service.present(&next, &mut scratch), Ok(PresentOutcome::Unchanged));
+    }
+
+    #[test]
+    fn failed_partial_refresh_invalidates_snapshot_and_latches_controller_fault() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let base = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        service.present(&base, &mut scratch).unwrap();
+
+        let mut next = base.clone();
+        next.set_pixel(20, 20, Color::Black);
+        service.controller_mut().transport_mut().fail_next = true;
+        assert!(matches!(
+            service.present(&next, &mut scratch),
+            Err(DisplayServiceError::Controller(_))
+        ));
+        assert!(!service.tracker_is_valid());
+        assert_eq!(service.controller().state(), ControllerState::Fault);
+    }
+
+    #[test]
+    fn invalidated_snapshot_forces_full_refresh_on_ready_controller() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        service.present(&frame, &mut scratch).unwrap();
+        service.invalidate();
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+        assert!(service.tracker_is_valid());
+    }
+
+    #[test]
+    fn scratch_capacity_is_checked_before_any_io() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; 8];
+        assert_eq!(service.present(&frame, &mut scratch), Err(DisplayServiceError::ScratchTooSmall));
+        assert!(service.controller().transport().events.is_empty());
+    }
+
+    #[test]
+    fn sleeping_controller_reinitialises_before_presenting() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        service.present(&frame, &mut scratch).unwrap();
+        service.controller_mut().power_off_and_sleep().unwrap();
+        service.invalidate();
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+        assert_eq!(service.controller().state(), ControllerState::Ready);
+    }
+}
