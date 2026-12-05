@@ -424,6 +424,33 @@ fn main() -> ! {
                     }
                 }
                 if !failed {
+                    log::warn!("[WELCOME-TEST] starting 8-pattern x 2-plane controller RAM verification");
+                    let mut readback=[0u8;FRAME_BYTES+1];
+                    for plane in 0..2u8 {
+                        for pattern_id in 0..4u8 {
+                            for (index,byte) in scratch.iter_mut().enumerate() {
+                                *byte=match pattern_id {0=>0x00,1=>0xff,2=>if index&1==0 {0xaa}else{0x55},_=>index as u8};
+                            }
+                            let started=ticktimer.elapsed_ms();
+                            match active.controller_mut().verify_ram_plane(plane,&scratch,&mut readback) {
+                                Ok(())=>log::info!("[WELCOME-TEST] RAM plane={} pattern={} PASS elapsed_ms={}",
+                                    plane,pattern_id,ticktimer.elapsed_ms().saturating_sub(started)),
+                                Err(error)=>{log::error!("[WELCOME-TEST] RAM plane={} pattern={} FAILED: {:?}",plane,pattern_id,error);failed=true;break;}
+                            }
+                        }
+                        if failed {break;}
+                    }
+                    if !failed {
+                        for plane in 0..2u8 {
+                            if let Err(error)=active.controller_mut().verify_ram_plane(plane,framebuffer.as_bytes(),&mut readback) {
+                                log::error!("[WELCOME-TEST] RAM framebuffer restore plane={} FAILED: {:?}",plane,error);
+                                failed=true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !failed {
                     let started=ticktimer.elapsed_ms();
                     match active.controller_mut().power_off_and_sleep() {
                         Ok(())=>log::info!("[WELCOME-TEST] controller power-off and deep sleep elapsed_ms={}",ticktimer.elapsed_ms().saturating_sub(started)),
