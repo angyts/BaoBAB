@@ -4,7 +4,7 @@
 //! owns one test sequence, returns a structured error, and never sends IPC to
 //! the Welcome server itself. The caller owns the single reply to the original
 //! console request.
-use crate::button_matrix::{ButtonMatrix, Debouncer};
+use crate::button_matrix::{Button, ButtonMatrix, Debouncer};
 use crate::{BlitstrGlyphs, WelcomeDisplay};
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES, HEIGHT, WIDTH};
 use baobab_welcome::display_service::DisplayServiceError;
@@ -12,7 +12,7 @@ use baobab_welcome::epaper::ControllerState;
 use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
     render_button_test, render_fps_result, render_ghost_pattern, render_system_info,
-    render_walking_bird, GlyphSource,
+    render_test_menu, render_walking_bird,
 };
 use ticktimer::Ticktimer;
 
@@ -102,7 +102,7 @@ pub fn run_confirmed_test_menu(
         let raw = matrix.scan_raw(timer);
         if !ButtonMatrix::ambiguous(raw) {
             if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
-                if stable & (button_matrix::Button::Select as u16) != 0 {
+                if stable & (Button::Select as u16) != 0 {
                     select_pressed = true;
                     log::info!("[WELCOME-TEST] physical Select press accepted; release to confirm");
                 } else if select_pressed && stable == 0 {
@@ -333,7 +333,7 @@ pub fn run_ghost_test(
 pub fn run_fast_test(
     display: &mut WelcomeDisplay,
     framebuffer: &mut Framebuffer,
-    scratch: &mut [u8],
+    _scratch: &mut [u8],
     font: &BlitstrGlyphs,
     timer: &Ticktimer,
 ) -> Result<(), DisplayServiceError> {
