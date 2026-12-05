@@ -359,3 +359,20 @@ Inspection of pinned xtask/src/builder.rs found that while CrateSpec parses name
 
 ### Combined console + Welcome candidate CI validation — 2026-12-05
 GitHub Actions run 29 (`47511665764`) completed successfully for host tests and the Xous device build. The job built the pinned Dabao loader/kernel, compiled the Welcome ELF with `debug-boot`, built the upstream `dabao-console` ELF, used `xous-create-detached-app` with both ELF inputs, signed the combined detached image with `xous-sign-image`, verified both `dabao-console` and `baobab-welcome-device` markers in `apps.uf2`, verified all four SHA-256 entries, and uploaded artifact `baobab-welcome-device-ef0bd9df0de6bd0b4c7e267e048a20bec033fbe3` (artifact ID 15928534760). This validates the combined image build/packaging path, not physical boot or e-paper operation. A subsequent CI run 32 was triggered by README corrections and was still running at handoff.
+
+
+## MicroPython screen specification reconciliation and next development console — 2026-12-05
+
+Reviewed the exact MicroPython reference sources: `epaper_v4.py`, `qualification_advanced_20261204.py`, `qualification_20261204_extended.py`, and `KNOWN_GOOD_SOFTSPI_2026-11-28.md`. Found a critical framebuffer mismatch: MicroPython uses `framebuf.MONO_HLSB` (pixel x=0 is bit0/LSB), while the first Rust framebuffer used MSB-first pixel packing. This is distinct from the SPI wire order, which remains MSB-first. Corrected framebuffer masks, padding and rotation tests in commits `b8bed16` and `eec07fb`. The logical landscape map `(x,y)->(y,249-x)` matches the MicroPython `lrect()` 90-degree transform.
+
+Added explicit display policy to match tests/manual: 180s between successfully completed normal F7 full refreshes; FC partial sequence now waits idle before region writes and before activation, then does the required post-activation 0x24 rewrite; force F7 after five consecutive FC/fast updates; explicit 0x83 power-off then 0x10/01 sleep path remains available. Added test coverage for cooldown ordering and the five-partial refresh budget. `debug-boot` now logs controller reset/init, RAM plane writes, activation, BUSY and FIFO phases.
+
+Added an explicit landscape smoke pattern (BaoBaB V1.5 / Hello World, rectangle, diagonal) and console-driven full-frame tests `epaper selftest white|black|graphics`. Each test uses F7 and therefore obeys the 180s normal-refresh interval. These are visual tests only.
+
+Added a Welcome control IPC endpoint. The retained console can query controller state, PB4 BUSY and BIO TX/RX FIFO levels (`epaper status/diag`), explicitly retry the Welcome page (`epaper retry` / `app start welcome`), and invoke the three visual full-frame patterns. Console does not access display pins directly.
+
+Added source-controlled console overlay at `patches/xous-console-overlay/`: `app list/status/start`, `epaper status/diag/retry/selftest`, `buttons read/watch/raw` (30s bounded), and `haptic probe/audit/stop/pulse` (pulse bounded to 0..127 amplitude and 1..200ms). Console startup logs use `[BAOBAB_CONSOLE_BOOT]`. `build-clean.sh` applies this overlay only to the exact pinned Xous revision and verifies that the worktree contains only the expected overlay files. The image still includes `dabao-console` and `baobab-welcome-device` and now verifies the actual `PNam` inventory output before signing.
+
+App launch model: `app start welcome` activates an already resident process through IPC. It does not spawn a new process. The upstream `app-loader` fetches arbitrary ELF binaries over HTTP and uses a spawn stub; do not use it for security apps. A trusted on-demand launcher requires signed, allowlisted package verification.
+
+Not yet implemented from advanced MicroPython tests: PC2 input turnaround, 0x27 register read with dummy byte, 0x41 plane selector, 0x24/0x26 RAM readback, 8-pattern exhaustive RAM test, verified RAM wipe and secure-clean. Do not claim secure erasure or RAM-integrity qualification. Physical BIO SPI waveform, BUSY readings and visual screen tests still require hardware validation.
