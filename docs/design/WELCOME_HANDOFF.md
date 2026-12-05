@@ -327,3 +327,9 @@ Files: `apps/welcome-device/Cargo.toml`, `.cargo/config.toml`, `src/main.rs`, `s
 
 ### First CI target-build feedback — 2026-12-05
 GitHub Actions run 8 (`47507041097`) passed the portable host tests but failed while compiling the pinned Xous `blitstr2` dependency. The cause was target feature selection: on `target_os=xous`, font bitmap data is gated behind `blitstr2/bao1x`, and the font style macros also reference emoji wrapper functions gated behind `blitstr2/emoji`. Added both features to the pinned `blitstr2` dependency in commit `a30dd40`. A separate local Xous build check had previously shown that `bao1x-hal` needs its `security` feature enabled for the pinned Dabao configuration; added `security` to the target app's HAL features in commit `b866436`. GitHub Actions run 10 is now rebuilding from the clean source. Its target compile result is pending; do not treat the app as compiled until the run completes.
+
+
+
+
+## Clean full firmware candidate requirement — 2026-12-05
+Important correction to flashing plan: the device's currently running Xous image reported the pinned source revision, but it was built from a local Xous worktree containing uncommitted changes. We cannot treat that binary as a reproducible build of the GitHub source. Updated `apps/welcome-device/build-clean.sh` to build the matching clean Dabao loader and Xous kernel via `cargo xtask dabao --no-timestamp`, then build/package the standalone Welcome app, collect all three UF2 images and hash them. The loader is compared against the known-good backup; if identical, do not reflash it. First release candidate should flash the clean Xous image and Welcome app image only after target build succeeds and the exact Boot1 partition update procedure is verified. This is safer and genuinely matches GitHub source of truth. Script and workflow updated in commits 5f6903e and 5c5db38; candidate directory added to .gitignore in ce15a68.
