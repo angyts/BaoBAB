@@ -146,3 +146,16 @@ Xous detached applications are registered in the process-name argument and launc
 ## Advanced screen-test features still missing from the Xous BIO adapter (2026-12-05)
 
 The advanced MicroPython qualification includes PC2 bidirectional readback (switch to input before read clocks, discard the dummy byte), selector 0x41, register 0x27 reads, exhaustive patterns for both 0x24/0x26 RAM planes, controller RAM wipe verification, and an experimental secure-clean sequence. The current Xous BIO adapter is write-only and does not implement these. We must not describe its visual white/black/graphics selftests as RAM integrity tests or secure erasure. Implement and physically qualify bidirectional readback before adding any wipe/secure-clean API.
+
+
+## Development console debug feature was declared but not enabled (2026-12-05)
+
+The console overlay added a `debug-boot` feature and used `#[cfg(feature = "debug-boot")]` around verbose startup logging, but the overlay left the package's default feature list unchanged. The build helper invokes `cargo xtask dabao dabao-console` without a feature override, so the new console boot checkpoints would not have been compiled in. The Welcome executable did enable its own `debug-boot` feature, which could make the documentation appear correct while the console remained at Info level.
+
+Correction: the source-controlled overlay now includes `debug-boot` in the development console's default features. This preserves the upstream command REPL and USB log mirror while compiling the detailed console startup checkpoints. The overlay remains pinned to Xous revision `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. Commit: `7cc830c`.
+
+## E-paper power-off used the strict refresh BUSY assertion rule (2026-12-05)
+
+The MicroPython advanced qualification's `gx_poweroff()` calls `activate(0x83, strict=False)`: it permits the short BUSY assertion pulse to be absent within 20 ms, but if BUSY does assert it still waits for bounded release. The Rust power-off path initially reused the strict physical-refresh BUSY assertion wait. That was not an exact port of the reference behaviour.
+
+Correction: `Controller::power_off_and_sleep()` now calls the transport's `wait_busy_release()` hook, whose BIO implementation uses the 20 ms optional assertion window and bounded release, then retains the required 2-second post-sleep settling delay. Normal F7/FC physical refreshes continue to require strict BUSY assertion and release. Commit: `dd53d1d`.
