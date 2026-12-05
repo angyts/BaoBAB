@@ -205,6 +205,28 @@ mod tests {
     }
 
     #[test]
+    fn forces_normal_full_refresh_after_five_partial_updates() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let mut frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+
+        for index in 0..MAX_CONSECUTIVE_PARTIAL_UPDATES {
+            frame.set_pixel(20 + index as i32, 20, Color::Black);
+            assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::PartialRefresh));
+            assert_eq!(service.controller().partial_updates_since_full(), index + 1);
+        }
+
+        frame.set_pixel(40, 20, Color::Black);
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+        assert_eq!(service.controller().partial_updates_since_full(), 0);
+
+        let events = &service.controller().transport().events;
+        assert_eq!(events.iter().filter(|event| **event == Event::Busy).count(), 2);
+        assert_eq!(events.iter().filter(|event| **event == Event::Command(0xf7)).count(), 2);
+    }
+
+    #[test]
     fn failed_partial_refresh_invalidates_snapshot_and_latches_controller_fault() {
         let mut service = DisplayService::new(MockTransport::default());
         let base = Framebuffer::default();
