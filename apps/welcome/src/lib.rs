@@ -8,6 +8,7 @@ extern crate std;
 
 pub mod display;
 pub mod epaper;
+pub mod display_service;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
