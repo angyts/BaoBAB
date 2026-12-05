@@ -33,3 +33,8 @@ Use the generated hand-drawn tree-and-bird storyboard as temporary design refere
 The Baochip e-paper UI is **landscape 250×122 logical pixels**. Its native controller buffer is stored rotated as 122×250 with a 16-byte stride. Only the companion client is portrait. See [WELCOME_MVP.md](../../docs/design/WELCOME_MVP.md).
 
 The silicon plan includes explicit CPU, allocated-SRAM, read-only RRAM, TRNG, cryptographic known-answer, BIO core/FIFO, DMA and read-only security checks. The diagnostic IDs are not hardware implementations. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+
+The 48-entry inventory includes separate TRNG bounded-output/health checks and cryptographic known-answer tests for SHA-256/hash, HMAC-SHA256, AES, Ed25519/public-key and modular arithmetic, plus SCE DMA. These are report IDs only until the exact Xous driver APIs and safe KAT implementations are integrated. Unsupported operations must be reported UNAVAILABLE. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md).
+
+**Display orientation:** device panel is horizontal/landscape 250×122. The framebuffer maps those logical coordinates into native controller RAM 122×250 using the tested rotation. Only the companion client is portrait.
