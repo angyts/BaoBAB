@@ -79,3 +79,27 @@ The Welcome integrity/“Know your roots” stage includes the silicon inventory
 - Read-only security/firmware identity and peripheral presence.
 
 A test must report UNAVAILABLE when the hardware/API/driver is absent. Do not silently omit TRNG or crypto from the report, and never claim a test passed because a register block exists. Never export entropy state, seeds, private keys, production key slots or unrestricted memory. These tests are part of the intended MVP report, even if some are initially UNAVAILABLE.
+
+
+
+## System information screen versus diagnostic actions
+
+Keep passive system information separate from tests. The Welcome flow should include a dedicated **System information** screen that simply displays read-only values already available from trusted Xous/device metadata. Opening this screen must not invoke hardware self-tests or touch diagnostic hardware.
+
+Display only values with a supported source, for example:
+- Device/board identity and board revision, if known.
+- Baochip silicon stepping/revision, if safely exposed.
+- Xous/kernel version and firmware build identifier.
+- Bootloader/Boot1 version and build identity, if available.
+- Application/Welcome version.
+- Total and currently available memory, with the memory region/source clearly identified.
+- Build/manifest hash and signature/provenance status, clearly distinguishing build metadata from independent device attestation.
+
+If a value is unavailable, show “Unknown” or “Unavailable”; do not infer it from the board name or host. Avoid raw register dumps and sensitive security state.
+
+Keep active tests as explicit user actions on a separate **Diagnostics / Run tests** screen. The user presses an individual action (or a clearly labelled “Run selected tests” action) to invoke the relevant trusted device-side adapter. Results are added to the report only after the test actually runs. Merely displaying system information must never create a PASS result.
+
+This separates three kinds of information:
+1. **Static/read-only system information** — displayed immediately without a test.
+2. **On-demand diagnostics** — user-initiated hardware/software tests.
+3. **Integrity/provenance evidence** — read-only metadata with explicit trust limitations.
