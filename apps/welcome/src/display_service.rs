@@ -1,7 +1,7 @@
 //! Transactional orchestration between the framebuffer, snapshot tracker and
 //! mockable e-paper controller. This module contains no Xous hardware access.
 
-use crate::display::{Color, FrameTracker, Framebuffer, FRAME_BYTES};
+use crate::display::{FrameTracker, Framebuffer, FRAME_BYTES};
 use crate::epaper::{Controller, ControllerError, ControllerState, Transport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +112,7 @@ impl<T: Transport> DisplayService<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::display::Color;
     use crate::epaper::TransportError;
     use std::{vec, vec::Vec};
 
