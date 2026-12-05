@@ -176,6 +176,15 @@ impl BioSpiIo {
         // DC low, RESET high. The BIO bootstrap holds SCK/DIN low and CS high.
         iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::Low);
         iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
+        // Preload the GPIO latches for PC0/PC2/PC3 before BIO takes their mux.
+        for pin in [0, 2, 3] {
+            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Input), Some(IoxFunction::Gpio),
+                Some(IoxEnable::Enable), Some(IoxEnable::Disable), None,
+                Some(IoxDriveStrength::Drive2mA));
+            iox.set_gpio_pin_value(IoxPort::PC, pin,
+                if pin == 3 { IoxValue::High } else { IoxValue::Low });
+            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Output), None, None, None, None, None);
+        }
         #[cfg(feature = "debug-boot")]
         log::debug!("[WELCOME-BOOT BIO 03] PB2/DC, PB3/RESET, PB4/BUSY configured");
 
@@ -318,16 +327,21 @@ impl BioSpiIo {
     /// writes are direct MMIO, not blocking Xous IPC, and overflow loses bytes.
     fn push_fifo1(&mut self, word: u32) -> Result<(), TransportError> {
         let start = self.ticktimer.elapsed_ms();
+        let mut spins = 0u32;
         loop {
-            let level = self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL1);
-            if level < 8 {
+            if self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL1) < 8 {
                 self.tx.csr.wo(bio_bdma::SFR_TXF1, word);
                 return Ok(());
             }
-            if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS {
+            // The BIO core drains this FIFO independently. Poll MMIO locally;
+            // only ask Ticktimer for a deadline occasionally, not per byte.
+            spins = spins.wrapping_add(1);
+            if spins & 0x3ff == 0
+                && self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS
+            {
                 return Err(TransportError::BusyTimeout);
             }
-            xous::yield_slice();
+            core::hint::spin_loop();
         }
     }
 
@@ -337,6 +351,11 @@ impl BioSpiIo {
             self.core_running = false;
             self.core_initialized = false;
         }
+        // Preload the GPIO latches while BIO still owns the pins. The mux
+        // switch then keeps CS low and SCK low without a spurious edge.
+        self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
+        self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
+        self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::Low);
         if self.pins_mapped {
             // ClearOnly in this Xous revision clears bits where the supplied
             // mask is zero, hence the complement here. Do not disturb other
@@ -530,9 +549,10 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn delay_us(&mut self, us: u32) {
-        if us != 0 {
-            let ms = (us as usize).saturating_add(999) / 1_000;
-            self.ticktimer.sleep_ms(ms).ok();
+        // Ticktimer has millisecond granularity. Never round the 5us readback
+        // edge delay to 1ms; synchronous IOX IPC provides that short spacing.
+        if us >= 1_000 {
+            self.ticktimer.sleep_ms((us / 1_000) as usize).ok();
         }
     }
 
