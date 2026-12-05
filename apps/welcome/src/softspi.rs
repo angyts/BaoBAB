@@ -107,10 +107,12 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
 
 
     fn transaction(&mut self, data_mode: bool, bytes: &[u8]) -> Result<(), TransportError> {
+        // Match the MicroPython adapter exactly: DC must be stable before
+        // CS falls so the controller samples command/data mode correctly.
         self.io.set_sck(false)?;
+        self.io.set_dc(data_mode)?;
         self.io.set_cs(false)?;
         let transfer = (|| {
-            self.io.set_dc(data_mode)?;
             self.io.transfer_bytes(bytes, self.half_period_us)?;
             Ok(())
         })();
