@@ -69,8 +69,11 @@ def verify_overlay():
         raise SystemExit("Console overlay marker is missing.")
     if "BAOBAB_CONSOLE_BOOT" not in MAIN.read_text():
         raise SystemExit("Console boot logging marker is missing.")
-    if 'debug-boot = []' not in MANIFEST.read_text():
+    manifest = MANIFEST.read_text()
+    if 'debug-boot = []' not in manifest:
         raise SystemExit("Console debug-boot feature is missing.")
+    if 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]' not in manifest:
+        raise SystemExit("Console debug-boot feature is not enabled for development builds.")
     for source, target in OVERLAY_FILES:
         expected = (HERE / source).read_bytes()
         actual = (CONSOLE / target).read_bytes()
@@ -86,6 +89,13 @@ def apply_overlay():
         raise SystemExit(f"Wrong Xous revision {revision}; expected {EXPECTED_REV}")
 
     if MARKER in CMDS.read_text():
+        # Migrate an already-applied V1 overlay: older builds declared the
+        # debug feature but did not enable it in Cargo's default feature set.
+        manifest = MANIFEST.read_text()
+        old_default = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
+        new_default = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
+        if old_default in manifest:
+            MANIFEST.write_text(manifest.replace(old_default, new_default, 1))
         verify_overlay()
         return
 
@@ -204,7 +214,11 @@ def apply_overlay():
     default_line = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
     if default_line not in manifest:
         raise SystemExit("Pinned console Cargo.toml feature table differs from expected upstream source.")
-    manifest = manifest.replace(default_line, default_line + '\ndebug-boot = []', 1)
+    manifest = manifest.replace(
+        default_line,
+        'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]\\ndebug-boot = []',
+        1,
+    )
     MANIFEST.write_text(manifest)
 
     verify_overlay()
