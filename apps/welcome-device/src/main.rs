@@ -16,7 +16,7 @@ use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, render_fps_result, GlyphBitmap, GlyphSource, TextStyle,
+    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, render_fps_result, render_test_menu, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use gpio_spi::GpioSpiIo;
@@ -32,6 +32,7 @@ const CONTROL_BUTTON_TEST: usize = 5;
 const CONTROL_ANIMATION_TEST: usize = 6;
 const CONTROL_DISPLAY_TESTS: usize = 7;
 const CONTROL_RAM_TEST: usize = 8;
+const CONTROL_TEST_MENU: usize = 9;
 
 struct BlitstrGlyphs;
 
@@ -263,6 +264,62 @@ fn main() -> ! {
                         xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), last_error_code << 24)
                             .expect("Could not return page error");
                     }
+                }
+            }
+            CONTROL_TEST_MENU => {
+                if let Err(error)=ensure_display(&mut display) {
+                    last_error_code=transport_error_code(error);
+                    xous::return_scalar2(message.sender,0,last_error_code<<24)
+                        .expect("Could not return test-menu transport error");
+                    continue;
+                }
+                render_test_menu(&font,&mut framebuffer);
+                let active=display.as_mut().unwrap();
+                match active.present(&framebuffer,&mut scratch) {
+                    Err(error)=>{
+                        last_error_code=display_error_code(error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not return test-menu render error");
+                        continue;
+                    }
+                    Ok(outcome)=>log::info!("[WELCOME-TEST] physical confirmation menu displayed: {:?}",outcome),
+                }
+                log::warn!("[WELCOME-TEST] waiting up to 30 seconds for debounced Select press and release");
+                let matrix=button_matrix::ButtonMatrix::new();
+                let mut debouncer=button_matrix::Debouncer::new();
+                let started=ticktimer.elapsed_ms();
+                let mut select_pressed=false;
+                let mut run=false;
+                while ticktimer.elapsed_ms().saturating_sub(started)<30_000 {
+                    let raw=matrix.scan_raw(&ticktimer);
+                    if !button_matrix::ButtonMatrix::ambiguous(raw) {
+                        if let Some(stable)=debouncer.update(raw,ticktimer.elapsed_ms()) {
+                            if stable&(button_matrix::Button::Select as u16)!=0 {
+                                select_pressed=true;
+                                log::info!("[WELCOME-TEST] physical Select press accepted; release to confirm");
+                            } else if select_pressed && stable==0 {
+                                run=true;
+                                break;
+                            }
+                        }
+                    }
+                    let _=ticktimer.sleep_ms(3);
+                }
+                matrix.release();
+                if run {
+                    let cid=xous::connect(control_sid).expect("Could not connect to own Welcome control endpoint");
+                    xous::send_message(cid,xous::Message::new_scalar(CONTROL_DISPLAY_TESTS,0,0,0,0))
+                        .expect("Could not queue confirmed display test");
+                    unsafe { xous::disconnect(cid).expect("Could not disconnect self control CID"); }
+                    log::warn!("[WELCOME-TEST] Select press/release confirmed; full suite queued");
+                    xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),0)
+                        .expect("Could not return test-menu confirmation");
+                } else {
+                    log::info!("[WELCOME-TEST] no Select confirmation; restoring information page");
+                    render_system_info(&snapshot,current_page,&font,&mut framebuffer);
+                    let result=active.present(&framebuffer,&mut scratch);
+                    xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),if result.is_err(){1}else{0})
+                        .expect("Could not return test-menu timeout");
                 }
             }
             CONTROL_BUTTON_TEST => {
