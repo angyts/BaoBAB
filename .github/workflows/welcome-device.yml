@@ -6,12 +6,20 @@ on:
     paths:
       - "apps/welcome/**"
       - "apps/welcome-device/**"
+      - "patches/xous-console-overlay/**"
+      - "component-tests/epaper/**"
+      - "component-tests/buttons/**"
+      - "component-tests/drv2605l/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   pull_request:
     paths:
       - "apps/welcome/**"
       - "apps/welcome-device/**"
+      - "patches/xous-console-overlay/**"
+      - "component-tests/epaper/**"
+      - "component-tests/buttons/**"
+      - "component-tests/drv2605l/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   workflow_dispatch:
@@ -38,14 +46,18 @@ jobs:
           git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
           git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
           test -z "$(git -C ../xous-core-clean status --porcelain)"
-      - name: Build clean kernel and combined console + Welcome detached-app image
-        run: bash apps/welcome-device/build-clean.sh
+      - name: Build clean kernel, Welcome and diagnostic console image
+        run: |
+          XOUS_CORE_DIR="../xous-core-clean" \
+            bash apps/welcome-device/build-clean.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: baobab-welcome-device-${{ github.sha }}
+          name: baobab-welcome-device-\${{ github.sha }}
           path: |
             apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
-            apps/welcome-device/candidate/
+            apps/welcome-device/candidate/loader.uf2
+            apps/welcome-device/candidate/xous.uf2
+            apps/welcome-device/candidate/apps.uf2
             apps/welcome-device/candidate-SHA256SUMS.txt
             apps/welcome-device/candidate-BUILD-INFO.txt
           if-no-files-found: error
