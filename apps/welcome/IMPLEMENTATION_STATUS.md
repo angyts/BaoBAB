@@ -165,3 +165,12 @@ See [TRNG_CRYPTO_API_AUDIT.md](../../docs/design/TRNG_CRYPTO_API_AUDIT.md). Curr
 
 ## System information screen — passive read-only display
 Add a dedicated landscape 250×122 **System information** screen. It displays already-available read-only metadata (device/board identity, silicon stepping if exposed, Xous/kernel and Boot1 versions, firmware/build ID, Welcome version, supported memory totals/available values, and build/signature provenance). Opening this screen must not invoke TRNG, crypto, SRAM or peripheral tests. Unknown values are shown as Unknown/Unavailable, never inferred. No raw register dumps or sensitive state. Keep active self-tests on a separate Diagnostics screen with explicit user invocation; only completed tests create report records. A displayed firmware hash is build metadata, not independent attestation.
+
+
+
+
+
+## Passive System Information model — 2026-12-05
+Added `src/system_info.rs` and exported it from `lib.rs`. It is a no-hardware, no-heap snapshot model for the dedicated read-only System Information screen. Fields distinguish Known, Unknown and Unavailable, and carry provenance (device-reported, build metadata, independently verified, unavailable). It includes separate pages for Device, Software, and Memory/Provenance. It cannot invoke diagnostics or mark tests PASS.
+
+This is a portable data model only: no Xous screen renderer, event loop or live metadata adapter exists yet. Source audit: Xous ticktimer exposes `get_version()`, returning the build-generated Xous SEMVER and timestamp. The Vault's `IncreaseHeap(0, R)` example reports the current process heap range, not total/system-wide free RAM; do not display it as system memory. Boot1 version is generated into Boot1 source, but no ordinary Welcome runtime query API was established. Silicon stepping and firmware signature-verification status likewise remain Unknown/Unavailable until a supported read-only source is identified. Do not hardcode board revision, silicon stepping, total RAM, or attestation claims.
