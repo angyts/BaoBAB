@@ -36,7 +36,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 - `epaper.rs`: controller command/state model and bounded transport contract.
 - `softspi.rs`: mode-0/MSB-first portable transport core over a mock I/O interface.
 - `pin_lease.rs`: pure policy model for the fixed six-pin display lease.
-- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 41 test IDs, explicit outcomes and evidence kinds.
+- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 48 test IDs, explicit outcomes and evidence kinds.
 - `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
 
 The device screen is landscape 250 × 122 logical pixels; the controller's native 122 × 250 RAM orientation is handled by framebuffer rotation. The companion is portrait.\n\nThese are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
@@ -47,8 +47,8 @@ The device screen is landscape 250 × 122 logical pixels; the controller's nativ
 2. Scheduler/IPC round trip.
 3. SRAM bounded scratch and walking-bit test.
 4. Read-only RRAM/image evidence.
-5. TRNG availability and documented health status.
-6. Hash, HMAC, AES and public-key known-answer tests, only where an actual driver exposes the algorithm.
+5. TRNG availability, bounded output handling and documented health/status reporting (no entropy-quality claim).
+6. Separate SHA-256/hash, HMAC-SHA256, AES, Ed25519/public-key and modular-arithmetic known-answer tests, only where the exact Xous build exposes a supported hardware API; use published vectors and disposable public test material.
 7. BIO core 0–3 and FIFO 0–3 tests.
 8. Peripheral uDMA, BIO BDMA and resource-release checks.
 9. Read-only security status and firmware identity.
@@ -142,3 +142,9 @@ The silicon test plan explicitly includes:
 - Four BIO cores, four FIFO queues, peripheral uDMA, BIO BDMA and SCE DMA only if exposed.
 - Read-only security/firmware identity and process-isolation smoke tests.
 These must be real device-side tests using supported services and drivers. The current `diagnostics.rs` identifiers and report model are only inventory/reporting infrastructure; they do not implement or pass these hardware tests. No raw entropy, key slots, arbitrary memory, destructive RRAM/security operations or production wallet keys.
+
+
+## Explicit display orientation and silicon coverage correction — 2026-12-05
+The device panel UI remains **horizontal / landscape 250×122**. `display.rs` already exposes 250×122 logical coordinates and rotates them into the controller's native 122×250 packed RAM; do not change this into a portrait UI. The companion client is portrait only. Existing corner/rotation tests validate the coordinate transform in host logic; the physical screen orientation still needs the Xous renderer test on the actual panel.
+
+The report inventory now has 48 distinct IDs, including TRNG availability, bounded output and documented health status; hash/SHA-256, HMAC-SHA256, AES, Ed25519/public-key and modular-arithmetic KATs; SCE DMA; four BIO cores/FIFOs; uDMA and BIO BDMA. These IDs are not implementations. The Xous/HAL driver and algorithm inventory must be inspected for the selected silicon stepping. Unsupported paths report UNAVAILABLE. Statistical tests are anomaly detection only; KATs verify only the exposed operation/path and are not a security certification.
