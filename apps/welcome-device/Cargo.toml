@@ -14,7 +14,7 @@ baobab-welcome = { path = "../welcome" }
 # Every Xous source dependency is pinned to the same kernel/API revision.
 bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
 bao1x-hal = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", default-features = false, features = ["std", "board-dabao"] }
-blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9" }
+blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["bao1x", "emoji"] }
 utralib = { version = "0.1.27", default-features = false, features = ["bao1x"] }
 
 xous = "0.9.70"
