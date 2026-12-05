@@ -208,3 +208,21 @@ Packaging refinement: the pinned xtask parser accepts BinaryFile cratespecs but 
 Reviewed the exact MicroPython tests and found/corrected the Rust framebuffer pixel packing to `MONO_HLSB` LSB-first, while keeping SPI bytes MSB-first. Corrected padding bits and tests. Rust refresh policy now includes 180s normal F7 cooldown, FC idle waits + required post-write, and forced F7 after five consecutive partial/fast updates. Added visual smoke pattern and console-triggered white/black/graphics F7 tests.
 
 Added a Welcome IPC control server for status/diagnostics/retry. Source-controlled Xous console overlay restores `app`, `epaper`, `buttons`, and `haptic` commands; console boot checkpoints are added. `app start welcome` activates an already resident process by IPC; it does not spawn a new binary. Advanced MicroPython readback (PC2 input turnaround, 0x27 read, plane selector 0x41), RAM exhaustive/wipe and secure-clean remain unported and are explicitly not claimed.
+
+### Clean target-build verification — 2026-12-05 12:15 UTC
+
+GitHub Actions run 93 passed on source commit `4d1cbda07347b783523fc0b85f7fded264a82e38`:
+
+- Portable `baobab-welcome` host tests: **85 passed, 0 failed**.
+- Clean Xous target build against pinned `betrusted-io/xous-core` revision `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`: passed.
+- Console overlay applied to a clean checkout and compiled with `debug-boot` enabled by its development default feature.
+- Combined detached app inventory: PID 1 `dabao-console`, PID 2 `baobab-welcome-device`.
+- Combined `apps.uf2`, `xous.uf2`, `loader.uf2` candidate checksum verification: passed.
+- Original loader comparison: identical to known-good loader (do not reflash loader).
+- GitHub Actions artifact: `baobab-welcome-device-4d1cbda07347b783523fc0b85f7fded264a82e38`, run 93.
+
+The clean target build is now verified, but this revision has **not yet been flashed or physically tested**. The previous physical run demonstrated that Welcome launches and reaches its control loop, but the first e-paper present timed out. The new BIO FIFO/BUSY instrumentation and retryable control endpoint must now be exercised on hardware.
+
+The console command set in this development image is `app`, `epaper`, `buttons`, and `haptic`, in addition to upstream commands. `app start welcome` is an explicit IPC activation/recovery request to the resident Welcome process; it is not arbitrary dynamic process creation.
+
+Remaining e-paper qualification gaps: PC2 bidirectional RAM readback, exhaustive 0x24/0x26 plane verification, controller RAM wipe verification, and production `secure_clean()` are not implemented in this Rust transport. No security-sensitive content may be treated as securely erased. Button matrix and DRV2605L commands are restored in the console, but their operation has not been revalidated in this new combined firmware image. The trusted multi-client display service and exclusive PB2/PB3/PB4 pin ownership remain outstanding.
