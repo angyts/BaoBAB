@@ -296,7 +296,7 @@ fn draw_hline(frame: &mut Framebuffer, y: i32, x0: i32, x1: i32, color: Color) {
 pub fn render_ghost_pattern<F: GlyphSource>(font:&F,frame:&mut Framebuffer,index:u8) {
     frame.clear(Color::White);
     draw_text(frame,font,8,5,"GHOST TEST",TextStyle::Friendly,2);
-    let mut digits=[0u8;4];
+    let mut digits=[0u8;10];
     draw_text(frame,font,214,5,decimal_u32(index as u32,&mut digits),TextStyle::Monospace,1);
     for i in 0..6 {
         let x=8+i*40;
@@ -397,6 +397,7 @@ pub fn render_walking_bird<F: GlyphSource>(font:&F, frame:&mut Framebuffer, x:i3
 mod tests {
     use super::*;
     use crate::display::{FrameTracker, FRAME_BYTES};
+    use std::vec::Vec;
 
     struct TestFont;
 
