@@ -120,7 +120,9 @@ pub struct SystemInfoSnapshot<'a> {
     pub signature_status: InfoField<&'static str>,
 }
 
-impl SystemInfoSnapshot<'_> {
+impl<'a> SystemInfoSnapshot<'a> {
+    /// Create an empty snapshot. All fields remain Unknown until populated
+    /// from a supported device/build metadata source.
     pub const fn empty() -> Self {
         Self {
             device_name: InfoField::unknown(),
@@ -137,6 +139,15 @@ impl SystemInfoSnapshot<'_> {
             signature_status: InfoField::unknown(),
         }
     }
+    pub fn set_xous_version(&mut self, version: &'a str) {
+        self.xous_version = InfoField::build_metadata(version);
+    }
+
+    pub fn set_welcome_version(&mut self, version: &'a str) {
+        self.welcome_version = InfoField::build_metadata(version);
+    }
+
+
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +225,15 @@ mod tests {
         assert_eq!(SystemInfoPage::Device.next(), SystemInfoPage::Software);
         assert_eq!(SystemInfoPage::Software.next(), SystemInfoPage::MemoryAndProvenance);
         assert_eq!(SystemInfoPage::MemoryAndProvenance.next(), SystemInfoPage::Device);
+    }
+
+    #[test]
+    fn runtime_version_string_can_be_borrowed_and_is_build_metadata() {
+        let runtime_version = String::from("v0.9.0-test");
+        let mut info = SystemInfoSnapshot::empty();
+        info.set_xous_version(runtime_version.as_str());
+        assert_eq!(info.xous_version.value, InfoValue::Known("v0.9.0-test"));
+        assert_eq!(info.xous_version.provenance, Provenance::BuildMetadata);
     }
 
     #[test]
