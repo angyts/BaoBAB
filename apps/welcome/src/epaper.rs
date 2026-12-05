@@ -55,6 +55,8 @@ pub trait Transport {
     fn hardware_reset(&mut self) -> Result<(), TransportError>;
     fn wait_idle(&mut self) -> Result<(), TransportError>;
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError>;
+    /// Power-off mode permits a missing short BUSY assertion, but still waits for release.
+    fn wait_busy_release(&mut self) -> Result<(), TransportError> { self.wait_busy_cycle() }
     /// Wait until the 180-second normal-refresh interval has elapsed. Mock transports may no-op.
     fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
     /// Record a normal F7 refresh only after strict BUSY assertion and release succeeded.
