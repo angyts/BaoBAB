@@ -361,8 +361,8 @@ fn main() -> ! {
                 // Five FC updates are the qualified maximum before the next F7.
                 if !failed {
                     framebuffer.clear(Color::White);
-                    for (x,y) in [(4,4),(216,4),(4,92),(216,92)] {
-                        framebuffer.fill_rect(x,y,22,22,Color::Black);
+                    for (x,y) in [(-10,-10),(240,-10),(-10,112),(240,112)] {
+                        framebuffer.fill_rect(x,y,20,20,Color::Black);
                     }
                     let started=ticktimer.elapsed_ms();
                     match active.present(&framebuffer,&mut scratch) {
@@ -385,7 +385,7 @@ fn main() -> ! {
                     render_walking_bird(&font,&mut framebuffer,100,0);
                     let started=ticktimer.elapsed_ms();
                     match active.present(&framebuffer,&mut scratch) {
-                        Ok(outcome)=>log::info!("[WELCOME-TEST] final-FC-ghost/graphics-pattern elapsed_ms={} outcome={:?}",ticktimer.elapsed_ms().saturating_sub(started),outcome),
+                        Ok(outcome)=>log::info!("[WELCOME-TEST] final-FC walking-bird graphics pattern elapsed_ms={} outcome={:?}",ticktimer.elapsed_ms().saturating_sub(started),outcome),
                         Err(error)=>{log::error!("[WELCOME-TEST] final FC pattern FAILED: {:?}",error);failed=true;}
                     }
                 }
