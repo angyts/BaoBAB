@@ -146,3 +146,16 @@ All links are pinned to the inspected Xous revision:
 - [BIO library guidance](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bio-lib/README.md)
 - [BIO service](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/services/bao1x-hal-service/src/servers/bio.rs)
 - [SPIM HAL](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/udma/spim.rs)
+
+
+
+## Authoritative wiring-plan reconciliation — 2026-12-05
+This document's transport discussion must be read together with the current source of truth: hardware/WIRING_PLAN.md, especially its first section, **Current physical prototype — confirmed 2026-12-04**. That section supersedes the historical Waveshare HAT pin table. The current physical assembly is the blue Chinese V1.5 24-pin FPC adapter, not the Raspberry Pi 40-pin HAT wiring.
+
+Current display wiring is fixed: PC0/SCK (Dabao physical 14), PC2/bidirectional SDA/DIN (physical 11), PC3/CS1 (physical 10), PB2/DC (31), PB3/RESET (32), PB4/BUSY (34), 3V3 (36), GND (3); CS2 is unconnected. Use 3.3 V only. PC2 and PC3 are exclusively reserved for the display; isolate any joystick/button connections on those pads. Do not use the historical joystick matrix unchanged. PC1 is unused MISO in the MicroPython SoftSPI baseline; the existing console Xous PC1 MOSI/SPIM2 code is incompatible and is not a porting baseline.
+
+The current audio wiring uses PC8/BIO24 (DIN), PC10/BIO26 (LRC) and PC11/BIO27 (BCLK). The local I2S pin-audit resource claim [24,26,27] therefore does not overlap the display's candidate BIO bits [16,18,19]. This is based on the current wiring plan and inspected BIO pin mapping; still verify runtime resource claims and pin mux in the exact local checkout before allocating. PB2/PB3/PB4 remain IOX-controlled initially; do not infer their BIO mapping because the inspected Xous helpers disagree.
+
+For display protocol behavior, follow the later DISPLAY_HANDOFF.md and EPAPER_HANDOFF.md: the earlier qualification's failed FF regional experiments are superseded by the later bounded FC regional sequence with the post-activation 0x24 rewrite. The physical Xous transport remains unverified. Keep the known-good MicroPython SoftSPI mode-0, MSB-first, 100 kHz baseline as reference; 500 kHz was also visually qualified. PC2 must be released to input before read clocks; sample while SCK high before falling edge; restore output only after CS is high.
+
+The recommended port sequence is now explicit: (1) preserve local Xous work; (2) use Xous-managed IOX/GPIO to reproduce the proven PC2 SoftSPI baseline first, not SPIM2 PC1; (3) qualify command/data/CS, BUSY and bidirectional RAM readback; (4) benchmark BIO acceleration using resource-manager claims for a core, required FIFOs and pins 16/18/19, without changing physical wiring; (5) keep PB control pins on IOX until mapping is resolved. Do not write a BIO program or configure pins until conflicts are checked and the user has reviewed the proposed allocation.
