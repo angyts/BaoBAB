@@ -38,7 +38,7 @@ jobs:
           git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
           git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
           test -z "$(git -C ../xous-core-clean status --porcelain)"
-      - name: Build clean kernel, Welcome ELF and candidate UF2 images
+      - name: Build clean kernel and combined console + Welcome detached-app image
         run: bash apps/welcome-device/build-clean.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -47,4 +47,5 @@ jobs:
             apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
             apps/welcome-device/candidate/
             apps/welcome-device/candidate-SHA256SUMS.txt
+            apps/welcome-device/candidate-BUILD-INFO.txt
           if-no-files-found: error
