@@ -4,6 +4,7 @@
 //! No host command can mark a test as passed.
 
 pub mod display;
+pub mod epaper;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
