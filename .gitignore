@@ -25,3 +25,7 @@ anvil-state/
 .DS_Store
 .idea/
 .vscode/
+
+# Generated standalone Xous Welcome build artifacts
+apps/welcome-device/apps.uf2
+apps/welcome-device/candidate-SHA256SUMS.txt
