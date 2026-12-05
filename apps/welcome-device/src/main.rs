@@ -17,7 +17,7 @@ use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_panel_smoke_pattern, render_system_info, GlyphBitmap, GlyphSource, TextStyle,
+    render_system_info, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use gpio_spi::GpioSpiIo;
@@ -384,28 +384,25 @@ fn main() -> ! {
                 }
             }
             CONTROL_SECURE_CLEAN => {
-                if let Err(error)=ensure_display(&mut display) {
-                    last_error_code=transport_error_code(error);
-                    xous::return_scalar2(message.sender,0,last_error_code<<24)
-                        .expect("Could not return secure-clean transport error");
-                    continue;
-                }
-                log::warn!("[WELCOME-CLEAN] explicit secure_clean requested; dummy display content only");
-                let mut readback=[0u8;FRAME_BYTES+1];
-                let active=display.as_mut().unwrap();
-                let result=active.secure_clean(&mut framebuffer,&mut scratch,&mut readback);
-                match result {
-                    Ok(())=>{
-                        last_error_code=0;
-                        log::info!("[WELCOME-CLEAN] SECURE CLEAN PASS: black/white F7, both RAM planes verified, host buffers zeroized, power-off complete");
-                    }
-                    Err(error)=>{
-                        last_error_code=display_error_code(error);
-                        log::error!("[WELCOME-CLEAN] SECURE CLEAN FAILED; service fault latched: {:?}",error);
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    log::warn!("[WELCOME-CLEAN] explicit secure_clean requested; dummy display content only");
+                    match test_runner::run_secure_clean(display.as_mut().unwrap(), &mut framebuffer, &mut scratch) {
+                        Ok(()) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-CLEAN] SECURE CLEAN PASS: black/white F7, both RAM planes verified, host buffers zeroized, power-off complete");
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-CLEAN] SECURE CLEAN FAILED; service fault latched: {:?}", error);
+                        }
                     }
                 }
-                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
-                    .expect("Could not return secure-clean result");
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] secure-clean reply failed: {:?}", reply_error);
+                }
             }
             CONTROL_FF_TEST => {
                 if let Err(error) = ensure_display(&mut display) {
@@ -468,21 +465,37 @@ fn main() -> ! {
                 }
             }
             CONTROL_SELFTEST => {
-                let scalar = message.body.scalar_message().expect("e-paper selftest expects scalar arguments");
-                match scalar.arg1 {
-                    0 => {
-                        log::warn!("[WELCOME-SELFTEST] explicit full-white F7 test requested");
-                        framebuffer.clear(Color::White);
-                    }
-                    1 => {
-                        log::warn!("[WELCOME-SELFTEST] explicit full-black F7 test requested");
-                        framebuffer.clear(Color::Black);
-                    }
-                    2 => {
-                        log::warn!("[WELCOME-SELFTEST] explicit Hello World/rectangle/diagonal F7 test requested");
-                        render_panel_smoke_pattern(&font, &mut framebuffer);
-                    }
+                let test_id = match message.body.scalar_message() {
+                    Some(scalar) if scalar.arg1 <= 2 => scalar.arg1,
                     _ => {
+                        if let Err(reply_error) = xous::return_scalar2(message.sender, usize::MAX, 0) {
+                            log::warn!("[WELCOME-CONTROL] invalid selftest reply failed: {:?}", reply_error);
+                        }
+                        continue;
+                    }
+                };
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_visual_selftest(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, test_id,
+                    ) {
+                        Ok(()) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-SELFTEST] visual pattern {} completed", test_id);
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-SELFTEST] visual pattern {} failed: {:?}", test_id, error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] selftest reply failed: {:?}", reply_error);
+                }
+            }
+            _ => {
                         xous::return_scalar2(message.sender, usize::MAX, 0)
                             .expect("Could not return invalid selftest request");
                         continue;
