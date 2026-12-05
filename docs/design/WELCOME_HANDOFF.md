@@ -139,3 +139,12 @@ Key findings: Xous already has a BIO service, resource manager, BioResources/Bio
 Critical finding: inspected Xous source contains inconsistent PB-to-BIO mapping helpers (`bio_bit_to_port_and_pin` uses direct PB mapping, while `port_and_pin_to_bio_bit` and `Iox::set_bio_bit_from_port_and_pin` reverse PB bits; `set_ports_from_bio_bitmask` is direct). Do not map PB control pins to BIO until resolved against RTL and verified on board. Hardware SPI2 MOSI PC1 remains incompatible with current PC2 bidirectional wiring. BUSY waits must be bounded and scheduler-friendly, not tight application spin loops.
 
 No Xous source or firmware has been modified. Before writing the transport, inspect the user's exact local xous-core checkout and uncommitted work, pin ownership, audio/button/joystick conflicts, and local HAL/BIO API changes. Do not reset/clean the checkout or flash firmware.
+
+
+
+## Authoritative wiring correction — 2026-12-05
+The owner explicitly directed that hardware/WIRING_PLAN.md and the latest display notes govern all display work. Its first section, **Current physical prototype — confirmed 2026-12-04**, supersedes historical HAT/SPIM2 tables. Current display pins: PC0 SCK, PC2 bidirectional SDA/DIN, PC3 CS1, PB2 DC, PB3 RESET, PB4 BUSY, 3V3 and GND; CS2 unconnected, 3.3 V only. PC2 and PC3 are exclusively reserved for display; isolate any joystick/button wires sharing them. Historical joystick matrix and PC1 MOSI code must not be reused. The console PC1/SPIM2 attempt is incompatible with this assembly; MicroPython SoftSPI PC2 is the known-good reference.
+
+Audio uses PC8/BIO24, PC10/BIO26 and PC11/BIO27. The local I2S pin audit claims BIO24/26/27, which is distinct from candidate display BIO16/18/19. Still verify exact resource-manager claims and pinmux in local Xous before use. Keep PB2/PB3/PB4 on IOX pending resolution of inconsistent PB-to-BIO mapping helpers.
+
+For panel behavior, later DISPLAY_HANDOFF.md and EPAPER_HANDOFF.md supersede the earlier QUALIFICATION_2026-12-04.md statement that regional updates should be disabled: bounded FC regional updates with the post-activation 0x24 rewrite subsequently passed. Preserve the PC2 bidirectional read protocol and BUSY rules documented in those handoffs. First Xous port should reproduce the MicroPython SoftSPI baseline using PC2, then separately benchmark BIO acceleration. Do not use hardware SPIM2 PC1 or modify physical wiring.
