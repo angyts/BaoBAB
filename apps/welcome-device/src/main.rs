@@ -42,6 +42,8 @@ const CONTROL_SECURE_CLEAN: usize = 12;
 const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
+const CONTROL_BIO_TEST: usize = 14;
+const CONTROL_GPIO_TEST: usize = 15;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -96,6 +98,41 @@ fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
     let io = DisplayIo::bio(ticktimer)?;
     log::info!("[WELCOME] selected BIO FIFO-backed SPI transport");
     Ok(DisplayService::new(SoftSpiTransport::new(io)))
+}
+
+fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
+    if let Some(mut old) = display.take() {
+        if old.controller().state() == ControllerState::Ready {
+            if let Err(error) = old.controller_mut().power_off_and_sleep() {
+                log::warn!("[WELCOME-BIO] previous GPIO display power-off failed before transport switch: {:?}", error);
+            }
+        }
+        drop(old);
+    }
+    match create_bio_display() {
+        Ok(next) => { *display = Some(next); Ok(()) }
+        Err(error) => {
+            log::error!("[WELCOME-BIO] BIO transport creation failed; restoring GPIO fallback: {:?}", error);
+            match create_display() {
+                Ok(fallback) => *display = Some(fallback),
+                Err(fallback_error) => log::error!("[WELCOME-BIO] GPIO fallback creation also failed: {:?}", fallback_error),
+            }
+            Err(error)
+        }
+    }
+}
+
+fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
+    if let Some(mut old) = display.take() {
+        if old.controller().state() == ControllerState::Ready {
+            if let Err(error) = old.controller_mut().power_off_and_sleep() {
+                log::warn!("[WELCOME-GPIO] previous BIO display power-off failed before fallback: {:?}", error);
+            }
+        }
+        drop(old);
+    }
+    *display = Some(create_display()?);
+    Ok(())
 }
 
 fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
@@ -467,6 +504,42 @@ fn main() -> ! {
                 if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
                     log::warn!("[WELCOME-CONTROL] RAM-test reply failed: {:?}", reply_error);
                 }
+            }
+            CONTROL_BIO_TEST => {
+                match replace_with_bio(&mut display) {
+                    Ok(()) => {
+                        log::warn!("[WELCOME-BIO-TEST] switched to experimental BIO 500kHz backend");
+                        match test_runner::run_bio_performance_test(
+                            display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, &ticktimer,
+                        ) {
+                            Ok((average, maximum)) => {
+                                last_error_code = 0;
+                                log::info!("[WELCOME-BIO-TEST] PASS average={} max={} (x100 FPS); BIO backend retained",
+                                    average, maximum);
+                            }
+                            Err(error) => {
+                                last_error_code = display_error_code(error);
+                                log::error!("[WELCOME-BIO-TEST] BIO qualification failed: {:?}; restoring GPIO fallback", error);
+                                if let Err(fallback_error) = replace_with_gpio(&mut display) {
+                                    log::error!("[WELCOME-BIO-TEST] GPIO fallback failed: {:?}", fallback_error);
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        last_error_code = transport_error_code(error);
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                reply_best_effort(message.sender, state, last_error_code);
+            }
+            CONTROL_GPIO_TEST => {
+                match replace_with_gpio(&mut display) {
+                    Ok(()) => { last_error_code = 0; log::info!("[WELCOME-GPIO] GPIO fallback selected"); }
+                    Err(error) => { last_error_code = transport_error_code(error); }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                reply_best_effort(message.sender, state, last_error_code);
             }
             CONTROL_SELFTEST => {
                 let test_id = match message.body.scalar_message() {
