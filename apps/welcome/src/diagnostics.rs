@@ -416,7 +416,7 @@ mod tests {
             TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
             TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
             TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
-            TestId::CryptoAesKat, TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
+            TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
             TestId::SceDma,
         ];
         for id in ids { report.begin(id).unwrap(); }
