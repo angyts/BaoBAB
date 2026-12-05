@@ -11,6 +11,10 @@ pub const FAST_HALF_PERIOD_US: u32 = 1; // 500 kHz candidate; hardware must be r
 pub const DEFAULT_BUSY_TIMEOUT_US: u64 = 30_000_000;
 
 pub trait SoftSpiIo {
+    /// Enforce the panel's documented minimum interval between normal F7 refreshes.
+    fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
+    /// Record completion only after BUSY assertion and release have both succeeded.
+    fn record_normal_refresh_completed(&mut self) {}
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError>;
     fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError>;
     fn set_sck(&mut self, high: bool) -> Result<(), TransportError>;
@@ -144,6 +148,14 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.io.wait_busy_level(false, self.busy_timeout_us)?;
         self.io.delay_us(10_000);
         Ok(())
+    }
+
+    fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> {
+        self.io.wait_normal_refresh_interval()
+    }
+
+    fn record_normal_refresh_completed(&mut self) {
+        self.io.record_normal_refresh_completed();
     }
 
     fn deep_sleep(&mut self) -> Result<(), TransportError> {
