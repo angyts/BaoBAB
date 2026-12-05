@@ -1,0 +1,64 @@
+name: BaoBaB Welcome device build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/welcome/**"
+      - "apps/welcome-device/**"
+      - "Cargo.toml"
+      - ".github/workflows/welcome-device.yml"
+  pull_request:
+    paths:
+      - "apps/welcome/**"
+      - "apps/welcome-device/**"
+      - "Cargo.toml"
+      - ".github/workflows/welcome-device.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run portable Welcome tests
+        run: cargo test -p baobab-welcome
+
+  xous-device:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Checkout pinned Xous source
+        run: |
+          git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
+          git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
+          test -z "$(git -C ../xous-core-clean status --porcelain)"
+      - name: Install pinned Xous compiler toolkit
+        working-directory: ../xous-core-clean
+        run: cargo xtask install-toolkit
+      - name: Install Xous UF2 packaging tool
+        run: cargo install xous-tools
+      - name: Build standalone Welcome ELF
+        working-directory: apps/welcome-device
+        run: cargo build --release --target riscv32imac-unknown-xous-elf
+      - name: Package standalone application UF2
+        working-directory: apps/welcome-device
+        run: xous-app-uf2 --elf target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
+      - name: Record candidate checksums
+        working-directory: apps/welcome-device
+        run: |
+          shasum -a 256 target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device apps.uf2 > candidate-SHA256SUMS.txt
+          cat candidate-SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baobab-welcome-device-\${{ github.sha }}
+          path: |
+            apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
+            apps/welcome-device/apps.uf2
+            apps/welcome-device/candidate-SHA256SUMS.txt
+          if-no-files-found: error
