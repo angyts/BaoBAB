@@ -266,6 +266,15 @@ impl BioSpiIo {
         })
     }
 
+    /// Read-only diagnostic snapshot. No pins are reconfigured and no FIFO
+    /// data is consumed, so the console can inspect a failed display safely.
+    pub fn diagnostics(&self) -> (bool, u32, u32) {
+        let busy_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
+        let tx_level = self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL1);
+        let rx_level = self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2);
+        (busy_high, tx_level, rx_level)
+    }
+
     fn wait_bio_completion(&mut self) -> Result<(), TransportError> {
         self.bio_completion_sequence = self.bio_completion_sequence.saturating_add(1);
         let sequence = self.bio_completion_sequence;
