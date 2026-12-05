@@ -30,7 +30,7 @@ pub enum TextStyle {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct GlyphBitmap<'a> {
+pub struct GlyphBitmap {
     /// Number of visible columns, from 1 to 16.
     pub width: u8,
     /// Number of visible rows, from 1 to 16.
@@ -38,14 +38,14 @@ pub struct GlyphBitmap<'a> {
     /// Horizontal cursor advance, including any desired spacing.
     pub advance: u8,
     /// One u16 per row; bit 15 is the leftmost pixel.
-    pub rows: &'a [u16],
+    pub rows: [u16; 16],
 }
 
 /// Adapter boundary for a real font. The Xous implementation should source
 /// glyphs from blitstr2; a Patrick Hand asset can be added without changing
 /// screen layout or the framebuffer.
 pub trait GlyphSource {
-    fn glyph(&self, ch: char, style: TextStyle) -> Option<GlyphBitmap<'_>>;
+    fn glyph(&self, ch: char, style: TextStyle) -> Option<GlyphBitmap>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,7 +234,7 @@ pub fn draw_text<F: GlyphSource>(
             cursor_x += 4 * scale as i32;
             continue;
         };
-        if glyph.width == 0 || glyph.width > 16 || glyph.height == 0 || glyph.height > 16 || glyph.rows.len() < glyph.height as usize {
+        if glyph.width == 0 || glyph.width > 16 || glyph.height == 0 || glyph.height > 16 {
             cursor_x = cursor_x.saturating_add(glyph.advance as i32 * scale as i32);
             continue;
         }
@@ -273,22 +273,28 @@ mod tests {
     use crate::display::{FrameTracker, FRAME_BYTES};
 
     struct TestFont;
-    const GLYPH_ROWS: [u16; 5] = [
-        0b1110_0000_0000_0000,
-        0b1010_0000_0000_0000,
-        0b1110_0000_0000_0000,
-        0b1010_0000_0000_0000,
-        0b1010_0000_0000_0000,
-    ];
+
+    fn test_glyph(width: u8, height: u8, advance: u8, rows5: [u16; 5]) -> GlyphBitmap {
+        let mut rows = [0u16; 16];
+        rows[..5].copy_from_slice(&rows5);
+        GlyphBitmap { width, height, advance, rows }
+    }
+
     impl GlyphSource for TestFont {
-        fn glyph(&self, ch: char, _style: TextStyle) -> Option<GlyphBitmap<'_>> {
+        fn glyph(&self, ch: char, _style: TextStyle) -> Option<GlyphBitmap> {
+            let rows = [
+                0b1110_0000_0000_0000,
+                0b1010_0000_0000_0000,
+                0b1110_0000_0000_0000,
+                0b1010_0000_0000_0000,
+                0b1010_0000_0000_0000,
+            ];
             if ch == '!' {
-                return Some(GlyphBitmap { width: 17, height: 5, advance: 18, rows: &GLYPH_ROWS });
-            }
-            if ch == ' ' {
-                Some(GlyphBitmap { width: 1, height: 5, advance: 3, rows: &[0; 5] })
+                Some(test_glyph(17, 5, 18, rows))
+            } else if ch == ' ' {
+                Some(test_glyph(1, 5, 3, [0; 5]))
             } else {
-                Some(GlyphBitmap { width: 3, height: 5, advance: 4, rows: &GLYPH_ROWS })
+                Some(test_glyph(3, 5, 4, rows))
             }
         }
     }
