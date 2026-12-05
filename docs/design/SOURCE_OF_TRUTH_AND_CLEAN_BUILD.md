@@ -103,3 +103,12 @@ For each candidate build, record:
 - Physical test result and serial boot log reference.
 
 A successful host test is not evidence of a successful target build. A successful target build is not evidence of successful physical display operation.
+
+
+
+
+## 8. Current standalone Welcome candidate
+
+A target-specific executable candidate now exists at `apps/welcome-device/`. The portable `apps/welcome` crate remains a library. The executable is pinned to Xous Core `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9` and uses the existing HAL BIO service for bulk SoftSPI on PC0/PC2/PC3, plus IoxHal for PB2/PB3/PB4. See [apps/welcome-device/README.md](../../apps/welcome-device/README.md).
+
+This is not yet a verified target build. The first build must be run from a clean checkout with `bash apps/welcome-device/build-clean.sh`. The resulting ELF and `apps.uf2` must be hashed and checked for a unique Welcome marker. Do not flash until target compilation succeeds and the running kernel/service ABI is confirmed. The MVP lacks a general IOX lease for PB2/PB3/PB4, PC2 RAM readback, button navigation and Patrick Hand; it is a single-app bring-up candidate, not the final multi-app trusted display service.
