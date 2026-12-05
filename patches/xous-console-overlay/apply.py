@@ -201,7 +201,7 @@ def apply_overlay():
     MAIN.write_text(main)
 
     manifest = MANIFEST.read_text()
-    default_line = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
+    default_line = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
     if default_line not in manifest:
         raise SystemExit("Pinned console Cargo.toml feature table differs from expected upstream source.")
     manifest = manifest.replace(default_line, default_line + '\ndebug-boot = []', 1)
