@@ -1,3 +1,4 @@
+use zeroize::Zeroize;
 //! Pure, allocation-free framebuffer geometry for the BaoBaB 122x250 e-paper panel.
 //!
 //! Storage follows the native controller orientation: 122 visible bits per row,
@@ -95,6 +96,12 @@ impl Framebuffer {
     pub fn clear(&mut self, color: Color) {
         self.bytes.fill(if color == Color::White { 0xff } else { 0x00 });
         self.canonicalize_padding();
+    }
+
+    /// Compiler-resistant zeroization for sensitive display contents.
+    /// Unlike clear(), this writes literal zero bytes and does not canonicalize padding.
+    pub fn zeroize(&mut self) {
+        self.bytes.zeroize();
     }
 
     /// Return the packed native framebuffer. Padding bits are always white.
