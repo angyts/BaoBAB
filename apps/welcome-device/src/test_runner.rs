@@ -1,0 +1,303 @@
+//! Explicit, bounded e-paper and button qualification routines.
+//!
+//! Keep hardware tests out of the Xous control-loop dispatcher. Each routine
+//! owns one test sequence, returns a structured error, and never sends IPC to
+//! the Welcome server itself. The caller owns the single reply to the original
+//! console request.
+use crate::button_matrix::{self, ButtonMatrix, Debouncer};
+use crate::{BlitstrGlyphs, WelcomeDisplay};
+use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
+use baobab_welcome::display_service::{DisplayServiceError, PresentOutcome};
+use baobab_welcome::epaper::{ControllerState, Transport};
+use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
+use baobab_welcome::system_info_view::{
+    render_button_test, render_fps_result, render_ghost_pattern, render_system_info,
+    render_walking_bird, GlyphSource,
+};
+use ticktimer::Ticktimer;
+
+fn ensure_ready<T: Transport>(
+    display: &mut WelcomeDisplay,
+    framebuffer: &Framebuffer,
+    scratch: &mut [u8],
+) -> Result<(), DisplayServiceError> {
+    if display.controller().state() != ControllerState::Ready || !display.tracker_is_valid() {
+        let outcome = display.present(framebuffer, scratch)?;
+        log::info!("[WELCOME-TEST] established display base: {:?}", outcome);
+    }
+    Ok(())
+}
+
+pub fn run_animation_benchmark(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    timer: &Ticktimer,
+) -> Result<(u32, u32), DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    log::warn!("[WELCOME-FPS] starting bounded four-frame walking-bird benchmark");
+    let mut elapsed_total = 0u64;
+    let mut fastest_ms = u64::MAX;
+    let mut completed = 0u32;
+    for frame_no in 0..4u8 {
+        render_walking_bird(font, framebuffer, 12 + frame_no as i32 * 48, frame_no);
+        let started = timer.elapsed_ms();
+        let result = display.present(framebuffer, scratch);
+        let elapsed = timer.elapsed_ms().saturating_sub(started).max(1);
+        match result {
+            Ok(outcome) => {
+                completed += 1;
+                elapsed_total += elapsed;
+                fastest_ms = core::cmp::min(fastest_ms, elapsed);
+                log::info!("[WELCOME-FPS] frame={} refresh_ms={} outcome={:?} instantaneous_fps_x100={}",
+                    frame_no, elapsed, outcome, 100_000 / elapsed);
+            }
+            Err(error) => {
+                log::error!("[WELCOME-FPS] frame {} failed: {:?}", frame_no, error);
+                return Err(error);
+            }
+        }
+    }
+    if completed == 0 { return Err(DisplayServiceError::ScratchTooSmall); }
+    let average_x100 = (completed as u64 * 100_000 / elapsed_total.max(1)) as u32;
+    let maximum_x100 = (100_000 / fastest_ms.max(1)) as u32;
+    log::info!("[WELCOME-FPS] frames={} total_ms={} average_fps_x100={} max_observed_fps_x100={}",
+        completed, elapsed_total, average_x100, maximum_x100);
+    render_fps_result(font, framebuffer, average_x100, maximum_x100);
+    let result = display.present(framebuffer, scratch)?;
+    log::info!("[WELCOME-FPS] result screen present={:?}; leaving panel awake for next test", result);
+    Ok((average_x100, maximum_x100))
+}
+
+/// The main explicit qualification run. Normal F7 cooldown is not weakened:
+/// the suite uses opt-in D7 full-screen diagnostic refreshes and the qualified
+/// FC regional path instead of forcing repeated F7 refreshes.
+pub fn run_display_suite(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    timer: &Ticktimer,
+    run_animation: bool,
+) -> Result<Option<(u32, u32)>, DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    log::warn!("[WELCOME-TEST] display suite: D7 full-screen diagnostics + FC regions; normal F7 cooldown unchanged");
+
+    framebuffer.clear(Color::White);
+    let started = timer.elapsed_ms();
+    display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-TEST] full-white D7 elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
+
+    framebuffer.clear(Color::Black);
+    let started = timer.elapsed_ms();
+    display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-TEST] full-black D7 elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
+
+    // The next four updates exercise clipping and regional movement. The
+    // D7 full-screen base reset the partial budget, so no hidden F7 is needed.
+    framebuffer.clear(Color::White);
+    for (x, y) in [(-10, -10), (240, -10), (-10, 112), (240, 112)] {
+        framebuffer.fill_rect(x, y, 20, 20, Color::Black);
+    }
+    let started = timer.elapsed_ms();
+    let outcome = display.present(framebuffer, scratch)?;
+    log::info!("[WELCOME-TEST] clipping/four-corner edge pattern elapsed_ms={} outcome={:?}",
+        timer.elapsed_ms().saturating_sub(started), outcome);
+
+    for (index, x) in [24, 128].iter().copied().enumerate() {
+        framebuffer.clear(Color::White);
+        framebuffer.fill_rect(x, 48, 24, 24, Color::Black);
+        let started = timer.elapsed_ms();
+        let outcome = display.present(framebuffer, scratch)?;
+        log::info!("[WELCOME-TEST] regional-square step={} x={} elapsed_ms={} outcome={:?}",
+            index, x, timer.elapsed_ms().saturating_sub(started), outcome);
+    }
+
+    log::warn!("[WELCOME-RAM] running 8 patterns across both 4000-byte RAM planes");
+    let mut readback = [0u8; FRAME_BYTES + 1];
+    for plane in 0..2u8 {
+        for pattern_id in 0..4u8 {
+            for (index, byte) in scratch[..FRAME_BYTES].iter_mut().enumerate() {
+                *byte = match pattern_id {
+                    0 => 0x00,
+                    1 => 0xff,
+                    2 => if index & 1 == 0 { 0xaa } else { 0x55 },
+                    _ => index as u8,
+                };
+            }
+            let started = timer.elapsed_ms();
+            display.controller_mut()
+                .verify_ram_plane(plane, &scratch[..FRAME_BYTES], &mut readback)
+                .map_err(DisplayServiceError::Controller)?;
+            log::info!("[WELCOME-RAM] plane={} pattern={} PASS elapsed_ms={}",
+                plane, pattern_id, timer.elapsed_ms().saturating_sub(started));
+        }
+    }
+
+    // Restore the exact framebuffer bytes to both controller planes after
+    // diagnostic writes. RAM readback does not refresh the optical panel.
+    for plane in 0..2u8 {
+        display.controller_mut()
+            .verify_ram_plane(plane, framebuffer.as_bytes(), &mut readback)
+            .map_err(DisplayServiceError::Controller)?;
+    }
+    log::info!("[WELCOME-RAM] both planes restored to current framebuffer");
+
+    // Establish a fresh full-screen diagnostic base before the animation.
+    // This keeps the following four frames plus result screen within the
+    // controller's five-partial-update budget.
+    display.present_diagnostic_d7(framebuffer)?;
+    let animation = if run_animation {
+        Some(run_animation_benchmark(display, framebuffer, scratch, font, timer)?)
+    } else {
+        None
+    };
+    log::info!("[WELCOME-TEST] display suite completed successfully");
+    Ok(animation)
+}
+
+pub fn run_ram_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &Framebuffer,
+    scratch: &mut [u8],
+    timer: &Ticktimer,
+) -> Result<usize, DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    let mut readback = [0u8; FRAME_BYTES + 1];
+    let mut passed = 0usize;
+    for plane in 0..2u8 {
+        for pattern_id in 0..4u8 {
+            for (index, byte) in scratch[..FRAME_BYTES].iter_mut().enumerate() {
+                *byte = match pattern_id {
+                    0 => 0x00,
+                    1 => 0xff,
+                    2 => if index & 1 == 0 { 0xaa } else { 0x55 },
+                    _ => index as u8,
+                };
+            }
+            let started = timer.elapsed_ms();
+            display.controller_mut()
+                .verify_ram_plane(plane, &scratch[..FRAME_BYTES], &mut readback)
+                .map_err(DisplayServiceError::Controller)?;
+            passed += 1;
+            log::info!("[WELCOME-RAM] plane={} pattern={} PASS elapsed_ms={}",
+                plane, pattern_id, timer.elapsed_ms().saturating_sub(started));
+        }
+    }
+    for plane in 0..2u8 {
+        display.controller_mut()
+            .verify_ram_plane(plane, framebuffer.as_bytes(), &mut readback)
+            .map_err(DisplayServiceError::Controller)?;
+    }
+    log::info!("[WELCOME-RAM] {}/8 patterns passed; both planes restored", passed);
+    Ok(passed)
+}
+
+pub fn run_button_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    snapshot: &SystemInfoSnapshot<'_>,
+    page: SystemInfoPage,
+    timer: &Ticktimer,
+) -> Result<(), DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    log::warn!("[WELCOME-BUTTONS] bounded 30-second matrix test; no more than four live display updates");
+    let matrix = ButtonMatrix::new();
+    let mut debouncer = Debouncer::new();
+    render_button_test(font, framebuffer, 0, false);
+    if let Err(error) = display.present(framebuffer, scratch) {
+        matrix.release();
+        return Err(error);
+    }
+    let started = timer.elapsed_ms();
+    let mut rendered_updates = 1u8;
+    let mut last_rendered = 0u16;
+    let mut ambiguous_seen = false;
+    while timer.elapsed_ms().saturating_sub(started) < 30_000 {
+        let raw = matrix.scan_raw(timer);
+        let ambiguous = ButtonMatrix::ambiguous(raw);
+        if ambiguous && !ambiguous_seen {
+            log::warn!("[WELCOME-BUTTONS] ambiguous/ghost matrix combination raw=0x{:03x}", raw);
+            ambiguous_seen = true;
+        }
+        if !ambiguous {
+            ambiguous_seen = false;
+            if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
+                log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
+                last_rendered = stable;
+                if rendered_updates < 4 {
+                    render_button_test(font, framebuffer, stable, false);
+                    if let Err(error) = display.present(framebuffer, scratch) {
+                        matrix.release();
+                        return Err(error);
+                    }
+                    rendered_updates += 1;
+                }
+            }
+        } else if last_rendered != u16::MAX {
+            log::warn!("[WELCOME-BUTTONS] ghost/ambiguous sample ignored");
+            last_rendered = u16::MAX;
+        }
+        let _ = timer.sleep_ms(3);
+    }
+    matrix.release();
+    render_system_info(snapshot, page, font, framebuffer);
+    let outcome = display.present(framebuffer, scratch)?;
+    log::info!("[WELCOME-BUTTONS] test ended; information page restored: {:?}", outcome);
+    Ok(())
+}
+
+pub fn run_ghost_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    timer: &Ticktimer,
+) -> Result<(), DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    for pattern in 0..4u8 {
+        render_ghost_pattern(font, framebuffer, pattern);
+        let started = timer.elapsed_ms();
+        let outcome = display.present(framebuffer, scratch)?;
+        log::info!("[WELCOME-GHOST] pattern={} elapsed_ms={} outcome={:?}",
+            pattern, timer.elapsed_ms().saturating_sub(started), outcome);
+    }
+    Ok(())
+}
+
+pub fn run_fast_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    timer: &Ticktimer,
+) -> Result<(), DisplayServiceError> {
+    if display.controller().state() == ControllerState::Ready {
+        display.controller_mut().power_off_and_sleep().map_err(DisplayServiceError::Controller)?;
+        display.invalidate();
+    }
+    let started = timer.elapsed_ms();
+    display.controller_mut().initialize_fast().map_err(DisplayServiceError::Controller)?;
+    log::info!("[WELCOME-FAST] B1/91 initialization elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
+    render_walking_bird(font, framebuffer, 90, 0);
+    let started = timer.elapsed_ms();
+    display.controller_mut().refresh_fast_partial(framebuffer.as_bytes()).map_err(DisplayServiceError::Controller)?;
+    log::info!("[WELCOME-FAST] C7 full-frame partial elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
+    Ok(())
+}
+
+pub fn run_ff_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &Framebuffer,
+    scratch: &mut [u8],
+    timer: &Ticktimer,
+) -> Result<(), DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
+    let started = timer.elapsed_ms();
+    display.controller_mut().refresh_partial_ff(framebuffer.as_bytes()).map_err(DisplayServiceError::Controller)?;
+    log::info!("[WELCOME-FF] reset-based FF full-frame partial elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
+    Ok(())
+}
