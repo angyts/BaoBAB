@@ -159,3 +159,10 @@ Correction: the source-controlled overlay now includes `debug-boot` in the devel
 The MicroPython advanced qualification's `gx_poweroff()` calls `activate(0x83, strict=False)`: it permits the short BUSY assertion pulse to be absent within 20 ms, but if BUSY does assert it still waits for bounded release. The Rust power-off path initially reused the strict physical-refresh BUSY assertion wait. That was not an exact port of the reference behaviour.
 
 Correction: `Controller::power_off_and_sleep()` now calls the transport's `wait_busy_release()` hook, whose BIO implementation uses the 20 ms optional assertion window and bounded release, then retains the required 2-second post-sleep settling delay. Normal F7/FC physical refreshes continue to require strict BUSY assertion and release. Commit: `dd53d1d`.
+
+
+## Build metadata shell script used escaped literal newlines (2026-12-05)
+
+The final candidate metadata block in `apps/welcome-device/build-clean.sh` contained literal backslash-`n` sequences between several `echo` commands. This did not affect the firmware image itself, but it could concatenate the metadata lines and make the build report difficult to parse.
+
+Correction: each metadata field and the process-inventory summary now has its own shell command line. Commit: `8760120`.
