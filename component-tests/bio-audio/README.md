@@ -1,5 +1,8 @@
 # BIO-powered I2S audio experiment (Xous / Dabao)
 
+> **Current release gate (2026-12-05): HOLD.** The MAX98357A Rev. 16 conformance audit is documented in [MAX98357A_REV16_CONFORMANCE_AUDIT.md](MAX98357A_REV16_CONFORMANCE_AUDIT.md). The existing transmitter is an experimental baseline, not a manufacturer-qualified driver. No replacement transmitter should be flashed until the audit's simulator, instruction-cycle, waveform and physical-input gates pass. Divider-derived clock reports and internal BaoScope captures are not external measurements at the amplifier pins.
+
+
 **Audio suite plan:** see [AUDIO_EXPERIMENT_SUITE.md](AUDIO_EXPERIMENT_SUITE.md) for the single-firmware multi-backend test design (BIO I2S, dedicated UDMA I2S, hardware PWM, BIO PWM and GPIO tone). Hardware-incompatible routes are reported as SKIP rather than incorrectly exercised.
 
 **Status (updated 2026-12-01):** clock-only BIO test completed; GPIO pad readback passed 4/4; user reports all three static far-end line-hold voltage checks passed; BIO 440 Hz PCM/FIFO path completed and released resources, but user heard no audible sound at PCM amplitudes 512, 1024, 2048 and 4096. Dynamic I2S waveforms have not been measured. See [RESEARCH_SUMMARY.md](RESEARCH_SUMMARY.md) for the consolidated test ledger and architecture decisions.
