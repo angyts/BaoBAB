@@ -185,3 +185,9 @@ All apps in the detached development image are resident Xous processes started b
 ## Debug logging
 
 The `debug-boot` feature now logs controller stages, command/data transfer summaries, reset transitions, BUSY requested level/initial level/elapsed timeout, BIO FIFO completion tokens/levels, and explicit recovery/selftest requests. The console overlay logs its own startup checkpoints and retains the upstream USB log mirror. Never interpret USB enumeration alone as proof of Xous or app startup.
+
+## Current screen navigation and rendering optimization
+
+The device exposes three System Information pages through the Welcome control endpoint. Until the physical button matrix is integrated into the Welcome event loop, use the retained USB console: `app page next` and `app page prev`. The page change redraws into the existing framebuffer and is submitted through DisplayService, which skips unchanged frames and uses the qualified FC regional path for changed content (with its existing five-update full-refresh budget). The footer labels these console commands; do not claim physical left/right buttons are connected yet.
+
+The renderer avoids a full 250-row padding canonicalization pass after every rectangle and draws glyph pixels directly into the framebuffer. Padding is canonicalized on clear; drawing APIs clip to visible coordinates. These are CPU-side optimizations and have not yet been benchmarked on target. Physical nine-button matrix wiring and a tested scanner exist in `component-tests/buttons`, but safe event-loop integration and ownership arbitration are still outstanding; do not enable the matrix concurrently with another owner of its pins.
