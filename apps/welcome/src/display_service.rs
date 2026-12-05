@@ -106,6 +106,20 @@ impl<T: Transport> DisplayService<T> {
         }
     }
 
+    /// Explicitly reset and re-establish the full F7 base after a latched
+    /// controller fault. Callers must expose this only as a user-invoked
+    /// diagnostic/recovery action, never as an automatic retry loop.
+    pub fn recover(&mut self, frame: &Framebuffer) -> Result<PresentOutcome, DisplayServiceError> {
+        self.controller
+            .recover_and_refresh(frame.as_bytes())
+            .map_err(|error| {
+                self.tracker.invalidate();
+                DisplayServiceError::Controller(error)
+            })?;
+        self.tracker.commit(frame);
+        Ok(PresentOutcome::FullRefresh)
+    }
+
     pub fn into_transport(self) -> T {
         self.controller.into_transport()
     }
