@@ -321,6 +321,24 @@ mod tests {
     }
 
     #[test]
+    fn power_off_busy_wait_tolerates_missing_short_assertion() {
+        let mut io = MockIo::default();
+        io.busy_results = vec![Err(TransportError::BusyTimeout), Ok(())];
+        let mut transport = SoftSpiTransport::new(io);
+        assert_eq!(transport.wait_busy_release(), Ok(()));
+        assert!(transport.io().events.contains(&Event::BusyWait { high: true, timeout_us: 20_000 }));
+        assert!(transport.io().events.contains(&Event::BusyWait { high: false, timeout_us: DEFAULT_BUSY_TIMEOUT_US }));
+        assert_eq!(transport.io().events.last(), Some(&Event::Delay(10_000)));
+    }
+
+    #[test]
+    fn deep_sleep_includes_two_second_panel_settle() {
+        let mut transport = SoftSpiTransport::new(MockIo::default());
+        transport.deep_sleep().unwrap();
+        assert_eq!(transport.io().events.last(), Some(&Event::Delay(2_000_000)));
+    }
+
+    #[test]
     fn invalid_half_period_is_rejected() {
         let mut transport = SoftSpiTransport::new(MockIo::default());
         assert_eq!(transport.set_half_period_us(0), Err(TransportError::Io));
