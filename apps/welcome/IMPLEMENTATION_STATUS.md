@@ -152,3 +152,9 @@ The report inventory now has 47 distinct IDs, including TRNG availability, bound
 
 ### Duplicate diagnostic ID correction — 2026-12-05
 A host build caught a duplicate enum variant: `CryptoAesKat` was already ID 8 and had accidentally been appended again as ID 44. Removed the second declaration and retained ID 8 for compatibility. Audited all 47 remaining `TestId` names and discriminants: no duplicates. The capacity test inventory array still needs to be aligned with the enum (it must list each of the 47 IDs once) before the next run. Current count is 47 distinct variants, not 48.
+
+
+
+
+## TRNG and cryptographic API audit checkpoint — 2026-12-05
+See [TRNG_CRYPTO_API_AUDIT.md](../../docs/design/TRNG_CRYPTO_API_AUDIT.md). Current source audit identifies a working kernel-owned Dabao TRNG plus conditioned ChaCha8 service output, but no implemented Dabao HealthStats/ErrorStats IPC handlers. SCE SHA-256/SHA-512 exists in sha2-bao1x but is documented as machine-mode/single-threaded only; not a direct Welcome API. AES has a Zkn instruction backend gated by services/aes/bao1x; verify the final target feature graph before calling it hardware accelerated. HMAC SCE selectors exist without a complete driver; Vault HMAC/SHA are software. Ed25519 is pure-Rust curve arithmetic with hardware SHA-512 in the boot/security stack; P-256 is software. No safe Xous PKE/modular arithmetic or SCE DMA operation API was identified in this audit. Keep unsupported hardware paths UNAVAILABLE, not PASS.
