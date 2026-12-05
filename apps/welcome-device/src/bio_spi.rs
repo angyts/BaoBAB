@@ -225,7 +225,7 @@ impl BioSpiIo {
             if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS {
                 return Err(TransportError::BusyTimeout);
             }
-            xous::yield_slice();
+            self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
         }
     }
 
