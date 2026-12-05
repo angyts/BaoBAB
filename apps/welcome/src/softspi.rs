@@ -8,6 +8,7 @@ use crate::epaper::{Transport, TransportError};
 
 pub const DEFAULT_HALF_PERIOD_US: u32 = 5; // 100 kHz baseline
 pub const FAST_HALF_PERIOD_US: u32 = 1; // 500 kHz candidate; hardware must be requalified
+pub const DEFAULT_BUSY_ASSERT_TIMEOUT_US: u64 = 2_000_000;
 pub const DEFAULT_BUSY_TIMEOUT_US: u64 = 30_000_000;
 
 pub trait SoftSpiIo {
@@ -54,6 +55,7 @@ pub struct SoftSpiTransport<I> {
     io: I,
     half_period_us: u32,
     busy_timeout_us: u64,
+    busy_assert_timeout_us: u64,
 }
 
 impl<I: SoftSpiIo> SoftSpiTransport<I> {
@@ -62,6 +64,7 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
             io,
             half_period_us: DEFAULT_HALF_PERIOD_US,
             busy_timeout_us: DEFAULT_BUSY_TIMEOUT_US,
+            busy_assert_timeout_us: DEFAULT_BUSY_ASSERT_TIMEOUT_US,
         }
     }
 
@@ -81,6 +84,12 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
             return Err(TransportError::Io);
         }
         self.busy_timeout_us = timeout_us;
+        Ok(())
+    }
+
+    pub fn set_busy_assert_timeout_us(&mut self, timeout_us: u64) -> Result<(), TransportError> {
+        if timeout_us == 0 { return Err(TransportError::Io); }
+        self.busy_assert_timeout_us = timeout_us;
         Ok(())
     }
 
@@ -150,7 +159,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
     /// A physical activation must assert BUSY and then release it. Merely
     /// observing idle before and after is not accepted as a completed refresh.
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
-        self.io.wait_busy_level(true, self.busy_timeout_us)
+        self.io.wait_busy_level(true, self.busy_assert_timeout_us)
             .map_err(|error| if error == TransportError::BusyTimeout { TransportError::ActivationNotObserved } else { error })?;
         self.io.wait_busy_level(false, self.busy_timeout_us)?;
         self.io.delay_us(10_000);
