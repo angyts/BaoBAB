@@ -178,7 +178,10 @@ fi
     echo "Xous commit: $ACTUAL_XOUS_REV"
     echo "Welcome feature: debug-boot"
     echo "Detached apps: dabao-console, baobab-welcome-device"
-    echo "Packaging: xous-create-detached-app + xous-sign-image"\n    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"\n    echo "Console commands: app, epaper, buttons, haptic"\n    echo "Console overlay source: $ROOT/patches/xous-console-overlay"
+    echo "Packaging: xous-create-detached-app + xous-sign-image"
+    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"
+    echo "Console commands: app, epaper, buttons, haptic"
+    echo "Console overlay source: $ROOT/patches/xous-console-overlay"
 } > "$APP_DIR/candidate-BUILD-INFO.txt"
 
 echo
@@ -187,6 +190,7 @@ echo "  loader:   $CANDIDATE_DIR/loader.uf2"
 echo "  Xous:     $CANDIDATE_DIR/xous.uf2"
 echo "  apps:     $CANDIDATE_DIR/apps.uf2 (console + Welcome)"
 echo "  hashes:   $APP_DIR/candidate-SHA256SUMS.txt"
-echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"\necho "  process:  $PROCESS_INVENTORY"
+echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"
+echo "  process:  $PROCESS_INVENTORY"
 echo
 echo "No firmware was flashed."
