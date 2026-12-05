@@ -287,6 +287,10 @@ impl<T: Transport> Controller<T> {
             self.set_full_window()?;
             self.transport.read_register(0x27, readback).map_err(ControllerError::Transport)?;
             if &readback[1..] != pattern { return Err(ControllerError::Transport(TransportError::Io)); }
+            // Leave the controller's RAM read selector in its default plane.
+            self.send_command(0x41)?;
+            self.send_data(&[0])?;
+            self.set_full_window()?;
             Ok(())
         })();
         match result {
