@@ -10,7 +10,6 @@ XOUS_RELEASE_DIR="$XOUS_CORE_DIR/target/$TARGET/release"
 ELF="$APP_DIR/target/$TARGET/release/baobab-welcome-device"
 CANDIDATE_DIR="$APP_DIR/candidate"
 KNOWN_GOOD_BACKUP="${KNOWN_GOOD_BACKUP:-$HOME/Documents/Code/firmware-backups/xous-epaper-v5}"
-APP_SPEC="baobab-welcome-device:$ELF"
 
 if [[ ! -d "$XOUS_CORE_DIR/.git" ]]; then
     echo "Missing clean Xous checkout: $XOUS_CORE_DIR" >&2
@@ -56,17 +55,11 @@ if [[ ! -f "$ELF" ]]; then
     exit 1
 fi
 
-echo "=== Build the official Dabao detached-app image ==="
-echo "Apps included: dabao-console + baobab-welcome-device"
-echo "Welcome ELF: $ELF"
-
+echo "=== Build matching Dabao firmware and upstream console app ==="
 build_dabao_image() {
     (
         cd "$XOUS_CORE_DIR"
-        cargo xtask dabao \
-            dabao-console \
-            "$APP_SPEC" \
-            --no-timestamp
+        cargo xtask dabao dabao-console --no-timestamp
     )
 }
 
@@ -85,12 +78,50 @@ if ! build_dabao_image; then
     fi
 fi
 
-for image in loader.uf2 xous.uf2 apps.uf2; do
+for image in loader.uf2 xous.uf2; do
     if [[ ! -f "$XOUS_RELEASE_DIR/$image" ]]; then
         echo "Missing clean Dabao build artifact: $XOUS_RELEASE_DIR/$image" >&2
         exit 1
     fi
 done
+
+CONSOLE_ELF="$XOUS_RELEASE_DIR/dabao-console"
+if [[ ! -f "$CONSOLE_ELF" ]]; then
+    echo "Upstream dabao-console ELF was not built: $CONSOLE_ELF" >&2
+    exit 1
+fi
+
+echo "=== Package console + Welcome using upstream Xous detached-app tools ==="
+APP_PRESIGN="$XOUS_RELEASE_DIR/app-presign.img"
+APP_SIGNED="$XOUS_RELEASE_DIR/apps.img"
+
+# This is the same xous-create-detached-app + xous-sign-image sequence used
+# by xtask::Builder::create_detached_image(), with Welcome added as a second
+# prebuilt ELF. In the pinned Xous revision:
+# APP_RRAM_START - KERNEL_START = 0x260000.
+(
+    cd "$XOUS_CORE_DIR"
+    cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- \
+        "$APP_PRESIGN" \
+        --inif "$CONSOLE_ELF" \
+        --inif "$ELF" \
+        --detached-offset 0x260000
+
+    cargo run --package xous-tools --bin xous-sign-image -- \
+        --kernel-image "$APP_PRESIGN" \
+        --kernel-key devkey/dev.key \
+        --kernel-output "$APP_SIGNED" \
+        --min-xous-ver v0.9.8-791 \
+        --sig-length 768 \
+        --with-jump \
+        --bao1x \
+        --function-code app
+)
+
+if [[ ! -f "$XOUS_RELEASE_DIR/apps.uf2" ]]; then
+    echo "Combined detached apps.uf2 was not produced." >&2
+    exit 1
+fi
 
 mkdir -p "$CANDIDATE_DIR"
 cp "$XOUS_RELEASE_DIR/loader.uf2" "$CANDIDATE_DIR/loader.uf2"
@@ -128,7 +159,7 @@ fi
     echo "Xous commit: $ACTUAL_XOUS_REV"
     echo "Welcome feature: debug-boot"
     echo "Detached apps: dabao-console, baobab-welcome-device"
-    echo "Build command: cargo xtask dabao dabao-console $APP_SPEC --no-timestamp"
+    echo "Packaging: xous-create-detached-app + xous-sign-image"
 } > "$APP_DIR/candidate-BUILD-INFO.txt"
 
 echo
