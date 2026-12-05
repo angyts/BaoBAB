@@ -518,7 +518,7 @@ mod tests {
         assert_eq!(region.x_end_byte, 16);
         assert_eq!(region.visible_width(), 2);
         assert_eq!(used, 1);
-        assert_eq!(payload[0] & 0b0011_1111, 0b0011_1111);
+        assert_eq!(payload[0], 0b1111_1101); // native x=121 is bit 1; six padding bits remain white.
     }
 
 }
