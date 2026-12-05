@@ -87,3 +87,9 @@ Mock tests assert the exact command/data/BUSY event trace, state gating, full-he
 
 ### no_std test-harness correction — 2026-12-05
 The first local compile of epaper.rs exposed that the mock transport's test-only event log uses Vec and vec! while the crate is no_std. Added `#[cfg(test)] extern crate std;` at crate root and `use std::{vec, vec::Vec};` only inside the epaper test module. Production code remains no_std and has no std dependency. Commits: 97ac78f and d959d62. Re-run `cargo test -p baobab-welcome`; further compile/test feedback is expected before considering the controller complete.
+
+
+### Mock controller test result — owner verified 2026-12-05
+Owner ran `cargo test -p baobab-welcome` on macOS after commit 37319f7. Result: **20 passed, 0 failed, 0 ignored**; doc-tests 0. Breakdown: 3 diagnostic state-machine tests, 10 framebuffer/geometry tests, 7 mock e-paper controller tests. This verifies the pure Rust logic and mock command trace only; no Xous transport or physical e-paper operation was exercised by this run.
+
+Next implementation phase: extend the mockable controller with explicit full-frame initialization/base establishment, full F7 refresh, fast D7 refresh only as a separately qualified policy, power-off/sleep/wake state transitions, bounded recovery/fault behavior, and command trace tests. Preserve the current FC regional sequence and its post-activation 0x24 rewrite. Then add dirty-frame orchestration that only commits the previous-frame snapshot after successful activation and post-write. Keep Xous GPIO/SPI/BIO integration out until these host tests pass.
