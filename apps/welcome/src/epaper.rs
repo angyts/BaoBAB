@@ -404,6 +404,8 @@ mod tests {
         Idle,
         BusyCycle,
         DeepSleep,
+        RefreshCooldown,
+        RefreshRecorded,
     }
 
     #[derive(Default)]
@@ -438,6 +440,12 @@ mod tests {
         }
         fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
             self.record(Event::BusyCycle)
+        }
+        fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> {
+            self.record(Event::RefreshCooldown)
+        }
+        fn record_normal_refresh_completed(&mut self) {
+            self.events.push(Event::RefreshRecorded);
         }
         fn deep_sleep(&mut self) -> Result<(), TransportError> {
             self.record(Event::DeepSleep)
@@ -522,6 +530,22 @@ mod tests {
     }
 
     #[test]
+    fn normal_f7_refresh_waits_for_cooldown_and_records_only_after_busy_success() {
+        let frame = [0xff; crate::display::FRAME_BYTES];
+        let mut controller = Controller::new(MockTransport::default());
+        controller.initialize_and_refresh(&frame).unwrap();
+        let events = &controller.transport().events;
+        let cooldown = events.iter().position(|e| *e == Event::RefreshCooldown).unwrap();
+        let activation = events.iter().position(|e| *e == Event::Command(0x22)).unwrap();
+        let busy = events.iter().position(|e| *e == Event::BusyCycle).unwrap();
+        let recorded = events.iter().position(|e| *e == Event::RefreshRecorded).unwrap();
+        assert!(cooldown < activation);
+        assert!(activation < busy);
+        assert!(busy < recorded);
+        assert_eq!(controller.partial_updates_since_full(), 0);
+    }
+
+    #[test]
     fn emits_exact_fc_partial_sequence_including_post_write() {
         let region = DirtyRegion { x_start_byte: 2, x_end_byte: 4, y_start: 8, y_end: 10 };
         let payload = [0x12, 0x34, 0x56, 0x78];
@@ -531,7 +555,9 @@ mod tests {
         assert_eq!(controller.refresh_region(region, &payload), Ok(()));
         assert_eq!(controller.state(), ControllerState::Ready);
 
-        let mut expected = expected_region_write(region, &payload);
+        let mut expected = vec![Event::Idle];
+        expected.extend(expected_region_write(region, &payload));
+        expected.push(Event::Idle);
         expected.extend([
             Event::Command(0x22),
             Event::Data(vec![0xfc]),
