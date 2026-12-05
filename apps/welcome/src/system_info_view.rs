@@ -321,6 +321,21 @@ pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, press
     draw_text(frame,font,5,108,if ambiguous {"GHOST / INVALID COMBINATION"} else {"PRESS EACH BUTTON"},TextStyle::Monospace,1);
 }
 
+/// Render measured benchmark results. FPS values are scaled by 100 to avoid
+/// floating point and keep the no_std renderer deterministic.
+pub fn render_fps_result<F: GlyphSource>(font:&F,frame:&mut Framebuffer,average_x100:u32,maximum_x100:u32) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"BIRD REFRESH RESULTS",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    let mut digits=[0u8;10];
+    draw_text(frame,font,5,38,"AVG FPS X100",TextStyle::Monospace,1);
+    draw_text(frame,font,145,38,decimal_u32(average_x100,&mut digits),TextStyle::Monospace,1);
+    draw_text(frame,font,5,66,"MAX FPS X100",TextStyle::Monospace,1);
+    draw_text(frame,font,145,66,decimal_u32(maximum_x100,&mut digits),TextStyle::Monospace,1);
+    draw_hline(frame,96,5,245,Color::Black);
+    draw_text(frame,font,5,105,"100 = 1.00 FPS",TextStyle::Monospace,1);
+}
+
 /// Tiny original monochrome walking bird. Frame changes alternate the legs and
 /// wing; no copyrighted sprite or external asset is required.
 pub fn render_walking_bird<F: GlyphSource>(font:&F, frame:&mut Framebuffer, x:i32, phase:u8) {
