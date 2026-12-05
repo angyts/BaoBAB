@@ -333,3 +333,22 @@ GitHub Actions run 8 (`47507041097`) passed the portable host tests but failed w
 
 ## Clean full firmware candidate requirement — 2026-12-05
 Important correction to flashing plan: the device's currently running Xous image reported the pinned source revision, but it was built from a local Xous worktree containing uncommitted changes. We cannot treat that binary as a reproducible build of the GitHub source. Updated `apps/welcome-device/build-clean.sh` to build the matching clean Dabao loader and Xous kernel via `cargo xtask dabao --no-timestamp`, then build/package the standalone Welcome app, collect all three UF2 images and hash them. The loader is compared against the known-good backup; if identical, do not reflash it. First release candidate should flash the clean Xous image and Welcome app image only after target build succeeds and the exact Boot1 partition update procedure is verified. This is safer and genuinely matches GitHub source of truth. Script and workflow updated in commits 5f6903e and 5c5db38; candidate directory added to .gitignore in ce15a68.
+
+
+## Recovery-console packaging correction and debug boot logging — 2026-12-05
+Owner correctly pointed out that removing the console made the first physical Welcome failure impossible to diagnose. The prior standalone xous-app-uf2 output explicitly contained only one process, baobab-welcome-device, and replaced the previous detached-app image, removing dabao-console. This was a deployment mistake.
+
+Inspected pinned upstream Xous source:
+- xtask/src/main.rs Some("dabao") arm sets board-dabao, detached-app features and calls builder.add_apps for positional cratespecs.
+- xtask/src/builder.rs says Dabao apps are built separately, calls create_detached_image, and passes all detached ELF paths to xous-create-detached-app.
+- The builder's cratespec parser supports a named prebuilt binary in name:path form.
+- apps-dabao/dabao-console is the upstream USB serial REPL application. Its main initializes log service, starts shell and USB serial input injection.
+- apps/hello shows normal Xous app entry point/logging style; apps/app-loader shows another resident Xous app using a server/message loop.
+
+Corrected build policy: do not use standalone xous-app-uf2 for the final Dabao development image. Compile the Welcome ELF with debug-boot, then invoke pinned cargo xtask dabao dabao-console baobab-welcome-device:<absolute-ELF-path> --no-timestamp. This produces a single signed detached-app image containing both processes. The build script verifies both process-name markers in candidate/apps.uf2. Console is mandatory in every development image and must not be replaced by Welcome.
+
+Added debug-boot feature. It raises the Xous log level to Debug and records ordered [WELCOME-BOOT], [WELCOME-BOOT BIO] and [WELCOME-BOOT FAIL] checkpoints. BIO/IOX claim, setup, core initialization, mapping, FIFO acquisition, display initialization and initial present are logged. On transport initialization failure, Welcome logs the error and stays resident instead of panicking/restarting, leaving the independent console available.
+
+Relevant commits: debug feature 45fbe46; Welcome boot checkpoints 1811b85; BIO diagnostics 85a9972 and syntax correction dc1ecdd; combined detached-app build 9656ed4; ignore generated metadata a083298; CI updated 73dd39e.
+
+**Not yet validated:** the combined Xous target build and app image need to be run locally/CI. Do not flash until candidate/apps.uf2 contains both app markers, all checksums pass, and target build succeeds. This fixes the console-removal packaging error; it does not yet prove the BIO SPI waveform or panel refresh.
