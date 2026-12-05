@@ -92,6 +92,8 @@ pub struct BioSpiIo {
     rx: CoreCsr,
     iox: IoxHal,
     ticktimer: Ticktimer,
+    current_dc_data: bool,
+    busy_wait_sequence: u32,
 }
 
 impl BioSpiIo {
@@ -255,6 +257,8 @@ impl BioSpiIo {
             rx,
             iox,
             ticktimer,
+            current_dc_data: true,
+            busy_wait_sequence: 0,
         })
     }
 
@@ -287,6 +291,9 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError> {
+        self.current_dc_data = data_mode;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-SPI] DC={}", if data_mode { "DATA" } else { "COMMAND" });
         self.iox.set_gpio_pin_value(
             IoxPort::PB,
             2,
@@ -305,19 +312,40 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn set_reset(&mut self, high: bool) -> Result<(), TransportError> {
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-SPI] RESET={}", if high { "HIGH" } else { "LOW" });
         self.iox.set_gpio_pin_value(IoxPort::PB, 3, if high { IoxValue::High } else { IoxValue::Low });
         Ok(())
     }
 
     fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError> {
+        self.busy_wait_sequence = self.busy_wait_sequence.saturating_add(1);
+        let sequence = self.busy_wait_sequence;
         let timeout_ms = timeout_us.saturating_add(999) / 1_000;
         let start = self.ticktimer.elapsed_ms();
+        let initial = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
+        #[cfg(feature = "debug-boot")]
+        log::debug!(
+            "[WELCOME-BUSY {}] wait PB4={} timeout={}ms initial={}",
+            sequence, if high { "HIGH" } else { "LOW" }, timeout_ms, initial
+        );
+        if initial == high {
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-BUSY {}] satisfied immediately", sequence);
+            return Ok(());
+        }
         loop {
             let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
             if is_high == high {
+                let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+                #[cfg(feature = "debug-boot")]
+                log::debug!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
                 return Ok(());
             }
-            if self.ticktimer.elapsed_ms().saturating_sub(start) >= timeout_ms {
+            let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+            if elapsed >= timeout_ms {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BUSY {}] TIMEOUT waiting {}; last PB4={}; elapsed={}ms", sequence, if high { "HIGH" } else { "LOW" }, is_high, elapsed);
                 return Err(TransportError::BusyTimeout);
             }
             self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
@@ -335,6 +363,12 @@ impl SoftSpiIo for BioSpiIo {
         if half_period_us != DEFAULT_HALF_PERIOD_US {
             return Err(TransportError::Io);
         }
+        #[cfg(feature = "debug-boot")]
+        log::debug!(
+            "[WELCOME-SPI] transfer {} bytes mode={} first={:02X}",
+            bytes.len(), if self.current_dc_data { "DATA" } else { "COMMAND" },
+            bytes.first().copied().unwrap_or(0)
+        );
         for &byte in bytes {
             self.tx.csr.wo(bio_bdma::SFR_TXF1, 0x100 | byte as u32);
         }
