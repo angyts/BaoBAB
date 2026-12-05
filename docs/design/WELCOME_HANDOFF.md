@@ -123,3 +123,9 @@ Added `apps/welcome/src/display_service.rs` and exported it from lib.rs. `Displa
 - Check scratch capacity before any hardware I/O.
 
 Added seven mock tests for initial full refresh, unchanged no-op, partial update, failed-update invalidation, explicit invalidation/full refresh, undersized scratch and wake/reinitialise. `Controller::refresh_full` was added for the valid-controller/invalid-snapshot case. Commits: 8c291d7 (refresh_full), 1672359 (orchestrator), cd0362f (module export). **These new tests have not yet been run locally.** Next: pull main and run `cargo test -p baobab-welcome`; fix any compile/test feedback. This is still a host-side model, not a Xous display service and not physical hardware integration.
+
+
+### Transactional display orchestration tests passed — owner verified 2026-12-05
+Owner confirms the latest `cargo test -p baobab-welcome` run completed successfully after the display-service orchestration was added. Exact test count/output was not included in the confirmation, so no count is recorded here. The passing result covers host-side logic and mocks only; it does not qualify the Xous transport or physical display path.
+
+Next phase: inspect the exact Xous checkout/revision and existing HAL/resource-manager services before writing hardware transport. The current physical panel wiring is PC2 bidirectional SDA, PC0 SCK, PC3 CS, PB2 DC, PB3 RESET and PB4 BUSY. Hardware SPI2 MOSI PC1 is incompatible with this wiring; the proven bench path was MicroPython SoftSPI. Investigate whether BIO can safely own PC2/PC0 timing and bidirectional turnaround, or whether a supported GPIO bit-bang transport is preferable. Do not assume an SPI2 mapping or write a driver until the existing Xous GPIO/BIO ownership model and the user's local uncommitted xous-core changes are inspected. No flashing or direct peripheral access from the Welcome app.
