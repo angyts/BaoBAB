@@ -1,4 +1,3 @@
-use zeroize::Zeroize;
 //! Pure, allocation-free framebuffer geometry for the BaoBaB 122x250 e-paper panel.
 //!
 //! Storage follows the native controller orientation: 122 visible bits per row,
@@ -7,6 +6,8 @@ use zeroize::Zeroize;
 //!
 //! The public drawing API uses landscape coordinates (250x122). This module
 //! performs no I/O and makes no assumptions about the Xous display transport.
+
+use zeroize::Zeroize;
 
 pub const WIDTH: usize = 250;
 pub const HEIGHT: usize = 122;
