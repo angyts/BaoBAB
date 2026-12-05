@@ -207,6 +207,7 @@ fn valid_region(region: DirtyRegion) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{vec, vec::Vec};
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     enum Event {
