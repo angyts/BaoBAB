@@ -24,10 +24,18 @@ if [[ "$ACTUAL_XOUS_REV" != "$EXPECTED_XOUS_REV" ]]; then
     exit 1
 fi
 
-if [[ -n "$(git -C "$XOUS_CORE_DIR" status --porcelain)" ]]; then
-    echo "Xous checkout is not clean; refusing a non-reproducible build." >&2
-    git -C "$XOUS_CORE_DIR" status --short >&2
+OVERLAY_SCRIPT="$ROOT/patches/xous-console-overlay/apply.py"
+if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
+    echo "Missing source-controlled console overlay: $OVERLAY_SCRIPT" >&2
     exit 1
+fi
+
+if [[ -n "$(git -C "$XOUS_CORE_DIR" status --porcelain)" ]]; then
+    # The only permitted Xous worktree modifications are the exact BaoBAB
+    # console overlay. Its verifier rejects all unrelated dirty files.
+    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
+else
+    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
 fi
 
 echo "=== Source revisions ==="
@@ -166,7 +174,7 @@ fi
     echo "Xous commit: $ACTUAL_XOUS_REV"
     echo "Welcome feature: debug-boot"
     echo "Detached apps: dabao-console, baobab-welcome-device"
-    echo "Packaging: xous-create-detached-app + xous-sign-image"
+    echo "Packaging: xous-create-detached-app + xous-sign-image"\n    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"\n    echo "Console commands: app, epaper, buttons, haptic"
 } > "$APP_DIR/candidate-BUILD-INFO.txt"
 
 echo
