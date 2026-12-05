@@ -34,6 +34,7 @@ const CONTROL_DISPLAY_TESTS: usize = 7;
 const CONTROL_RAM_TEST: usize = 8;
 const CONTROL_TEST_MENU: usize = 9;
 const CONTROL_FAST_TEST: usize = 10;
+const CONTROL_FF_TEST: usize = 11;
 
 struct BlitstrGlyphs;
 
@@ -537,6 +538,48 @@ fn main() -> ! {
                 }
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
+            }
+            CONTROL_FF_TEST => {
+                if let Err(error)=ensure_display(&mut display) {
+                    last_error_code=transport_error_code(error);
+                    xous::return_scalar2(message.sender,0,last_error_code<<24)
+                        .expect("Could not return FF-test transport error");
+                    continue;
+                }
+                let active=display.as_mut().unwrap();
+                if active.controller().state()==ControllerState::Fault {
+                    last_error_code=8;
+                    xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                        .expect("Could not return FF-test fault state");
+                    continue;
+                }
+                if active.controller().state()!=ControllerState::Ready || !active.tracker_is_valid() {
+                    active.invalidate();
+                    if let Err(error)=active.present(&framebuffer,&mut scratch) {
+                        last_error_code=display_error_code(error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not establish FF-test base");
+                        continue;
+                    }
+                }
+                let started=ticktimer.elapsed_ms();
+                match active.controller_mut().refresh_partial_ff(framebuffer.as_bytes()) {
+                    Ok(())=>log::info!("[WELCOME-FF] reset-based FF full-frame partial refresh elapsed_ms={}",
+                        ticktimer.elapsed_ms().saturating_sub(started)),
+                    Err(error)=>{
+                        last_error_code=display_error_code(DisplayServiceError::Controller(error));
+                        log::error!("[WELCOME-FF] partial refresh FAILED: {:?}",error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not return FF-test failure");
+                        continue;
+                    }
+                }
+                match active.controller_mut().power_off_and_sleep() {
+                    Ok(())=>{active.invalidate();last_error_code=0;}
+                    Err(error)=>{last_error_code=display_error_code(DisplayServiceError::Controller(error));}
+                }
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return FF-test result");
             }
             CONTROL_FAST_TEST => {
                 if let Err(error)=ensure_display(&mut display) {
