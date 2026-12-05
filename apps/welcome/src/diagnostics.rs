@@ -51,6 +51,13 @@ pub enum TestId {
     DisplayControllerRam = 38,
     UsbPermissionRevocation = 39,
     I2cDevicePresence = 40,
+    TrngBoundedOutput = 41,
+    CryptoSha256Kat = 42,
+    CryptoHmacSha256Kat = 43,
+    CryptoAesKat = 44,
+    CryptoEd25519Kat = 45,
+    CryptoModularArithmeticKat = 46,
+    SceDma = 47,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +153,10 @@ impl DiagnosticReport {
 
     pub const fn len(&self) -> usize {
         self.len
+    }
+
+    pub const fn remaining_capacity(&self) -> usize {
+        MAX_TEST_RECORDS - self.len
     }
 
     pub const fn is_empty(&self) -> bool {
@@ -388,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn full_report_rejects_more_records() {
+    fn complete_inventory_fits_fixed_report_capacity() {
         let mut report = DiagnosticReport::new(0);
         let ids = [
             TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
@@ -404,9 +415,12 @@ mod tests {
             TestId::IoxLeaseEnforcement, TestId::I2cBusHealth, TestId::UartLoopback,
             TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
             TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
+            TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
+            TestId::CryptoAesKat, TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
+            TestId::SceDma,
         ];
         for id in ids { report.begin(id).unwrap(); }
-        assert_eq!(report.len(), 40);
-        assert_eq!(report.begin(TestId::I2cDevicePresence), Err(ReportError::Full));
+        assert_eq!(report.len(), MAX_TEST_RECORDS);
+        assert_eq!(report.remaining_capacity(), 0);
     }
 }
