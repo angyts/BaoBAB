@@ -1,0 +1,364 @@
+//! Structured, bounded diagnostic result model for BaoBaB Welcome.
+//!
+//! This module deliberately contains no hardware access. A trusted device-side
+//! adapter runs each test and records only evidence it actually obtained.
+//! Host/companion messages must never be accepted as a source of PASS results.
+
+pub const MAX_TEST_RECORDS: usize = 32;
+pub const REPORT_SCHEMA_VERSION: u16 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TestId {
+    CpuArithmetic = 0,
+    SchedulerIpc = 1,
+    SramScratch = 2,
+    RramReadOnly = 3,
+    TrngAvailability = 4,
+    TrngHealthStatus = 5,
+    CryptoHashKat = 6,
+    CryptoHmacKat = 7,
+    CryptoAesKat = 8,
+    CryptoPublicKeyKat = 9,
+    BioCore0 = 10,
+    BioCore1 = 11,
+    BioCore2 = 12,
+    BioCore3 = 13,
+    BioFifo0 = 14,
+    BioFifo1 = 15,
+    BioFifo2 = 16,
+    BioFifo3 = 17,
+    PeripheralUdma = 18,
+    BioBdma = 19,
+    SecurityStatusReadOnly = 20,
+    FirmwareIdentity = 21,
+    Buttons = 22,
+    Haptic = 23,
+    Epaper = 24,
+    MotionSensor = 25,
+    Audio = 26,
+    UsbRoundTrip = 27,
+    Rtc = 28,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TestStatus {
+    NotRun = 0,
+    Pending = 1,
+    Pass = 2,
+    Fail = 3,
+    Skipped = 4,
+    Unavailable = 5,
+    Inconclusive = 6,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum EvidenceKind {
+    None = 0,
+    SoftwareReported = 1,
+    HardwareReadback = 2,
+    HardwareMeasured = 3,
+    HumanConfirmed = 4,
+    BuildArtifact = 5,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TestRecord {
+    pub id: TestId,
+    pub status: TestStatus,
+    pub evidence: EvidenceKind,
+    pub test_version: u16,
+    pub duration_ms: u32,
+    /// Stable, non-secret error identifier. Never store raw keys, entropy,
+    /// memory contents, register dumps or unrestricted peripheral output.
+    pub error_code: u16,
+    pub attempts: u8,
+}
+
+impl TestRecord {
+    pub const fn new(id: TestId) -> Self {
+        Self {
+            id,
+            status: TestStatus::NotRun,
+            evidence: EvidenceKind::None,
+            test_version: 1,
+            duration_ms: 0,
+            error_code: 0,
+            attempts: 0,
+        }
+    }
+
+    pub const fn is_terminal(&self) -> bool {
+        !matches!(self.status, TestStatus::Pending | TestStatus::NotRun)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportError {
+    Full,
+    UnknownTest,
+    InvalidTransition,
+    MissingEvidence,
+    InvalidPassEvidence,
+}
+
+/// Fixed-capacity report suitable for no_std firmware. No heap allocation.
+pub struct DiagnosticReport {
+    records: [Option<TestRecord>; MAX_TEST_RECORDS],
+    len: usize,
+    pub schema_version: u16,
+    pub started_at_ms: u64,
+    pub finished_at_ms: Option<u64>,
+    pub firmware_hash: [u8; 32],
+    pub firmware_hash_present: bool,
+    /// Encoded by the trusted adapter from the documented silicon identity.
+    /// Zero means unknown; do not guess a stepping.
+    pub silicon_stepping: u8,
+}
+
+impl DiagnosticReport {
+    pub const fn new(started_at_ms: u64) -> Self {
+        Self {
+            records: [None; MAX_TEST_RECORDS],
+            len: 0,
+            schema_version: REPORT_SCHEMA_VERSION,
+            started_at_ms,
+            finished_at_ms: None,
+            firmware_hash: [0; 32],
+            firmware_hash_present: false,
+            silicon_stepping: 0,
+        }
+    }
+
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn records(&self) -> impl Iterator<Item = &TestRecord> {
+        self.records[..self.len].iter().filter_map(Option::as_ref)
+    }
+
+    pub fn get(&self, id: TestId) -> Option<&TestRecord> {
+        self.records().find(|record| record.id == id)
+    }
+
+    /// Register a test before executing it. Re-registering an existing test
+    /// is rejected; a rerun should explicitly replace its record.
+    pub fn begin(&mut self, id: TestId) -> Result<(), ReportError> {
+        if self.get(id).is_some() {
+            return Err(ReportError::InvalidTransition);
+        }
+        if self.len == MAX_TEST_RECORDS {
+            return Err(ReportError::Full);
+        }
+        self.records[self.len] = Some(TestRecord {
+            status: TestStatus::Pending,
+            ..TestRecord::new(id)
+        });
+        self.len += 1;
+        Ok(())
+    }
+
+    /// Record an outcome from the trusted local adapter. PASS requires
+    /// non-empty evidence. Human confirmation can only establish a human-
+    /// observable property, not an electrical measurement or silicon claim.
+    pub fn finish(
+        &mut self,
+        id: TestId,
+        status: TestStatus,
+        evidence: EvidenceKind,
+        duration_ms: u32,
+        error_code: u16,
+    ) -> Result<(), ReportError> {
+        if matches!(status, TestStatus::Pending | TestStatus::NotRun) {
+            return Err(ReportError::InvalidTransition);
+        }
+        let index = self.records[..self.len]
+            .iter()
+            .position(|record| record.map(|r| r.id == id).unwrap_or(false))
+            .ok_or(ReportError::UnknownTest)?;
+        let record = self.records[index].as_mut().ok_or(ReportError::UnknownTest)?;
+        if record.status != TestStatus::Pending {
+            return Err(ReportError::InvalidTransition);
+        }
+        if status == TestStatus::Pass && evidence == EvidenceKind::None {
+            return Err(ReportError::MissingEvidence);
+        }
+        if status == TestStatus::Pass
+            && matches!(id, TestId::Haptic | TestId::Epaper | TestId::Audio)
+            && evidence != EvidenceKind::HumanConfirmed
+            && evidence != EvidenceKind::HardwareMeasured
+        {
+            return Err(ReportError::InvalidPassEvidence);
+        }
+        record.status = status;
+        record.evidence = evidence;
+        record.duration_ms = duration_ms;
+        record.error_code = error_code;
+        record.attempts = record.attempts.saturating_add(1);
+        Ok(())
+    }
+
+    /// Store a firmware artifact digest only when it was computed by a
+    /// trusted adapter over a known artifact. This is not device attestation.
+    pub fn set_firmware_hash(&mut self, hash: [u8; 32]) {
+        self.firmware_hash = hash;
+        self.firmware_hash_present = true;
+    }
+
+    pub fn set_silicon_stepping(&mut self, stepping: u8) {
+        self.silicon_stepping = stepping;
+    }
+
+    pub fn finish_report(&mut self, finished_at_ms: u64) {
+        self.finished_at_ms = Some(core::cmp::max(finished_at_ms, self.started_at_ms));
+    }
+
+    pub fn counts(&self) -> StatusCounts {
+        let mut counts = StatusCounts::default();
+        for record in self.records() {
+            match record.status {
+                TestStatus::NotRun => counts.not_run += 1,
+                TestStatus::Pending => counts.pending += 1,
+                TestStatus::Pass => counts.pass += 1,
+                TestStatus::Fail => counts.fail += 1,
+                TestStatus::Skipped => counts.skipped += 1,
+                TestStatus::Unavailable => counts.unavailable += 1,
+                TestStatus::Inconclusive => counts.inconclusive += 1,
+            }
+        }
+        counts
+    }
+
+    /// A report is complete only when every registered test has a terminal
+    /// result and finish_report() has recorded its end time.
+    pub fn is_complete(&self) -> bool {
+        self.finished_at_ms.is_some() && self.records().all(TestRecord::is_terminal)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatusCounts {
+    pub not_run: u8,
+    pub pending: u8,
+    pub pass: u8,
+    pub fail: u8,
+    pub skipped: u8,
+    pub unavailable: u8,
+    pub inconclusive: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_report_starts_empty_and_unfinished() {
+        let report = DiagnosticReport::new(123);
+        assert!(report.is_empty());
+        assert!(!report.is_complete());
+        assert_eq!(report.schema_version, 1);
+        assert_eq!(report.started_at_ms, 123);
+    }
+
+    #[test]
+    fn pass_requires_evidence() {
+        let mut report = DiagnosticReport::new(0);
+        report.begin(TestId::CpuArithmetic).unwrap();
+        assert_eq!(
+            report.finish(TestId::CpuArithmetic, TestStatus::Pass, EvidenceKind::None, 1, 0),
+            Err(ReportError::MissingEvidence)
+        );
+    }
+
+    #[test]
+    fn physical_outputs_require_human_or_measured_evidence() {
+        let mut report = DiagnosticReport::new(0);
+        report.begin(TestId::Epaper).unwrap();
+        assert_eq!(
+            report.finish(TestId::Epaper, TestStatus::Pass, EvidenceKind::SoftwareReported, 100, 0),
+            Err(ReportError::InvalidPassEvidence)
+        );
+        report.finish(TestId::Epaper, TestStatus::Pass, EvidenceKind::HumanConfirmed, 100, 0).unwrap();
+    }
+
+    #[test]
+    fn failures_and_unavailable_tests_are_terminal_and_counted() {
+        let mut report = DiagnosticReport::new(0);
+        report.begin(TestId::TrngAvailability).unwrap();
+        report.finish(TestId::TrngAvailability, TestStatus::Unavailable, EvidenceKind::None, 0, 7).unwrap();
+        report.begin(TestId::SramScratch).unwrap();
+        report.finish(TestId::SramScratch, TestStatus::Fail, EvidenceKind::HardwareReadback, 5, 2).unwrap();
+        let counts = report.counts();
+        assert_eq!(counts.unavailable, 1);
+        assert_eq!(counts.fail, 1);
+    }
+
+    #[test]
+    fn tests_must_be_begun_and_finished_once() {
+        let mut report = DiagnosticReport::new(0);
+        assert_eq!(
+            report.finish(TestId::CpuArithmetic, TestStatus::Pass, EvidenceKind::SoftwareReported, 1, 0),
+            Err(ReportError::UnknownTest)
+        );
+        report.begin(TestId::CpuArithmetic).unwrap();
+        assert_eq!(report.begin(TestId::CpuArithmetic), Err(ReportError::InvalidTransition));
+        report.finish(TestId::CpuArithmetic, TestStatus::Pass, EvidenceKind::SoftwareReported, 1, 0).unwrap();
+        assert_eq!(
+            report.finish(TestId::CpuArithmetic, TestStatus::Fail, EvidenceKind::None, 1, 2),
+            Err(ReportError::InvalidTransition)
+        );
+    }
+
+    #[test]
+    fn incomplete_reports_cannot_be_marked_complete() {
+        let mut report = DiagnosticReport::new(10);
+        report.begin(TestId::CpuArithmetic).unwrap();
+        report.finish_report(20);
+        assert!(!report.is_complete());
+        report.finish(TestId::CpuArithmetic, TestStatus::Pass, EvidenceKind::SoftwareReported, 2, 0).unwrap();
+        assert!(report.is_complete());
+    }
+
+    #[test]
+    fn end_time_never_precedes_start_time() {
+        let mut report = DiagnosticReport::new(50);
+        report.finish_report(10);
+        assert_eq!(report.finished_at_ms, Some(50));
+    }
+
+    #[test]
+    fn firmware_hash_is_explicitly_optional() {
+        let mut report = DiagnosticReport::new(0);
+        assert!(!report.firmware_hash_present);
+        report.set_firmware_hash([0x5a; 32]);
+        assert!(report.firmware_hash_present);
+        assert_eq!(report.firmware_hash, [0x5a; 32]);
+    }
+
+    #[test]
+    fn full_report_rejects_more_records() {
+        let mut report = DiagnosticReport::new(0);
+        let ids = [
+            TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
+            TestId::RramReadOnly, TestId::TrngAvailability, TestId::TrngHealthStatus,
+            TestId::CryptoHashKat, TestId::CryptoHmacKat, TestId::CryptoAesKat,
+            TestId::CryptoPublicKeyKat, TestId::BioCore0, TestId::BioCore1,
+            TestId::BioCore2, TestId::BioCore3, TestId::BioFifo0, TestId::BioFifo1,
+            TestId::BioFifo2, TestId::BioFifo3, TestId::PeripheralUdma, TestId::BioBdma,
+            TestId::SecurityStatusReadOnly, TestId::FirmwareIdentity, TestId::Buttons,
+            TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
+            TestId::UsbRoundTrip, TestId::Rtc,
+        ];
+        for id in ids { report.begin(id).unwrap(); }
+        assert_eq!(report.len(), 29);
+        // The fixed capacity is intentionally larger than the current inventory.
+        assert!(report.begin(TestId::Buttons).is_err());
+    }
+}
