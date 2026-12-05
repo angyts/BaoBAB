@@ -185,6 +185,16 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         Ok(())
     }
 
+    fn partial_reset(&mut self) -> Result<(), TransportError> {
+        self.io.set_cs(true)?;
+        self.io.set_sck(false)?;
+        self.io.set_reset(false)?;
+        self.io.delay_us(1_000);
+        self.io.set_reset(true)?;
+        self.io.delay_us(1_000);
+        Ok(())
+    }
+
     fn hardware_reset(&mut self) -> Result<(), TransportError> {
         self.io.set_cs(true)?;
         self.io.set_sck(false)?;
