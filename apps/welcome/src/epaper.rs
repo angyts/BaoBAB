@@ -274,7 +274,10 @@ impl<T: Transport> Controller<T> {
             self.send_command(0x22)?;
             self.send_data(&[0x83])?;
             self.send_command(0x20)?;
-            self.wait_busy()?;
+            // MicroPython gx_poweroff() uses a 20ms optional assertion window:
+            // some controllers do not expose a measurable short BUSY pulse
+            // for 0x83. If it does assert, release is still strictly bounded.
+            self.transport.wait_busy_release().map_err(ControllerError::Transport)?;
             self.send_command(0x10)?;
             self.send_data(&[0x01])?;
             self.transport.deep_sleep().map_err(ControllerError::Transport)?;
