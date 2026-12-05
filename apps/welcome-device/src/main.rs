@@ -10,7 +10,8 @@
 mod bio_spi;
 
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
-use baobab_welcome::display_service::DisplayService;
+use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
+use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
@@ -20,6 +21,10 @@ use baobab_welcome::system_info::SystemInfoPage;
 use bio_spi::BioSpiIo;
 use blitstr2::fonts;
 use ticktimer::Ticktimer;
+
+const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
+const CONTROL_STATUS: usize = 1;
+const CONTROL_ACTIVATE: usize = 2;
 
 struct BlitstrGlyphs;
 
@@ -130,6 +135,7 @@ fn main() -> ! {
 
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 07] framebuffer ready; beginning initial full refresh");
+    let mut last_error_code = 0usize;
     match display.present(&framebuffer, &mut scratch) {
         Ok(outcome) => {
             log::info!("[WELCOME] System Information render completed: {:?}, page {:?}", outcome, summary.page);
@@ -137,16 +143,112 @@ fn main() -> ! {
             log::debug!("[WELCOME-BOOT 08] initial display present returned success");
         }
         Err(error) => {
+            last_error_code = display_error_code(error);
             log::error!("[WELCOME-BOOT FAIL] initial e-paper present failed: {:?}", error);
         }
     }
-    log::info!("[WELCOME] Startup sequence finished; entering idle/event loop");
+
+    // A small control endpoint lets the retained console inspect the display
+    // and explicitly request a retry/activation. The console never drives
+    // display pins or BIO resources itself.
+    let xns = xous_names::XousNames::new().expect("Xous names unavailable");
+    let control_sid = xns
+        .register_name(WELCOME_CONTROL_SERVER, None)
+        .expect("Could not register Welcome control server");
+    log::info!("[WELCOME] Control server registered: {}", WELCOME_CONTROL_SERVER);
+    log::info!("[WELCOME] Startup sequence finished; entering control loop");
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 09] application remains resident; console remains available");
 
-    // Keep the display owner alive. Navigation and the other Welcome screens
-    // will be added after this first physical rendering is qualified.
+    // Welcome remains resident. The console can query status or explicitly
+    // activate/retry it; no hardware self-tests run automatically.
     loop {
-        ticktimer.sleep_ms(10_000).ok();
+        let message = xous::receive_message(control_sid).expect("Welcome control receive failed");
+        match message.body.id() {
+            CONTROL_STATUS => {
+                let state = controller_state_code(display.controller().state());
+                let (busy_high, tx_level, rx_level) = display
+                    .controller()
+                    .transport()
+                    .io()
+                    .diagnostics();
+                let packed = (busy_high as usize)
+                    | ((tx_level as usize) << 8)
+                    | ((rx_level as usize) << 16)
+                    | ((last_error_code & 0xff) << 24);
+                log::info!(
+                    "[WELCOME-CONTROL] status state={} busy={} tx_fifo={} rx_fifo={} last_error={}",
+                    state, busy_high, tx_level, rx_level, last_error_code
+                );
+                xous::return_scalar2(message.sender, state, packed)
+                    .expect("Could not return Welcome status");
+            }
+            CONTROL_ACTIVATE => {
+                log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
+                let result = if display.controller().state() == ControllerState::Fault {
+                    display.recover(&framebuffer)
+                } else {
+                    display.present(&framebuffer, &mut scratch)
+                };
+                match result {
+                    Ok(outcome) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-CONTROL] activation completed: {:?}", outcome);
+                        xous::return_scalar2(
+                            message.sender,
+                            controller_state_code(display.controller().state()),
+                            0,
+                        )
+                        .expect("Could not return Welcome activation result");
+                    }
+                    Err(error) => {
+                        last_error_code = display_error_code(error);
+                        log::error!("[WELCOME-CONTROL] activation failed: {:?}", error);
+                        let (busy_high, tx_level, rx_level) = display
+                            .controller()
+                            .transport()
+                            .io()
+                            .diagnostics();
+                        let packed = (busy_high as usize)
+                            | ((tx_level as usize) << 8)
+                            | ((rx_level as usize) << 16)
+                            | ((last_error_code & 0xff) << 24);
+                        xous::return_scalar2(
+                            message.sender,
+                            controller_state_code(display.controller().state()),
+                            packed,
+                        )
+                        .expect("Could not return Welcome activation error");
+                    }
+                }
+            }
+            _ => {
+                log::warn!("[WELCOME-CONTROL] unknown opcode {}", message.body.id());
+                xous::return_scalar2(message.sender, usize::MAX, 0)
+                    .expect("Could not return unknown Welcome opcode");
+            }
+        }
+    }
+}
+
+fn controller_state_code(state: ControllerState) -> usize {
+    match state {
+        ControllerState::Uninitialized => 0,
+        ControllerState::Ready => 1,
+        ControllerState::Refreshing => 2,
+        ControllerState::Sleeping => 3,
+        ControllerState::Fault => 4,
+    }
+}
+
+fn display_error_code(error: DisplayServiceError) -> usize {
+    match error {
+        DisplayServiceError::ScratchTooSmall => 1,
+        DisplayServiceError::Controller(ControllerError::Transport(TransportError::Io)) => 2,
+        DisplayServiceError::Controller(ControllerError::Transport(TransportError::BusyTimeout)) => 3,
+        DisplayServiceError::Controller(ControllerError::Transport(TransportError::ActivationNotObserved)) => 4,
+        DisplayServiceError::Controller(ControllerError::InvalidState) => 5,
+        DisplayServiceError::Controller(ControllerError::InvalidRegion) => 6,
+        DisplayServiceError::Controller(ControllerError::PayloadLength) => 7,
     }
 }
