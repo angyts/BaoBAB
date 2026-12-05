@@ -237,8 +237,8 @@ mod tests {
 
         let events = &service.controller().transport().events;
         assert_eq!(events.iter().filter(|event| **event == Event::Busy).count(), 7);
-        assert_eq!(events.iter().filter(|event| **event == Event::Data(vec![0xf7])).count(), 2);
-        assert_eq!(events.iter().filter(|event| **event == Event::Data(vec![0xfc])).count(), 5);
+        assert_eq!(events.windows(2).filter(|w| *w == [Event::Command(0x22), Event::Data(vec![0xf7])]).count(), 2);
+        assert_eq!(events.windows(2).filter(|w| *w == [Event::Command(0x22), Event::Data(vec![0xfc])]).count(), 5);
     }
 
     #[test]
