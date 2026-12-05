@@ -308,7 +308,7 @@ fn main() -> ! {
                 matrix.release();
                 if run {
                     let cid=xous::connect(control_sid).expect("Could not connect to own Welcome control endpoint");
-                    xous::send_message(cid,xous::Message::new_scalar(CONTROL_DISPLAY_TESTS,0,0,0,0))
+                    xous::send_message(cid,xous::Message::new_scalar(CONTROL_DISPLAY_TESTS,1,0,0,0))
                         .expect("Could not queue confirmed display test");
                     unsafe { xous::disconnect(cid).expect("Could not disconnect self control CID"); }
                     log::warn!("[WELCOME-TEST] Select press/release confirmed; full suite queued");
@@ -433,6 +433,7 @@ fn main() -> ! {
                     .expect("Could not return animation benchmark result");
             }
             CONTROL_DISPLAY_TESTS => {
+                let run_animation_after = message.body.scalar_message().map(|scalar| scalar.arg1 == 1).unwrap_or(false);
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     xous::return_scalar2(message.sender, 0, last_error_code << 24)
@@ -526,6 +527,13 @@ fn main() -> ! {
                 }
                 last_error_code=if failed {8}else{0};
                 log::info!("[WELCOME-TEST] display suite finished success={}",!failed);
+                if !failed && run_animation_after {
+                    let cid=xous::connect(control_sid).expect("Could not connect to Welcome control endpoint for FPS benchmark");
+                    xous::send_message(cid,xous::Message::new_scalar(CONTROL_ANIMATION_TEST,0,0,0,0))
+                        .expect("Could not queue walking-bird FPS benchmark");
+                    unsafe { xous::disconnect(cid).expect("Could not disconnect FPS benchmark CID"); }
+                    log::info!("[WELCOME-TEST] display suite passed; walking-bird FPS benchmark queued");
+                }
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
             }
