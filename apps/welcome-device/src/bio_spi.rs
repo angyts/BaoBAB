@@ -96,7 +96,7 @@ pub struct BioSpiIo {
 
 impl BioSpiIo {
     pub fn new(ticktimer: Ticktimer) -> Result<Self, TransportError> {
-        let bio = Bio::new();
+        let mut bio = Bio::new();
         let iox = IoxHal::new();
 
         // Claim an arbitrary free BIO core, the two required FIFOs, and only
