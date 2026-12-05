@@ -8,3 +8,8 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+log = { version = "0.4", default-features = false, optional = true }
+
+[features]
+default = []
+debug-boot = ["dep:log"]
