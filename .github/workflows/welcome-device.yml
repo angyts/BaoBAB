@@ -52,7 +52,7 @@ jobs:
             bash apps/welcome-device/build-clean.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: baobab-welcome-device-\${{ github.sha }}
+          name: baobab-welcome-device-${{ github.sha }}
           path: |
             apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
             apps/welcome-device/candidate/loader.uf2
