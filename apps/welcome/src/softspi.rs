@@ -421,6 +421,16 @@ mod tests {
     }
 
     #[test]
+    fn optional_fast_init_busy_pulse_may_be_absent_but_release_is_checked() {
+        let mut io=MockIo::default();
+        io.busy_results=vec![Err(TransportError::BusyTimeout),Ok(())];
+        let mut transport=SoftSpiTransport::new(io);
+        assert_eq!(transport.wait_busy_optional(),Ok(()));
+        assert!(transport.io().events.contains(&Event::BusyWait{high:true,timeout_us:20_000}));
+        assert!(transport.io().events.contains(&Event::BusyWait{high:false,timeout_us:DEFAULT_BUSY_TIMEOUT_US}));
+    }
+
+    #[test]
     fn power_off_busy_wait_tolerates_missing_short_assertion() {
         let mut io = MockIo::default();
         io.busy_results = vec![Err(TransportError::BusyTimeout), Ok(())];
