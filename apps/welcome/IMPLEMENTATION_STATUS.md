@@ -9,7 +9,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 
 | Area | Current implementation | Status |
 |---|---|---|
-| Device Welcome UI | No Xous app entry point, renderer, event loop or registered application package | Not implemented |
+| Device Welcome UI | No Xous app entry point, renderer, event loop or registered application package; specified device layout is landscape 250 × 122 | Not implemented |
 | Diagnostic flow | Host-side state machine for six peripheral/integrity stages | Partial |
 | Input test | Nine-button press/release state tracking; no Xous matrix driver integration | Host logic only |
 | Haptic | No Welcome adapter; DRV2605L component test is not yet fully qualified for safe powered operation | Not integrated |
@@ -39,7 +39,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 - `diagnostics.rs`: fixed-capacity no_std diagnostic report with 41 test IDs, explicit outcomes and evidence kinds.
 - `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
 
-These are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
+The device screen is landscape 250 × 122 logical pixels; the controller's native 122 × 250 RAM orientation is handled by framebuffer rotation. The companion is portrait.\n\nThese are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
 
 ## Diagnostic inventory represented in the report model
 
