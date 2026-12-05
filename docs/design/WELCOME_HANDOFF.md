@@ -257,3 +257,10 @@ Inspected AES, SHA-2, HMAC and Ed25519 source tests at Xous revision bcfdca40486
 
 ## Trusted SCE diagnostic architecture gate — 2026-12-05
 Added [TRUSTED_SCE_DIAGNOSTIC_ARCHITECTURE.md](TRUSTED_SCE_DIAGNOSTIC_ARCHITECTURE.md), commit e668465. Existing sha2-bao1x explicitly forbids concurrency/virtual-memory use and documents fixed SCE output-memory access as single-threaded machine-mode only. The existing HAL service maps IOX/OSTIMER/IRQ, not ComboHash or SCE segment memory. Do not call sha2-bao1x directly from Welcome or assume a mutex makes it safe. Options to investigate: narrow kernel-owned KAT syscall (strict ownership but kernel complexity), a properly authorized single-owner service only if Xous mapping/privilege semantics can support a safe port, or boot-time machine-mode KAT result published to Xous. Next audit exact syscall dispatch, Boot1 sigcheck call order, SCE mapping/interrupt and completion semantics; no implementation until this is proven. This is a design proposal, not a completed service or hardware test.
+
+
+
+
+
+## Passive system information versus on-demand tests — owner decision 2026-12-05
+Owner confirms system information should simply be displayed on its own screen; no test invocation is needed to show it. Updated WELCOME_MVP to distinguish a read-only System information screen from the separate Diagnostics / Run tests screen. Static metadata can include board/device identity, silicon stepping only if exposed, Xous/kernel and Boot1 versions, firmware/build ID, Welcome version, memory totals/availability where supported, and build/signature provenance with clear trust limits. Unknown fields show Unknown/Unavailable; do not infer. Viewing system information must not mark any test PASS. TRNG, crypto/SCE, CPU/SRAM and peripheral diagnostics remain explicit user-triggered actions, executed by the correct trusted service/adapter. Landscape device layout remains 250×122; companion remains portrait.
