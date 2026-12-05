@@ -39,7 +39,8 @@ impl<'a> ShellCmdApi<'a> for EpaperCmd {
 
     fn process(&mut self, args: String, _env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
         let mut ret = String::new();
-        match args.split(' ').next().unwrap_or("") {
+        let mut tokens = args.split(' ');
+        match tokens.next().unwrap_or("") {
             "status" | "diag" => {
                 let (state, diag) = Self::request(CONTROL_STATUS, 0)?;
                 write!(ret, "e-paper state={} PB4_BUSY={} TX_FIFO={} RX_FIFO={} last_error={}",
