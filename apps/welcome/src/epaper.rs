@@ -62,6 +62,8 @@ pub trait Transport {
     /// Record a normal F7 refresh only after strict BUSY assertion and release succeeded.
     fn record_normal_refresh_completed(&mut self) {}
     fn deep_sleep(&mut self) -> Result<(), TransportError>;
+    /// Read bytes from a controller register after sending its command. Default transports are write-only.
+    fn read_register(&mut self, _register: u8, _bytes: &mut [u8]) -> Result<(), TransportError> { Err(TransportError::Io) }
 }
 
 pub struct Controller<T> {
@@ -256,6 +258,39 @@ impl<T: Transport> Controller<T> {
         })();
         match result {
             Ok(()) => { self.state = ControllerState::Ready; self.partial_updates_since_full = self.partial_updates_since_full.saturating_add(1); Ok(()) }
+            Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
+    /// Write a known diagnostic pattern to one controller RAM plane and
+    /// verify its exact readback. The first byte returned by register 0x27 is
+    /// the controller's dummy byte and is discarded. This verifies logical
+    /// controller RAM, not the optical image.
+    pub fn verify_ram_plane(
+        &mut self,
+        plane: u8,
+        pattern: &[u8],
+        readback: &mut [u8],
+    ) -> Result<(), ControllerError> {
+        if self.state != ControllerState::Ready { return Err(ControllerError::InvalidState); }
+        if plane > 1 || pattern.len() != crate::display::FRAME_BYTES || readback.len() != pattern.len()+1 {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = (|| {
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.set_full_window()?;
+            self.send_command(if plane == 0 { 0x24 } else { 0x26 })?;
+            self.send_data(pattern)?;
+            self.send_command(0x41)?;
+            self.send_data(&[plane])?;
+            self.set_full_window()?;
+            self.transport.read_register(0x27, readback).map_err(ControllerError::Transport)?;
+            if &readback[1..] != pattern { return Err(ControllerError::Transport(TransportError::Io)); }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
             Err(error) => { self.state = ControllerState::Fault; Err(error) }
         }
     }
