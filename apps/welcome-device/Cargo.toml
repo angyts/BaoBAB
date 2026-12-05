@@ -37,4 +37,4 @@ default = []
 bao1x = ["utralib/bao1x"]
 board-dabao = ["bao1x-hal/board-dabao"]
 # Verbose boot checkpoints through the Xous log service.
-debug-boot = []
+debug-boot = ["baobab-welcome/debug-boot"]
