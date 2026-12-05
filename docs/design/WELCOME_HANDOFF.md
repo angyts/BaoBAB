@@ -75,3 +75,11 @@ Added `apps/welcome/src/display.rs`, exported as `pub mod display`. This is a ho
 The last native byte contains two visible pixels (bits 7 and 6) and six padding bits (bits 5..0); padding is forced white. This mask was explicitly corrected during review. Tests cover dimensions, bit order, both rotations/corners, negative/offscreen clipping, large rectangle arithmetic, padding, dirty region extraction, last visible edge and undersized output buffers.
 
 Commits: 0e21b44 (module), 3233bfcb (export), 8eb9a80 (padding correction and defensive helpers), 9735109 (crate doc ordering). These changes have been committed to main. **They have not yet been compiled or run in this environment.** Next local step: `git pull --ff-only origin main` then `cargo test -p baobab-welcome`. Review the output before proceeding to mock controller command sequencing. Do not flash hardware at this stage.
+
+
+## Mock e-paper controller — 2026-12-05
+Added apps/welcome/src/epaper.rs and exported pub mod epaper. This is a transport-independent controller state machine with a mock transport in unit tests; it does not drive the display or own Xous hardware resources. It starts Uninitialized and refuses partial refresh until a trusted service explicitly marks a verified full-frame base as ready.
+
+The FC path encodes the measured protocol: data-entry mode 0x11/0x03; X/Y windows and counters (0x44/0x45/0x4E/0x4F); initial image write 0x24; update control 0x22/0xFC; master activation 0x20; strict BUSY assertion/release via the transport; then same window/cursor and second 0x24 write. It deliberately does not use the failed FF regional variants or substitute a 0x26 post-sync write. Invalid regions/payload sizes are rejected before I/O. Any transport or BUSY failure latches Fault so no subsequent refresh is accepted.
+
+Mock tests assert the exact command/data/BUSY event trace, state gating, full-height and edge regions, 16-bit Y addressing, invalid bounds and payload sizes, and fail-closed behavior across transport failures. Commits: 9d8214d (controller), 0fa2702 (module export), ba8820d (test assertion/import cleanup). **These new tests have not yet been run locally.** Next: pull main and run cargo test -p baobab-welcome; review any failures before extending protocol coverage. No hardware flashing or physical display access is required.
