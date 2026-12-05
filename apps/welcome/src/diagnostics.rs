@@ -419,8 +419,21 @@ mod tests {
             TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
             TestId::SceDma,
         ];
-        for id in ids { report.begin(id).unwrap(); }
-        assert_eq!(report.len(), MAX_TEST_RECORDS);
-        assert_eq!(report.remaining_capacity(), 0);
+
+        // Keep the explicit inventory count and ensure no identifier is
+        // accidentally registered twice. The fixed report has one spare slot.
+        assert_eq!(ids.len(), 47);
+        for i in 0..ids.len() {
+            for j in (i + 1)..ids.len() {
+                assert_ne!(ids[i] as u8, ids[j] as u8, "duplicate TestId in inventory");
+            }
+        }
+
+        for id in ids {
+            report.begin(id).unwrap();
+        }
+        assert_eq!(report.len(), ids.len());
+        assert_eq!(report.remaining_capacity(), MAX_TEST_RECORDS - ids.len());
+        assert_eq!(report.remaining_capacity(), 1);
     }
 }
