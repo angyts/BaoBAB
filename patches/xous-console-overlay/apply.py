@@ -18,6 +18,7 @@ XOUS = Path(sys.argv[1]).resolve()
 CONSOLE = XOUS / "apps-dabao/dabao-console"
 CMDS = CONSOLE / "src/cmds.rs"
 MAIN = CONSOLE / "src/main.rs"
+SHELL = CONSOLE / "src/shell.rs"
 MANIFEST = CONSOLE / "Cargo.toml"
 
 OVERLAY_FILES = [
@@ -32,6 +33,7 @@ OVERLAY_FILES = [
 EXPECTED_STATUS = {
     "apps-dabao/dabao-console/src/cmds.rs",
     "apps-dabao/dabao-console/src/main.rs",
+    "apps-dabao/dabao-console/src/shell.rs",
     "apps-dabao/dabao-console/Cargo.toml",
     "apps-dabao/dabao-console/src/cmds/app.rs",
     "apps-dabao/dabao-console/src/cmds/epaper.rs",
@@ -71,6 +73,8 @@ def verify_overlay():
         raise SystemExit("Console overlay marker is missing.")
     if "BAOBAB_CONSOLE_BOOT" not in MAIN.read_text():
         raise SystemExit("Console boot logging marker is missing.")
+    if 'log::trace!("{:?}", console_op);' not in SHELL.read_text():
+        raise SystemExit("Per-keypress console logging is not downgraded to Trace.")
     manifest = MANIFEST.read_text()
     if 'debug-boot = []' not in manifest:
         raise SystemExit("Console debug-boot feature is missing.")
@@ -98,6 +102,11 @@ def apply_overlay():
         new_default = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
         if old_default in manifest:
             MANIFEST.write_text(manifest.replace(old_default, new_default, 1))
+        shell = SHELL.read_text()
+        old_keylog = '        log::debug!("{:?}", console_op);'
+        new_keylog = '        log::trace!("{:?}", console_op);'
+        if old_keylog in shell:
+            SHELL.write_text(shell.replace(old_keylog, new_keylog, 1))
         verify_overlay()
         return
 
@@ -161,6 +170,13 @@ def apply_overlay():
         1,
     )
     CMDS.write_text(cmds)
+
+    shell = SHELL.read_text()
+    old_keylog = '        log::debug!("{:?}", console_op);'
+    new_keylog = '        log::trace!("{:?}", console_op);'
+    if old_keylog not in shell:
+        raise SystemExit("Pinned shell.rs keypress logging anchor differs from expected upstream source.")
+    SHELL.write_text(shell.replace(old_keylog, new_keylog, 1))
 
     main = MAIN.read_text()
     old = '    log::set_max_level(log::LevelFilter::Info);\n    log::info!("my PID is {}", xous::process::id());'
