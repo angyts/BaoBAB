@@ -131,3 +131,22 @@ Then port to hardware and reproduce the MicroPython PC2 SoftSPI 100 kHz baseline
 - [Xous message envelope](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/xous-rs/src/definitions/messages/envelope.rs)
 - [Xous message sender PID](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/xous-rs/src/definitions/messages/sender.rs)
 - [BIO resource manager](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-api/src/bio_resources.rs)
+
+
+
+## Local HAL dispatcher audit — owner-provided source excerpt, 2026-12-05
+
+The owner's current local modified `services/bao1x-hal-service/src/main.rs` excerpt confirms these IOX access points and important ordering:
+
+- `ConfigureIox` around line 442 parses `IoxConfigMessage`, then immediately calls `set_alternate_function`, `set_gpio_dir`, `set_gpio_schmitt_trigger`, `set_gpio_pullup`, `set_slow_slew_rate`, and `set_drive_strength`. Any ownership check must occur **before the first call**, covering all six configuration fields.
+- `ConfigureIoxIrq` around line 480 allocates an IRQ slot and writes INTCR. Reject registrations on PB4 while display owns BUSY, before allocating a slot or touching INTCR.
+- `UpdateIoxIrq` around line 539 updates an existing registration by matching `reg.server == update.server`; this is a client-supplied server-name comparison, not kernel sender authentication. For display-owned PB4, also reject updates to a registration whose stored `port/pin` is PB4. More generally, do not treat the server string as identity.
+- `SetGpioBank` around line 630 currently calls `iox.set_gpio_bank(port, value, bitmask)` before the local GPIO trace. The display lease check must be inserted **before** this call and use `bitmask & DISPLAY_PB_MASK` or `bitmask & DISPLAY_PC_MASK`. The existing diagnostic mask uses PC bits 0,1,3 (old wiring) and PB bits 2,3; it is instrumentation only and must not be mistaken for current wiring.
+- `GetGpioBank` around line 657 returns the entire selected bank. If the lease policy blocks PB/PC reads, insert the check before reading. Consider a future masked-read API for safe diagnostics rather than disabling all PB/PC observability permanently.
+- `ConfigureBio` around line 663 has both port/pin and bitmask modes. Apply the policy before either mapping call. PC display BIO pins 16/18/19 are blocked; because PB mapping helpers disagree in this Xous revision, conservatively block PB BIO mappings while the display lease is active.
+- The local `baobab_dump_iox` helper directly reads GPIOOUT, GPIOIN, GPIOOE, GPIOPU, AFSEL and BIO registers using `iox.csr`. It is currently disabled by `BAOBAB_GPIO_TRACE=false`, but if enabled it is a bypass of generic GetGpioBank policy. Keep it read-only, restrict it to trusted HAL-internal diagnostics, and coordinate/suppress snapshots of leased display pins during active transfers. The trace pin masks still mention PC1 and do not reflect the authoritative PC2 display data wiring.
+- IRQ handler and diagnostics directly access INTFR/INTCR. BUSY PB4 IRQ registration must be owned by the display service if IRQ-driven BUSY is chosen; ensure the IRQ table cannot have a competing registration for PB4.
+
+The user's attempted `rg` commands failed because ripgrep is not installed. The provided `sed` excerpts did succeed. Use macOS `grep -nE` rather than asking the user to install tools.
+
+The user's local checkout still contains valuable modified/untracked work. No source changes have been made. Before implementation, capture the exact current local files and patch context; do not replace the modified main.rs with upstream content. The next safe step is to add a small pure policy helper to the local HAL service, test its mask/operation decisions on the host if the service crate supports it, then add guards before each hardware call. Only after guard coverage is complete should the worker transport be introduced.
