@@ -491,6 +491,16 @@ mod tests {
     }
 
     #[test]
+    fn fps_result_screen_renders_average_and_maximum_values() {
+        let mut frame=Framebuffer::default();
+        render_fps_result(&TestFont,&mut frame,275,301);
+        assert_eq!(frame.as_bytes().len(),FRAME_BYTES);
+        let mut other=Framebuffer::default();
+        render_fps_result(&TestFont,&mut other,275,299);
+        assert_ne!(frame.as_bytes(),other.as_bytes());
+    }
+
+    #[test]
     fn walking_bird_frames_change_pixels_without_leaving_landscape() {
         let mut a=Framebuffer::default();
         let mut b=Framebuffer::default();
