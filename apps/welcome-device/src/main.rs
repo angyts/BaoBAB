@@ -419,8 +419,17 @@ fn main() -> ! {
                 log::info!("[WELCOME-FPS] frames=4 total_ms={} average_fps_x100={} max_observed_fps_x100={}",
                     elapsed_total, average_x100, maximum_x100);
                 render_fps_result(&font, &mut framebuffer, average_x100 as u32, maximum_x100 as u32);
-                let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
-                xous::return_scalar2(message.sender, controller_state_code(display.as_ref().unwrap().controller().state()), 0)
+                let active=display.as_mut().unwrap();
+                let result_screen=active.present(&framebuffer,&mut scratch);
+                log::info!("[WELCOME-FPS] result screen present={:?}",result_screen);
+                if result_screen.is_ok() {
+                    if let Err(error)=active.controller_mut().power_off_and_sleep() {
+                        log::error!("[WELCOME-FPS] power-off after benchmark failed: {:?}",error);
+                    } else {
+                        active.invalidate();
+                    }
+                }
+                xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), 0)
                     .expect("Could not return animation benchmark result");
             }
             CONTROL_DISPLAY_TESTS => {
