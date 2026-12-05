@@ -55,10 +55,12 @@ XOUS_CORE_DIR="$HOME/Documents/Code/xous-core-clean" \
 
 The script:
 - Verifies the Xous checkout is clean and pinned.
-- Runs `cargo xtask install-toolkit` in that checkout.
+- Installs the matching Xous compiler toolkit.
+- Builds a clean matching Dabao `loader.uf2` and `xous.uf2` using `cargo xtask dabao --no-timestamp`.
 - Builds `baobab-welcome-device` for `riscv32imac-unknown-xous-elf`.
 - Packages the ELF with `xous-app-uf2`.
-- Writes SHA-256 checksums for the ELF and `apps.uf2`.
+- Collects all three UF2 files in `apps/welcome-device/candidate/` and writes SHA-256 checksums for the ELF and all firmware images.
+- Compares the candidate loader with the known-good backup when that backup directory exists.
 
 The script does **not** flash the device.
 
@@ -66,7 +68,7 @@ The script does **not** flash the device.
 
 The Xous kernel and application must use the same pinned ABI revision. The currently running device reported Xous `v0.10.1-0-gbcfdca404`, matching the source revision used here, but the previously flashed kernel was built from a dirty local tree. Before treating it as a reproducible pairing, rebuild/verify the matching kernel from the clean pinned source or inspect the exact candidate build metadata.
 
-The first physical candidate should replace only `apps.uf2` if and only if the running loader/kernel ABI and required services are confirmed compatible. Do not update Boot0 or Boot1. Preserve the known-good firmware backup. Never flash a candidate until the target build succeeds and the image hashes are recorded.
+The currently running Xous image was built from a local worktree that contained uncommitted changes, even though its version string matches the pinned revision. Therefore the first reproducible candidate must use the clean `xous.uf2` built by this script, not assume the running image is byte-for-byte equivalent. Compare the candidate loader with the known-good backup; if identical, retain it. Flash the clean Xous image and Welcome `apps.uf2` only after the target build succeeds, the hashes are recorded, and the Boot1 update mechanism/partition mapping is confirmed. Do not update Boot0 or Boot1. Preserve the known-good firmware backup.
 
 ## Source links
 
