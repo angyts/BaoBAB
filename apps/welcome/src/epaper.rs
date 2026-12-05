@@ -462,6 +462,7 @@ mod tests {
         HardwareReset,
         Idle,
         BusyCycle,
+        BusyRelease,
         DeepSleep,
         RefreshCooldown,
         RefreshRecorded,
@@ -499,6 +500,9 @@ mod tests {
         }
         fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
             self.record(Event::BusyCycle)
+        }
+        fn wait_busy_release(&mut self) -> Result<(), TransportError> {
+            self.record(Event::BusyRelease)
         }
         fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> {
             self.record(Event::RefreshCooldown)
@@ -562,6 +566,7 @@ mod tests {
         assert_eq!(controller.power_off_and_sleep(), Ok(()));
         assert_eq!(controller.state(), ControllerState::Sleeping);
         assert_eq!(controller.transport().events.last(), Some(&Event::DeepSleep));
+        assert!(controller.transport().events.contains(&Event::BusyRelease));
         assert_eq!(controller.refresh_region(
             DirtyRegion { x_start_byte: 0, x_end_byte: 1, y_start: 0, y_end: 1 },
             &[0xff]
