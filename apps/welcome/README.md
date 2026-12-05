@@ -53,3 +53,10 @@ The 47-entry inventory includes separate TRNG bounded-output/health checks and c
 ## Landscape System Information renderer
 
 `src/system_info_view.rs` renders the three System Information pages into the existing 250×122 logical framebuffer. It is host-testable and uses a `GlyphSource` adapter boundary: the Xous integration should adapt the existing `blitstr2` glyphs rather than introduce a second font engine. The current Xous font set includes regular/small/mono/tall styles; Patrick Hand is still a separate custom font asset/integration task. Values are clipped at the right panel edge, unknown/unavailable remain distinct, and the existing `FrameTracker` can derive partial updates by comparing rendered frames. The renderer itself performs no Xous IPC or hardware tests.
+
+
+
+
+## Canonical source and clean build
+
+GitHub `angyts/BaoBAB` `main` is the canonical source for Welcome. The Xous dependency baseline is pinned to `betrusted-io/xous-core` commit `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. The local experimental `dabao-console` checkout is not a dependency and must not be used as the source of Welcome behavior. Use a fresh side-by-side clone rather than destructive cleanup of an existing Xous worktree. See [SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md](../../docs/design/SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md).
