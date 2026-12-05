@@ -1,5 +1,7 @@
 # BIO-powered I2S audio experiment (Xous / Dabao)
 
+> **Codec control port:** [max98357a.rs](max98357a.rs) is a standalone behavioural port of the supplied Linux ASoC codec driver's capability and SD_MODE lifecycle. Run its unit tests with `rustc --edition=2021 --test max98357a.rs -o /tmp/max98357a-tests && /tmp/max98357a-tests`. It is not yet wired to Xous or BIO, and it does not generate I2S.
+
 > **Current release gate (2026-12-05): HOLD.** The MAX98357A Rev. 16 conformance audit is documented in [MAX98357A_REV16_CONFORMANCE_AUDIT.md](MAX98357A_REV16_CONFORMANCE_AUDIT.md). The existing transmitter is an experimental baseline, not a manufacturer-qualified driver. No replacement transmitter should be flashed until the audit's simulator, instruction-cycle, waveform and physical-input gates pass. Divider-derived clock reports and internal BaoScope captures are not external measurements at the amplifier pins.
 
 
