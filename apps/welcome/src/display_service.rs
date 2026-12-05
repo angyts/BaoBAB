@@ -3,6 +3,7 @@
 
 use crate::display::{FrameTracker, Framebuffer, FRAME_BYTES};
 use crate::epaper::{Controller, ControllerError, ControllerState, Transport, MAX_CONSECUTIVE_PARTIAL_UPDATES};
+use zeroize::Zeroize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresentOutcome {
@@ -15,11 +16,13 @@ pub enum PresentOutcome {
 pub enum DisplayServiceError {
     Controller(ControllerError),
     ScratchTooSmall,
+    SecurityFault,
 }
 
 pub struct DisplayService<T> {
     controller: Controller<T>,
     tracker: FrameTracker,
+    security_fault: bool,
 }
 
 impl<T: Transport> DisplayService<T> {
@@ -27,6 +30,7 @@ impl<T: Transport> DisplayService<T> {
         Self {
             controller: Controller::new(transport),
             tracker: FrameTracker::new(),
+            security_fault: false,
         }
     }
 
@@ -62,6 +66,7 @@ impl<T: Transport> DisplayService<T> {
         frame: &Framebuffer,
         scratch: &mut [u8],
     ) -> Result<PresentOutcome, DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
         if scratch.len() < FRAME_BYTES {
             return Err(DisplayServiceError::ScratchTooSmall);
         }
@@ -110,6 +115,7 @@ impl<T: Transport> DisplayService<T> {
     /// controller fault. Callers must expose this only as a user-invoked
     /// diagnostic/recovery action, never as an automatic retry loop.
     pub fn recover(&mut self, frame: &Framebuffer) -> Result<PresentOutcome, DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
         self.controller
             .recover_and_refresh(frame.as_bytes())
             .map_err(|error| {
@@ -118,6 +124,70 @@ impl<T: Transport> DisplayService<T> {
             })?;
         self.tracker.commit(frame);
         Ok(PresentOutcome::FullRefresh)
+    }
+
+    /// Mandatory trusted cleanup for sensitive e-paper contents.
+    ///
+    /// The service owns this operation: it performs black F7, white F7,
+    /// verifies both controller RAM planes contain 0xFF, then powers off.
+    /// Host framebuffer, previous-frame snapshot, scratch and readback are
+    /// zeroized on every exit. Any failure latches SecurityFault and blocks
+    /// subsequent presents until this cleanup succeeds.
+    pub fn secure_clean(
+        &mut self,
+        framebuffer: &mut Framebuffer,
+        scratch: &mut [u8],
+        readback: &mut [u8],
+    ) -> Result<(), DisplayServiceError> {
+        self.security_fault = true;
+        let result = (|| {
+            if scratch.len() < FRAME_BYTES || readback.len() < FRAME_BYTES + 1 {
+                return Err(DisplayServiceError::ScratchTooSmall);
+            }
+            framebuffer.clear(Color::Black);
+            let black_result = match self.controller.state() {
+                ControllerState::Uninitialized | ControllerState::Sleeping =>
+                    self.controller.initialize_and_refresh(framebuffer.as_bytes()),
+                ControllerState::Ready => self.controller.refresh_full(framebuffer.as_bytes()),
+                ControllerState::Fault => self.controller.recover_and_refresh(framebuffer.as_bytes()),
+                ControllerState::Refreshing => Err(ControllerError::InvalidState),
+            };
+            black_result.map_err(DisplayServiceError::Controller)?;
+            self.tracker.commit(framebuffer);
+
+            framebuffer.clear(Color::White);
+            self.controller.refresh_full(framebuffer.as_bytes())
+                .map_err(DisplayServiceError::Controller)?;
+            self.tracker.commit(framebuffer);
+
+            for plane in 0..2u8 {
+                self.controller.verify_ram_plane(
+                    plane,
+                    framebuffer.as_bytes(),
+                    &mut readback[..FRAME_BYTES + 1],
+                ).map_err(DisplayServiceError::Controller)?;
+            }
+
+            self.controller.power_off_and_sleep()
+                .map_err(DisplayServiceError::Controller)?;
+            Ok(())
+        })();
+
+        // Wipe every host-side buffer regardless of whether the panel operation
+        // succeeded. Keep the service faulted if optical/RAM cleanup was not
+        // fully confirmed; never turn a failed attempt into a success report.
+        framebuffer.zeroize();
+        scratch.zeroize();
+        readback.zeroize();
+        self.tracker.zeroize();
+        if result.is_ok() {
+            self.security_fault = false;
+        }
+        result
+    }
+
+    pub const fn security_fault_latched(&self) -> bool {
+        self.security_fault
     }
 
     pub fn into_transport(self) -> T {
