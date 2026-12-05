@@ -601,6 +601,7 @@ mod tests {
         RefreshCooldown,
         RefreshRecorded,
         ReadRegister(u8),
+        PartialReset,
     }
 
     #[derive(Default)]
@@ -630,6 +631,9 @@ mod tests {
         }
         fn hardware_reset(&mut self) -> Result<(), TransportError> {
             self.record(Event::HardwareReset)
+        }
+        fn partial_reset(&mut self) -> Result<(), TransportError> {
+            self.record(Event::PartialReset)
         }
         fn wait_idle(&mut self) -> Result<(), TransportError> {
             self.record(Event::Idle)
@@ -678,6 +682,20 @@ mod tests {
             Event::Data(vec![region.y_start as u8, (region.y_start >> 8) as u8]),
             Event::Command(0x24), Event::Data(payload.to_vec()),
         ]
+    }
+
+    #[test]
+    fn ff_partial_uses_short_reset_vendor_setup_and_strict_busy() {
+        let frame=[0xff;crate::display::FRAME_BYTES];
+        let mut controller=Controller::new(MockTransport::default());
+        controller.mark_base_ready().unwrap();
+        controller.refresh_partial_ff(&frame).unwrap();
+        let events=&controller.transport().events;
+        assert_eq!(events[0],Event::PartialReset);
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x3c),Event::Data(vec![0x80])]));
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x01),Event::Data(vec![0xf9,0,0])]));
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x22),Event::Data(vec![0xff])]));
+        assert!(events.contains(&Event::BusyCycle));
     }
 
     #[test]
