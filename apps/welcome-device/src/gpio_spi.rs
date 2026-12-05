@@ -74,14 +74,23 @@ impl SoftSpiIo for GpioSpiIo {
         }
     }
     fn transfer_bytes(&mut self,bytes:&[u8],_half_period_us:u32)->Result<(),TransportError>{
-        // Exact edge ordering of the working Xous vendor GPIO adapter.
-        // IPC sets the effective rate; do not round each 5us edge to 1ms.
+        // Keep SDA (PC2) and SCK (PC0) as separate signals. The previous
+        // bank write used mask 0b0101 and therefore changed PC0 at the same
+        // time as PC2, creating an unintended clock edge while setting data.
+        // Match MicroPython: set SDA while SCK is low, then pulse SCK high/low.
+        // IOX call latency determines the actual clock rate; this is a
+        // correctness baseline, not a claimed 100 kHz implementation.
+        self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         for &byte in bytes {
             for bit in (0..8).rev() {
-                let data=if byte&(1<<bit)!=0 {4}else{0};
-                self.io.set_gpio_bank_value(IoxPort::PC,data,5);
-                self.io.set_gpio_bank_value(IoxPort::PC,1,1);
-                self.io.set_gpio_bank_value(IoxPort::PC,0,1);
+                let data = if byte & (1 << bit) != 0 {
+                    IoxValue::High
+                } else {
+                    IoxValue::Low
+                };
+                self.io.set_gpio_pin_value(IoxPort::PC, 2, data);
+                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::High);
+                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
             }
         }
         Ok(())
