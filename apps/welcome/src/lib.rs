@@ -12,6 +12,8 @@ pub mod display_service;
 pub mod softspi;
 pub mod pin_lease;
 pub mod diagnostics;
+pub mod system_info;
+
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
