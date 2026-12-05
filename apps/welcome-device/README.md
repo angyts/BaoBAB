@@ -130,3 +130,5 @@ XOUS_CORE_DIR="$HOME/Documents/Code/xous-core-clean" \
 The resulting candidate/apps.uf2 must contain both dabao-console and baobab-welcome-device. The script checks both markers and records source revisions and SHA-256 checksums. It builds a complete matched loader/kernel/application set but does not flash it.
 
 **Do not flash an apps image that contains only Welcome.** The console marker is a mandatory acceptance gate.
+
+The pinned upstream USB console hook requests the Xous log server's USB mirror when the console starts. With the console included, Welcome's Debug-level records are mirrored to the same USB serial console, while the console REPL remains available for commands.
