@@ -273,3 +273,9 @@ Owner confirms system information should simply be displayed on its own screen; 
 Added `apps/welcome/src/system_info.rs` (commit 0b713cf) and exported it in `lib.rs` (commit d87056f). The module is a passive, no-hardware snapshot with Known/Unknown/Unavailable states, provenance tags, memory-source labels, and three page groups (Device, Software, Memory/Provenance). Six host tests cover no guessed defaults, provenance distinction, unavailable vs unknown, page navigation and memory-source discipline. It is not yet a renderer or live Xous metadata adapter.
 
 Source audit: Xous ticktimer `get_version()` exposes the build-generated Xous SEMVER and timestamp. The Vault `IncreaseHeap(0, R)` pattern reports the current process heap range, not total/free system RAM, so do not show it as global memory availability. Boot1 version is generated into Boot1 source but no normal runtime Welcome API was found. Board revision, silicon stepping, firmware hash/signature status must remain Unknown/Unavailable until a real source is established. Next: wire the Xous ticktimer version into a future metadata adapter, then audit supported device/board identity and memory information APIs. Do not hardcode unverified fields.
+
+
+
+
+## System Information model tests confirmed — 2026-12-05
+Owner confirms all tests passed after `system_info.rs` landed. This is host verification of the portable model only. Next implementation: landscape 250×122 view/layout over existing framebuffer; inspect existing Xous graphics/font facilities and avoid inventing a font engine. Preserve Patrick Hand for friendly UI, monospace for exact values. Connect Xous Ticktimer `get_version()` through an adapter; leave unsupported board/silicon revision, Boot1 version, total/free RAM and signature provenance as Unknown/Unavailable. No physical display acceptance yet.
