@@ -1,0 +1,316 @@
+//! Xous/Dabao BIO-backed SoftSPI adapter for the blue V1.5 e-paper wiring.
+//!
+//! BIO owns the high-rate PC0/PC2/PC3 signals. PB2/DC, PB3/RESET and PB4/BUSY
+//! use the existing HAL IOX IPC API. No per-edge GPIO IPC is used.
+//!
+//! The BIO mapping is based on the pinned Xous source and BaoBAB wiring plan:
+//! BIO16=PC0/SCK, BIO18=PC2/bidirectional DIN, BIO19=PC3/CS1.
+//!
+//! This is an MVP transport, not yet the long-term HAL-resident pin-lease
+//! service. The BIO resource manager claims the three PC pins. The current
+//! Xous revision has no general IOX lease for the PB control pins; therefore
+//! run this on the minimal Dabao image with no competing owner of PB2/PB3/PB4.
+
+use bao1x_api::bio::{
+    BioApi, ClockMode, CoreConfig, Fifo, IoConfig, IoConfigMode,
+};
+use bao1x_api::bio_resources::{BioResources, ResourceGrant, ResourceSpec};
+use bao1x_api::{
+    IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoSetup,
+};
+use bao1x_hal::bio::{Bio, CoreCsr};
+use baobab_welcome::epaper::TransportError;
+use baobab_welcome::softspi::{SoftSpiIo, DEFAULT_HALF_PERIOD_US};
+use ticktimer::Ticktimer;
+use utralib::utra::bio_bdma;
+
+const BIO_SCK: u8 = 16;
+const BIO_DATA: u8 = 18;
+const BIO_CS: u8 = 19;
+const BIO_PIN_MASK: u32 = (1 << BIO_SCK) | (1 << BIO_DATA) | (1 << BIO_CS);
+const CLOCK_MASK: u32 = 1 << BIO_SCK;
+const DATA_MASK: u32 = 1 << BIO_DATA;
+const CS_MASK: u32 = 1 << BIO_CS;
+const SPI_QUANTUM_HZ: u32 = 200_000; // two 5us quanta per bit => 100kHz SPI
+const FIFO_TIMEOUT_MS: u64 = 2_000;
+
+bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
+    // The host sends four initial FIFO1 words: all-pin mask, SCK mask,
+    // bidirectional data mask, and CS mask.
+    "mv x4, x17",
+    "mv x5, x17",
+    "mv x6, x17",
+    "mv x7, x17",
+    "mv x26, x4",       // constrain all BIO GPIO operations to claimed pins
+    "mv x24, x4",       // configure SCK, DATA and CS as outputs
+    "mv x23, x5",       // SCK idle low
+    "mv x23, x6",       // DATA idle low
+    "mv x22, x7",       // CS idle high
+    "10:",              // transaction command loop
+    "mv x8, x17",       // fetch next host word
+    "srli x12, x8, 8",  // nonzero high byte means data byte
+    "bne x12, x0, 30f",
+    "beq x8, x0, 20f",  // control 0: assert CS
+    // control 1: release CS and return a completion token
+    "mv x22, x7",
+    "mv x18, x31",
+    "j 10b",
+    "20:",
+    "mv x23, x7",       // CS low
+    "mv x20, x0",       // CS setup quantum
+    "j 10b",
+    "30:",
+    "andi x9, x8, 255", // data byte
+    "addi x14, x0, 128",// MSB mask
+    "addi x15, x0, 8",  // eight bits per byte
+    "40:",
+    "and x13, x9, x14",
+    "beq x13, x0, 50f",
+    "mv x22, x6",       // DATA high
+    "j 60f",
+    "50:",
+    "mv x23, x6",       // DATA low
+    "60:",
+    "mv x20, x0",       // data setup; SCK is low
+    "mv x22, x5",       // rising edge: panel samples DATA
+    "mv x20, x0",       // high phase
+    "mv x23, x5",       // falling edge
+    "srli x14, x14, 1",
+    "addi x15, x15, -1",
+    "bne x15, x0, 40b",
+    "j 10b"
+);
+
+pub struct BioSpiIo {
+    bio: Bio,
+    grant: ResourceGrant,
+    core: bao1x_api::bio::BioCore,
+    // Keep the FIFO mappings alive for the lifetime of the CSR wrappers.
+    _tx_handle: bao1x_api::bio::CoreHandle,
+    _rx_handle: bao1x_api::bio::CoreHandle,
+    tx: CoreCsr,
+    rx: CoreCsr,
+    iox: IoxHal,
+    ticktimer: Ticktimer,
+}
+
+impl BioSpiIo {
+    pub fn new(ticktimer: Ticktimer) -> Result<Self, TransportError> {
+        let bio = Bio::new();
+        let iox = IoxHal::new();
+
+        // Claim an arbitrary free BIO core, the two required FIFOs, and only
+        // the three PC pins used by this display. Never assume Core0/FIFO0.
+        let spec = ResourceSpec::new("BaoBaB-ePaper")
+            .any_core()
+            .fifo(Fifo::Fifo1)
+            .fifo(Fifo::Fifo2)
+            .pins_from_mask(BIO_PIN_MASK);
+        let grant = bio.claim_resources(&spec).map_err(|_| TransportError::Io)?;
+        let core = *grant.cores.first().ok_or(TransportError::Io)?;
+
+        // The controller control pins stay on IOX. PB2/DC and PB3/RESET are
+        // outputs; PB4/BUSY is active-high input.
+        iox.setup_pin(
+            IoxPort::PB,
+            2,
+            Some(IoxDir::Output),
+            Some(IoxFunction::Gpio),
+            Some(IoxEnable::Disable),
+            Some(IoxEnable::Disable),
+            None,
+            Some(IoxDriveStrength::Drive2mA),
+        );
+        iox.setup_pin(
+            IoxPort::PB,
+            3,
+            Some(IoxDir::Output),
+            Some(IoxFunction::Gpio),
+            Some(IoxEnable::Disable),
+            Some(IoxEnable::Disable),
+            None,
+            Some(IoxDriveStrength::Drive2mA),
+        );
+        iox.setup_pin(
+            IoxPort::PB,
+            4,
+            Some(IoxDir::Input),
+            Some(IoxFunction::Gpio),
+            Some(IoxEnable::Enable),
+            Some(IoxEnable::Disable),
+            None,
+            None,
+        );
+        iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::High);
+        iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
+
+        if bio.init_core(
+            core,
+            epaper_spi_kernel(),
+            CoreConfig { clock_mode: ClockMode::TargetFreqInt(SPI_QUANTUM_HZ) },
+        ).is_err() {
+            let _ = bio.release_resources(grant.grant_id);
+            return Err(TransportError::Io);
+        }
+
+        if bio.setup_io_config(IoConfig {
+            mode: IoConfigMode::Overwrite,
+            mapped: BIO_PIN_MASK,
+            ..IoConfig::default()
+        }).is_err() {
+            let _ = bio.de_init_core(core);
+            let _ = bio.release_resources(grant.grant_id);
+            return Err(TransportError::Io);
+        }
+
+        bio.set_core_run_state(&grant, true);
+
+        let tx_handle = match unsafe { bio.get_core_handle(Fifo::Fifo1) } {
+            Ok(Some(handle)) => handle,
+            _ => {
+                let _ = bio.de_init_core(core);
+                let _ = bio.setup_io_config(IoConfig {
+                    mode: IoConfigMode::ClearOnly,
+                    mapped: BIO_PIN_MASK,
+                    ..IoConfig::default()
+                });
+                let _ = bio.release_resources(grant.grant_id);
+                return Err(TransportError::Io);
+            }
+        };
+        let rx_handle = match unsafe { bio.get_core_handle(Fifo::Fifo2) } {
+            Ok(Some(handle)) => handle,
+            _ => {
+                drop(tx_handle);
+                let _ = bio.de_init_core(core);
+                let _ = bio.setup_io_config(IoConfig {
+                    mode: IoConfigMode::ClearOnly,
+                    mapped: BIO_PIN_MASK,
+                    ..IoConfig::default()
+                });
+                let _ = bio.release_resources(grant.grant_id);
+                return Err(TransportError::Io);
+            }
+        };
+
+        let tx = CoreCsr::from_handle(&tx_handle);
+        let rx = CoreCsr::from_handle(&rx_handle);
+
+        // BIO program bootstrap: mask, SCK, DATA, CS.
+        tx.csr.wo(bio_bdma::SFR_TXF1, BIO_PIN_MASK);
+        tx.csr.wo(bio_bdma::SFR_TXF1, CLOCK_MASK);
+        tx.csr.wo(bio_bdma::SFR_TXF1, DATA_MASK);
+        tx.csr.wo(bio_bdma::SFR_TXF1, CS_MASK);
+
+        Ok(Self {
+            bio,
+            grant,
+            core,
+            _tx_handle: tx_handle,
+            _rx_handle: rx_handle,
+            tx,
+            rx,
+            iox,
+            ticktimer,
+        })
+    }
+
+    fn wait_bio_completion(&self) -> Result<(), TransportError> {
+        let start = self.ticktimer.elapsed_ms();
+        loop {
+            if self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) != 0 {
+                let _completion_token = self.rx.csr.r(bio_bdma::SFR_RXF2);
+                return Ok(());
+            }
+            if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS {
+                return Err(TransportError::BusyTimeout);
+            }
+            xous::yield_slice();
+        }
+    }
+
+    fn send_control(&mut self, control: u32) -> Result<(), TransportError> {
+        self.tx.csr.wo(bio_bdma::SFR_TXF1, control);
+        if control == 1 {
+            self.wait_bio_completion()?;
+        }
+        Ok(())
+    }
+}
+
+impl SoftSpiIo for BioSpiIo {
+    fn set_cs(&mut self, high: bool) -> Result<(), TransportError> {
+        self.send_control(if high { 1 } else { 0 })
+    }
+
+    fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError> {
+        self.iox.set_gpio_pin_value(
+            IoxPort::PB,
+            2,
+            if data_mode { IoxValue::High } else { IoxValue::Low },
+        );
+        Ok(())
+    }
+
+    // SCK and DATA are driven by the BIO core, not by per-edge IOX IPC.
+    fn set_sck(&mut self, _high: bool) -> Result<(), TransportError> {
+        Ok(())
+    }
+
+    fn set_data_output(&mut self, _high: bool) -> Result<(), TransportError> {
+        Ok(())
+    }
+
+    fn set_reset(&mut self, high: bool) -> Result<(), TransportError> {
+        self.iox.set_gpio_pin_value(IoxPort::PB, 3, if high { IoxValue::High } else { IoxValue::Low });
+        Ok(())
+    }
+
+    fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError> {
+        let timeout_ms = timeout_us.saturating_add(999) / 1_000;
+        let start = self.ticktimer.elapsed_ms();
+        loop {
+            let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
+            if is_high == high {
+                return Ok(());
+            }
+            if self.ticktimer.elapsed_ms().saturating_sub(start) >= timeout_ms {
+                return Err(TransportError::BusyTimeout);
+            }
+            self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+        }
+    }
+
+    fn delay_us(&mut self, us: u32) {
+        if us != 0 {
+            let ms = (us as usize).saturating_add(999) / 1_000;
+            self.ticktimer.sleep_ms(ms).ok();
+        }
+    }
+
+    fn transfer_bytes(&mut self, bytes: &[u8], half_period_us: u32) -> Result<(), TransportError> {
+        if half_period_us != DEFAULT_HALF_PERIOD_US {
+            return Err(TransportError::Io);
+        }
+        for &byte in bytes {
+            self.tx.csr.wo(bio_bdma::SFR_TXF1, 0x100 | byte as u32);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for BioSpiIo {
+    fn drop(&mut self) {
+        // Best-effort idle state before releasing the BIO lease.
+        let _ = self.set_cs(true);
+        self.iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::High);
+        self.iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
+        let _ = self.bio.de_init_core(self.core);
+        let _ = self.bio.setup_io_config(IoConfig {
+            mode: IoConfigMode::ClearOnly,
+            mapped: BIO_PIN_MASK,
+            ..IoConfig::default()
+        });
+        let _ = self.bio.release_resources(self.grant.grant_id);
+    }
+}
