@@ -290,6 +290,62 @@ fn draw_hline(frame: &mut Framebuffer, y: i32, x0: i32, x1: i32, color: Color) {
     }
 }
 
+
+/// Render the explicit nine-button matrix diagnostic. Bit order matches the
+/// qualified row-major scanner: Right, Down, Up, Select, Left, UL, UR, LL, LR.
+pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, pressed:u16, ambiguous:bool) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,3,"BUTTON MATRIX TEST",TextStyle::Friendly,1);
+    draw_hline(frame,19,5,245,Color::Black);
+    let labels=["RIGHT","DOWN","UP","SELECT","LEFT","UP-L","UP-R","LOW-L","LOW-R"];
+    for i in 0..9 {
+        let col=(i%3) as i32;
+        let row=(i/3) as i32;
+        let x=5+col*82;
+        let y=24+row*25;
+        let active=pressed&(1<<i)!=0;
+        frame.fill_rect(x,y,76,20,if active {Color::Black}else{Color::White});
+        frame.fill_rect(x,y,76,1,Color::Black);
+        frame.fill_rect(x,y+19,76,1,Color::Black);
+        frame.fill_rect(x,y,1,20,Color::Black);
+        frame.fill_rect(x+75,y,1,20,Color::Black);
+        draw_text(frame,font,x+3,y+6,labels[i],TextStyle::Monospace,1);
+        if active {
+            // Invert text by clearing its glyph area to white then drawing black
+            // would require a reverse glyph API; the solid border and status
+            // marker make the pressed state unambiguous.
+            frame.fill_rect(x+68,y+6,4,8,Color::Black);
+        }
+    }
+    draw_hline(frame,101,5,245,Color::Black);
+    draw_text(frame,font,5,108,if ambiguous {"GHOST / INVALID COMBINATION"} else {"PRESS EACH BUTTON"},TextStyle::Monospace,1);
+}
+
+/// Tiny original monochrome walking bird. Frame changes alternate the legs and
+/// wing; no copyrighted sprite or external asset is required.
+pub fn render_walking_bird<F: GlyphSource>(font:&F, frame:&mut Framebuffer, x:i32, phase:u8) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,3,"EPAPER FPS TEST",TextStyle::Friendly,1);
+    draw_hline(frame,19,5,245,Color::Black);
+    draw_hline(frame,105,5,245,Color::Black);
+    // Body and head.
+    frame.fill_rect(x,65,25,13,Color::Black);
+    frame.fill_rect(x+20,57,11,11,Color::Black);
+    // Eye and beak.
+    frame.set_pixel(x+27,60,Color::White);
+    frame.fill_rect(x+31,61,6,3,Color::Black);
+    // Wing alternates between two positions.
+    if phase&1==0 { frame.fill_rect(x+7,67,12,5,Color::White); }
+    else { frame.fill_rect(x+9,64,10,5,Color::White); }
+    // Two walking legs alternate.
+    let a=if phase&1==0 {0}else{4};
+    frame.fill_rect(x+6,78,2,9,Color::Black);
+    frame.fill_rect(x+18,78,2,9,Color::Black);
+    frame.fill_rect(x+3+a,86,7,2,Color::Black);
+    frame.fill_rect(x+16-a,86,7,2,Color::Black);
+    draw_text(frame,font,5,111,"MEASURED REFRESH FPS",TextStyle::Monospace,1);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
