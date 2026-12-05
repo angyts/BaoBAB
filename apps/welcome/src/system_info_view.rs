@@ -9,7 +9,7 @@
 
 use crate::display::{Color, Framebuffer, HEIGHT, WIDTH};
 use crate::system_info::{
-    InfoField, InfoValue, MemoryInfo, SystemInfoPage, SystemInfoSnapshot,
+    InfoField, InfoValue, MemoryInfo, Provenance, SystemInfoPage, SystemInfoSnapshot,
 };
 
 pub const LEFT_MARGIN: i32 = 5;
@@ -67,7 +67,7 @@ pub struct RenderSummary {
 /// The existing FrameTracker/display service can then calculate a partial
 /// controller update against the last committed frame.
 pub fn render_system_info<F: GlyphSource>(
-    snapshot: &SystemInfoSnapshot,
+    snapshot: &SystemInfoSnapshot<'_>,
     page: SystemInfoPage,
     font: &F,
     frame: &mut Framebuffer,
@@ -102,7 +102,7 @@ pub fn render_system_info<F: GlyphSource>(
             ("RAM avail", RowValue::Memory(snapshot.memory, MemoryField::Available)),
             ("RAM source", RowValue::Text(snapshot.memory.source)),
             ("Signature", RowValue::Text(snapshot.signature_status)),
-            ("Provenance", RowValue::Text(snapshot.firmware_hash)),
+            ("Build source", RowValue::Provenance(snapshot.firmware_hash.provenance)),
         ],
     };
 
@@ -112,6 +112,7 @@ pub fn render_system_info<F: GlyphSource>(
         draw_text(frame, font, VALUE_X, y, ":", TextStyle::Friendly, 1);
         glyph_count += match value {
             RowValue::Text(field) => draw_field(frame, font, VALUE_X + 7, y, field),
+            RowValue::Provenance(provenance) => draw_text(frame, font, VALUE_X + 7, y, provenance_label(*provenance), TextStyle::Monospace, 1),
             RowValue::Memory(memory, which) => match which {
                 MemoryField::Total => draw_u32_field(frame, font, VALUE_X + 7, y, memory.total_bytes),
                 MemoryField::Available => draw_u32_field(frame, font, VALUE_X + 7, y, memory.available_bytes),
@@ -150,9 +151,19 @@ enum MemoryField {
 }
 
 #[derive(Clone, Copy)]
-enum RowValue {
-    Text(InfoField<&'static str>),
-    Memory(MemoryInfo, MemoryField),
+enum RowValue<'a> {
+    Text(InfoField<&'a str>),
+    Memory(MemoryInfo<'a>, MemoryField),
+    Provenance(Provenance),
+}
+
+fn provenance_label(provenance: Provenance) -> &'static str {
+    match provenance {
+        Provenance::DeviceReported => "Device reported",
+        Provenance::BuildMetadata => "Build metadata",
+        Provenance::IndependentlyVerified => "Verified",
+        Provenance::Unavailable => "Unavailable",
+    }
 }
 
 fn draw_field<F: GlyphSource>(
@@ -160,7 +171,7 @@ fn draw_field<F: GlyphSource>(
     font: &F,
     x: i32,
     y: i32,
-    field: &InfoField<&'static str>,
+    field: &InfoField<&str>,
 ) -> u16 {
     match field.value {
         InfoValue::Known(value) => draw_text(frame, font, x, y, value, TextStyle::Monospace, 1),
