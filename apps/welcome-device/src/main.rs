@@ -16,7 +16,7 @@ use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, GlyphBitmap, GlyphSource, TextStyle,
+    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, render_fps_result, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use gpio_spi::GpioSpiIo;
@@ -330,11 +330,11 @@ fn main() -> ! {
                     log::info!("[WELCOME-FPS] frame={} refresh_ms={} instantaneous_fps_x100={}",
                         frame_no, elapsed, 100_000 / elapsed);
                 }
-                if fastest_ms != u64::MAX {
-                    log::info!("[WELCOME-FPS] frames=4 total_ms={} average_fps_x100={} max_observed_fps_x100={}",
-                        elapsed_total, 400_000 / elapsed_total.max(1), 100_000 / fastest_ms.max(1));
-                }
-                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                let average_x100 = if elapsed_total == 0 { 0 } else { 400_000 / elapsed_total };
+                let maximum_x100 = if fastest_ms == u64::MAX { 0 } else { 100_000 / fastest_ms.max(1) };
+                log::info!("[WELCOME-FPS] frames=4 total_ms={} average_fps_x100={} max_observed_fps_x100={}",
+                    elapsed_total, average_x100, maximum_x100);
+                render_fps_result(&font, &mut framebuffer, average_x100 as u32, maximum_x100 as u32);
                 let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
                 xous::return_scalar2(message.sender, controller_state_code(display.as_ref().unwrap().controller().state()), 0)
                     .expect("Could not return animation benchmark result");
