@@ -111,3 +111,15 @@ Owner reports all expanded controller tests passed after the latest lifecycle co
 Added `FrameTracker` in apps/welcome/src/display.rs. It starts invalid and therefore requires a full refresh before incremental updates. It compares a candidate framebuffer against the last committed 4000-byte snapshot, computes a byte-aligned dirty region and prepares the corresponding row-major payload into caller-owned storage. It does not commit automatically: the display-service caller must call `commit()` only after the controller confirms the entire update succeeded. Call `invalidate()` after reset, sleep or any uncertain transport/controller failure. Four new unit tests cover initial full-refresh requirement, delayed commit semantics, invalidation and right-edge payload extraction. These tests have not yet been run locally.
 
 Next local step: pull main and run `cargo test -p baobab-welcome`. After tests pass, implement a small orchestration function that combines FrameTracker with Controller: full refresh when tracker invalid; no-op when unchanged; FC region update when dirty; commit snapshot only after success; invalidate on controller error. Keep hardware transport out of this stage.
+
+
+### Transactional display orchestration — 2026-12-05
+Added `apps/welcome/src/display_service.rs` and exported it from lib.rs. `DisplayService` combines `Framebuffer`, `FrameTracker` and the mockable `Controller`:
+- Invalid snapshot + Uninitialized/Sleeping controller: initialise and F7 full refresh.
+- Invalid snapshot + Ready controller: F7 full refresh without resetting the panel.
+- Valid snapshot + identical frame: no transport I/O.
+- Valid snapshot + changed frame: calculate byte-aligned dirty region, copy into caller-owned scratch, run FC regional sequence including the post-activation 0x24 rewrite.
+- Commit the frame snapshot only after controller success; invalidate on controller error.
+- Check scratch capacity before any hardware I/O.
+
+Added seven mock tests for initial full refresh, unchanged no-op, partial update, failed-update invalidation, explicit invalidation/full refresh, undersized scratch and wake/reinitialise. `Controller::refresh_full` was added for the valid-controller/invalid-snapshot case. Commits: 8c291d7 (refresh_full), 1672359 (orchestrator), cd0362f (module export). **These new tests have not yet been run locally.** Next: pull main and run `cargo test -p baobab-welcome`; fix any compile/test feedback. This is still a host-side model, not a Xous display service and not physical hardware integration.
