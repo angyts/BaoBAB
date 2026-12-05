@@ -289,7 +289,7 @@ impl<T: Transport> Controller<T> {
             Ok(())
         })();
         match result {
-            Ok(()) => { self.state = ControllerState::Ready; self.partial_updates_since_full = self.partial_updates_since_full.saturating_add(1); Ok(()) }
+            Ok(()) => { self.state = ControllerState::Ready; self.partial_updates_since_full = 0; Ok(()) }
             Err(error) => { self.state = ControllerState::Fault; Err(error) }
         }
     }
