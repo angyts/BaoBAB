@@ -186,8 +186,7 @@ fn main() -> ! {
                     "[WELCOME-CONTROL] status state={} display_present={} busy={} tx_fifo={} rx_fifo={} last_error={}",
                     state, display.is_some(), busy_high, tx_level, rx_level, last_error_code
                 );
-                xous::return_scalar2(message.sender, state, packed)
-                    .expect("Could not return Welcome status");
+                reply_best_effort(message.sender, state, packed);;
             }
             CONTROL_ACTIVATE => {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
@@ -197,8 +196,7 @@ fn main() -> ! {
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-CONTROL] display transport retry failed: {:?}", error);
-                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
-                        .expect("Could not return Welcome transport retry error");
+                    reply_best_effort(message.sender, 0, last_error_code << 24);;
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -211,12 +209,11 @@ fn main() -> ! {
                     Ok(outcome) => {
                         last_error_code = 0;
                         log::info!("[WELCOME-CONTROL] activation completed: {:?}", outcome);
-                        xous::return_scalar2(
+                        reply_best_effort(
                             message.sender,
                             controller_state_code(active.controller().state()),
                             0,
-                        )
-                        .expect("Could not return Welcome activation result");
+                        );;
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
@@ -227,12 +224,11 @@ fn main() -> ! {
                             | ((tx_level as usize) << 8)
                             | ((rx_level as usize) << 16)
                             | ((last_error_code & 0xff) << 24);
-                        xous::return_scalar2(
+                        reply_best_effort(
                             message.sender,
                             controller_state_code(active.controller().state()),
                             packed,
-                        )
-                        .expect("Could not return Welcome activation error");
+                        );;
                     }
                 }
             }
@@ -242,8 +238,7 @@ fn main() -> ! {
                     0 => current_page.next(),
                     1 => current_page.previous(),
                     _ => {
-                        xous::return_scalar2(message.sender, usize::MAX, 0)
-                            .expect("Could not return invalid page request");
+                        reply_best_effort(message.sender, usize::MAX, 0);;
                         continue;
                     }
                 };
@@ -251,8 +246,7 @@ fn main() -> ! {
                 log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
-                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
-                        .expect("Could not return page transport error");
+                    reply_best_effort(message.sender, 0, last_error_code << 24);;
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -260,14 +254,12 @@ fn main() -> ! {
                     Ok(outcome) => {
                         last_error_code = 0;
                         log::info!("[WELCOME-CONTROL] page refresh completed: {:?}", outcome);
-                        xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), 0)
-                            .expect("Could not return page result");
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0);;
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
                         log::error!("[WELCOME-CONTROL] page refresh failed: {:?}", error);
-                        xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), last_error_code << 24)
-                            .expect("Could not return page error");
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24);;
                     }
                 }
             }
@@ -496,16 +488,14 @@ fn main() -> ! {
                 }
             }
             _ => {
-                        xous::return_scalar2(message.sender, usize::MAX, 0)
-                            .expect("Could not return invalid selftest request");
+                        reply_best_effort(message.sender, usize::MAX, 0);;
                         continue;
                     }
                 }
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-SELFTEST] display transport retry failed: {:?}", error);
-                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
-                        .expect("Could not return e-paper selftest transport error");
+                    reply_best_effort(message.sender, 0, last_error_code << 24);;
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -519,12 +509,11 @@ fn main() -> ! {
                     Ok(outcome) => {
                         last_error_code = 0;
                         log::info!("[WELCOME-SELFTEST] full-frame test refresh completed: {:?}", outcome);
-                        xous::return_scalar2(
+                        reply_best_effort(
                             message.sender,
                             controller_state_code(active.controller().state()),
                             0,
-                        )
-                        .expect("Could not return e-paper selftest result");
+                        );;
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
@@ -535,21 +524,25 @@ fn main() -> ! {
                             | ((tx_level as usize) << 8)
                             | ((rx_level as usize) << 16)
                             | ((last_error_code & 0xff) << 24);
-                        xous::return_scalar2(
+                        reply_best_effort(
                             message.sender,
                             controller_state_code(active.controller().state()),
                             packed,
-                        )
-                        .expect("Could not return e-paper selftest error");
+                        );;
                     }
                 }
             }
             _ => {
                 log::warn!("[WELCOME-CONTROL] unknown opcode {}", message.body.id());
-                xous::return_scalar2(message.sender, usize::MAX, 0)
-                    .expect("Could not return unknown Welcome opcode");
+                reply_best_effort(message.sender, usize::MAX, 0);;
             }
         }
+    }
+}
+
+fn reply_best_effort(sender: xous::CID, first: usize, second: usize) {
+    if let Err(error) = xous::return_scalar2(sender, first, second) {
+        log::warn!("[WELCOME-CONTROL] console reply unavailable; request may have disconnected: {:?}", error);
     }
 }
 
