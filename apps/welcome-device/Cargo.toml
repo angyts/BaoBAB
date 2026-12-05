@@ -36,3 +36,5 @@ rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 default = []
 bao1x = ["utralib/bao1x"]
 board-dabao = ["bao1x-hal/board-dabao"]
+# Verbose boot checkpoints through the Xous log service.
+debug-boot = []
