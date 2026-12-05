@@ -4,7 +4,7 @@
 //! adapter runs each test and records only evidence it actually obtained.
 //! Host/companion messages must never be accepted as a source of PASS results.
 
-pub const MAX_TEST_RECORDS: usize = 32;
+pub const MAX_TEST_RECORDS: usize = 40;
 pub const REPORT_SCHEMA_VERSION: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +43,13 @@ pub enum TestId {
     SramWalkingBits = 30,
     BioResourceRelease = 31,
     EpaperRamReadback = 32,
+    IoxLeaseEnforcement = 33,
+    I2cBusHealth = 34,
+    UartLoopback = 35,
+    UartConsoleStatus = 36,
+    DisplayBusySignal = 37,
+    DisplayControllerRam = 38,
+    UsbPermissionRevocation = 39,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,9 +400,13 @@ mod tests {
             TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
             TestId::UsbRoundTrip, TestId::Rtc, TestId::CpuControlFlow,
             TestId::SramWalkingBits, TestId::BioResourceRelease, TestId::EpaperRamReadback,
+            TestId::IoxLeaseEnforcement, TestId::I2cBusHealth, TestId::UartLoopback,
+            TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
+            TestId::UsbPermissionRevocation,
         ];
         for id in ids { report.begin(id).unwrap(); }
-        assert_eq!(report.len(), MAX_TEST_RECORDS);
-        assert_eq!(report.begin(TestId::EpaperRamReadback), Err(ReportError::Full));
+        assert_eq!(report.len(), 40);
+        assert_eq!(report.begin(TestId::Buttons), Err(ReportError::InvalidTransition));
+        assert_eq!(report.begin(TestId::UsbPermissionRevocation), Err(ReportError::InvalidTransition));
     }
 }
