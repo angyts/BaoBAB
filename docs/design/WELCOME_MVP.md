@@ -36,3 +36,15 @@ Implement a tio-like terminal using pyserial initially: port selection, raw seri
 - Bench acceptance: each real peripheral tested, failures accurately reported, permission revocation verified.
 
 References: https://github.com/angyts/getting-started-baochip and https://github.com/clawdbotatg/wedgie-welcome (concept inspiration).
+
+
+
+## Display orientation and layout contract
+
+The physical e-paper panel is **landscape: 250 pixels wide × 122 pixels high** in the application UI. The controller's native packed framebuffer is 122 × 250, 16 bytes per native row, 4,000 bytes total; the drawing API must rotate logical landscape coordinates into that native storage. This storage orientation must never be mistaken for a portrait user interface.
+
+- Device Welcome, test pages, result summaries and all device-side menus are landscape 250×122.
+- The Python companion is portrait; it is a separate layout and must not dictate device layout.
+- Use the Patrick Hand typeface for friendly labels and instructions; use a legible monospaced face for exact firmware hashes, addresses, cryptographic identifiers and other security-critical values.
+- Keep essential controls and status visible within the 250×122 bounds. Do not scale a portrait mockup onto the device.
+- Validate all typography, contrast, clipping and refresh behaviour on the actual e-paper panel. The host renderer is not physical qualification.
