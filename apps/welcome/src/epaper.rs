@@ -144,6 +144,33 @@ impl<T: Transport> Controller<T> {
         Ok(())
     }
 
+    /// Refresh a complete frame with the normal F7 waveform when the
+    /// controller is already initialised and ready. This is used when the
+    /// frame tracker was invalidated but controller transport remains usable.
+    pub fn refresh_full(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        if self.state != ControllerState::Ready {
+            return Err(ControllerError::InvalidState);
+        }
+        if frame.len() != crate::display::FRAME_BYTES {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = (|| {
+            self.set_full_window()?;
+            self.send_command(0x24)?;
+            self.send_data(frame)?;
+            self.set_full_window()?;
+            self.send_command(0x26)?;
+            self.send_data(frame)?;
+            self.activate(FULL_UPDATE_CONTROL)?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
+            Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
     /// D7 fast-full mode is explicitly opt-in because the measured sequence
     /// uses controller temperature register 0x1A=0x64. It is not temperature
     /// neutral and must not be selected automatically by an untrusted app.
