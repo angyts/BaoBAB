@@ -9,7 +9,6 @@ use crate::epaper::{Transport, TransportError};
 pub const DEFAULT_HALF_PERIOD_US: u32 = 5; // 100 kHz baseline
 pub const FAST_HALF_PERIOD_US: u32 = 1; // 500 kHz candidate; hardware must be requalified
 pub const DEFAULT_BUSY_TIMEOUT_US: u64 = 30_000_000;
-pub const BUSY_POLL_INTERVAL_US: u32 = 5;
 
 pub trait SoftSpiIo {
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError>;
@@ -117,16 +116,20 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.io.set_sck(false)?;
         self.io.set_dc(true)?;
         self.io.set_data_output(true)?;
-        self.io.set_reset(false)?;
-        self.io.delay_us(10_000);
         self.io.set_reset(true)?;
-        self.io.delay_us(10_000);
+        self.io.delay_us(20_000);
+        self.io.set_reset(false)?;
+        self.io.delay_us(2_000);
+        self.io.set_reset(true)?;
+        self.io.delay_us(20_000);
         Ok(())
     }
 
     /// BUSY is active high. Internal initialization waits only for idle.
     fn wait_idle(&mut self) -> Result<(), TransportError> {
-        self.io.wait_busy_level(false, self.busy_timeout_us)
+        self.io.wait_busy_level(false, self.busy_timeout_us)?;
+        self.io.delay_us(10_000);
+        Ok(())
     }
 
     /// A physical activation must assert BUSY and then release it. Merely
@@ -134,7 +137,9 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
         self.io.wait_busy_level(true, self.busy_timeout_us)
             .map_err(|error| if error == TransportError::BusyTimeout { TransportError::ActivationNotObserved } else { error })?;
-        self.io.wait_busy_level(false, self.busy_timeout_us)
+        self.io.wait_busy_level(false, self.busy_timeout_us)?;
+        self.io.delay_us(10_000);
+        Ok(())
     }
 
     fn deep_sleep(&mut self) -> Result<(), TransportError> {
@@ -164,8 +169,7 @@ mod tests {
 
     struct MockIo {
         events: Vec<Event>,
-        now: u64,
-        busy_results: Vec<Result<(), TransportError>>,
+            busy_results: Vec<Result<(), TransportError>>,
         busy_index: usize,
         fail_data_at: Option<usize>,
         data_count: usize,
@@ -175,7 +179,6 @@ mod tests {
         fn default() -> Self {
             Self {
                 events: Vec::new(),
-                now: 0,
                 busy_results: vec![Ok(()), Ok(())],
                 busy_index: 0,
                 fail_data_at: None,
@@ -217,7 +220,6 @@ mod tests {
             result
         }
         fn delay_us(&mut self, us: u32) {
-            self.now = self.now.saturating_add(us as u64);
             self.events.push(Event::Delay(us));
         }
     }
@@ -263,7 +265,8 @@ mod tests {
         assert_eq!(events[1], Event::Sck(false));
         assert!(events.contains(&Event::Reset(false)));
         assert!(events.contains(&Event::Reset(true)));
-        assert_eq!(events.last(), Some(&Event::Delay(10_000)));
+        assert_eq!(events.iter().filter(|e| matches!(e, Event::Delay(_))).cloned().collect::<Vec<_>>(),
+            vec![Event::Delay(20_000), Event::Delay(2_000), Event::Delay(20_000)]);
     }
 
     #[test]
@@ -293,4 +296,26 @@ mod tests {
         assert_eq!(transport.set_half_period_us(0), Err(TransportError::Io));
         assert_eq!(transport.set_half_period_us(5), Ok(()));
     }
+    #[test]
+    fn busy_release_includes_controller_settling_delay() {
+        let mut transport = SoftSpiTransport::new(MockIo::default());
+        transport.wait_busy_cycle().unwrap();
+        assert_eq!(transport.io().events.iter().filter(|e| **e == Event::Delay(10_000)).count(), 1);
+    }
+
+    #[test]
+    fn wait_idle_includes_controller_settling_delay() {
+        let mut transport = SoftSpiTransport::new(MockIo::default());
+        transport.wait_idle().unwrap();
+        assert_eq!(transport.io().events.last(), Some(&Event::Delay(10_000)));
+    }
+
+    #[test]
+    fn missing_busy_release_returns_timeout() {
+        let mut io = MockIo::default();
+        io.busy_results = vec![Ok(()), Err(TransportError::BusyTimeout)];
+        let mut transport = SoftSpiTransport::new(io);
+        assert_eq!(transport.wait_busy_cycle(), Err(TransportError::BusyTimeout));
+    }
+
 }
