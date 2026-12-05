@@ -67,3 +67,11 @@ The standalone MicroPython screen qualification is complete enough to unblock th
 - Power-off-only resume, physical power-loss retention, longer endurance, actual ghost-recovery and power/current/temperature qualification remain open.
 - Exact commercial panel identity and waveform guarantee remain unconfirmed.
 - No production Rust driver or secure display service is implemented yet.
+
+
+## Pure Rust framebuffer foundation — 2026-12-05
+Added `apps/welcome/src/display.rs`, exported as `pub mod display`. This is a host-testable, allocation-free `no_std` core only; it does not access Xous, SPI, GPIO, BIO or the panel. It uses logical landscape coordinates 250x122 and native controller storage 122x250, stride 16, 4000 bytes. White=1, black=0, MSB-first. Rotation mappings follow EPAPER_RUST_API.md. It provides clipped pixel/rectangle drawing, padding canonicalisation, byte-aligned dirty-region detection and region payload copying.
+
+The last native byte contains two visible pixels (bits 7 and 6) and six padding bits (bits 5..0); padding is forced white. This mask was explicitly corrected during review. Tests cover dimensions, bit order, both rotations/corners, negative/offscreen clipping, large rectangle arithmetic, padding, dirty region extraction, last visible edge and undersized output buffers.
+
+Commits: 0e21b44 (module), 3233bfcb (export), 8eb9a80 (padding correction and defensive helpers), 9735109 (crate doc ordering). These changes have been committed to main. **They have not yet been compiled or run in this environment.** Next local step: `git pull --ff-only origin main` then `cargo test -p baobab-welcome`. Review the output before proceeding to mock controller command sequencing. Do not flash hardware at this stage.
