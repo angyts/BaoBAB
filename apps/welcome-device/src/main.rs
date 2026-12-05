@@ -548,7 +548,7 @@ fn main() -> ! {
                 let active=display.as_mut().unwrap();
                 if active.controller().state()==ControllerState::Ready {
                     if let Err(error)=active.controller_mut().power_off_and_sleep() {
-                        last_error_code=controller_error_code(error);
+                        last_error_code=display_error_code(DisplayServiceError::Controller(error));
                         xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                             .expect("Could not return fast-test power-off error");
                         continue;
@@ -560,7 +560,7 @@ fn main() -> ! {
                     Ok(())=>log::info!("[WELCOME-FAST] B1/91 fast initialization completed elapsed_ms={}",
                         ticktimer.elapsed_ms().saturating_sub(init_started)),
                     Err(error)=>{
-                        last_error_code=controller_error_code(error);
+                        last_error_code=display_error_code(DisplayServiceError::Controller(error));
                         log::error!("[WELCOME-FAST] initialization FAILED: {:?}",error);
                         xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                             .expect("Could not return fast-init failure");
@@ -573,7 +573,7 @@ fn main() -> ! {
                     Ok(())=>log::info!("[WELCOME-FAST] C7 refresh completed elapsed_ms={}",
                         ticktimer.elapsed_ms().saturating_sub(refresh_started)),
                     Err(error)=>{
-                        last_error_code=controller_error_code(error);
+                        last_error_code=display_error_code(DisplayServiceError::Controller(error));
                         log::error!("[WELCOME-FAST] C7 refresh FAILED: {:?}",error);
                         xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                             .expect("Could not return C7 failure");
@@ -582,7 +582,7 @@ fn main() -> ! {
                 }
                 let shutdown=active.controller_mut().power_off_and_sleep();
                 if let Err(error)=shutdown {
-                    last_error_code=controller_error_code(error);
+                    last_error_code=display_error_code(DisplayServiceError::Controller(error));
                     log::error!("[WELCOME-FAST] power-off failed: {:?}",error);
                 } else {
                     active.invalidate();
