@@ -266,13 +266,15 @@ pub fn draw_text<F: GlyphSource>(
             let row = glyph.rows[gy];
             for gx in 0..glyph.width as usize {
                 if row & (1 << (15 - gx)) != 0 {
-                    frame.fill_rect(
-                        cursor_x + gx as i32 * scale as i32,
-                        y + gy as i32 * scale as i32,
-                        scale as u32,
-                        scale as u32,
-                        Color::Black,
-                    );
+                    for sy in 0..scale as i32 {
+                        for sx in 0..scale as i32 {
+                            frame.set_pixel(
+                                cursor_x + gx as i32 * scale as i32 + sx,
+                                y + gy as i32 * scale as i32 + sy,
+                                Color::Black,
+                            );
+                        }
+                    }
                 }
             }
         }
