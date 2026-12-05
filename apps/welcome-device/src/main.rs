@@ -274,9 +274,29 @@ fn main() -> ! {
                 log::warn!("[WELCOME-BUTTONS] starting explicit 30-second matrix test");
                 let matrix = button_matrix::ButtonMatrix::new();
                 let mut debouncer = button_matrix::Debouncer::new();
+                // Establish a fresh base before the live screen updates so the
+                // test cannot unexpectedly hit the five-partial F7 threshold.
+                let active = display.as_mut().unwrap();
+                active.invalidate();
+                let base_result = active.present(&framebuffer, &mut scratch);
+                if let Err(error) = base_result {
+                    matrix.release();
+                    last_error_code = display_error_code(error);
+                    xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), last_error_code)
+                        .expect("Could not return button-test base error");
+                    continue;
+                }
+                render_button_test(&font, &mut framebuffer, 0, false);
+                if let Err(error) = active.present(&framebuffer, &mut scratch) {
+                    matrix.release();
+                    last_error_code = display_error_code(error);
+                    xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), last_error_code)
+                        .expect("Could not return button-test screen error");
+                    continue;
+                }
                 let started = ticktimer.elapsed_ms();
-                let mut last_rendered = u16::MAX;
-                let mut rendered_updates = 0u8;
+                let mut last_rendered = 0u16;
+                let mut rendered_updates = 1u8;
                 let mut ambiguous_seen = false;
                 while ticktimer.elapsed_ms().saturating_sub(started) < 30_000 {
                     let raw = matrix.scan_raw(&ticktimer);
