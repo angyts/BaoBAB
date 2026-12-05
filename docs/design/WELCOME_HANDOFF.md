@@ -279,3 +279,9 @@ Source audit: Xous ticktimer `get_version()` exposes the build-generated Xous SE
 
 ## System Information model tests confirmed — 2026-12-05
 Owner confirms all tests passed after `system_info.rs` landed. This is host verification of the portable model only. Next implementation: landscape 250×122 view/layout over existing framebuffer; inspect existing Xous graphics/font facilities and avoid inventing a font engine. Preserve Patrick Hand for friendly UI, monospace for exact values. Connect Xous Ticktimer `get_version()` through an adapter; leave unsupported board/silicon revision, Boot1 version, total/free RAM and signature provenance as Unknown/Unavailable. No physical display acceptance yet.
+
+
+
+
+## System Information renderer implementation — 2026-12-05
+Added `apps/welcome/src/system_info_view.rs` and exported it. Renderer uses 250×122 landscape framebuffer, five compact rows per page, header/footer, 3-page label, clipped text and a `GlyphSource` injection boundary. It performs no hardware access. Added borrowed metadata lifetimes and setters for Ticktimer's dynamically returned Xous version string / Welcome build version. Existing Xous font library `blitstr2` has regular/small/bold/mono/tall styles; no Patrick Hand asset was found in its font modules, so custom Patrick Hand generation/integration remains separate. Existing FrameTracker can compare rendered page frames and derive partial regions. Source commits: renderer `1c1811d`, export `8ceb882`, borrowed metadata `6193309`, provenance `073104e`, lifetime fix `ab06f3b`, Xous version setters `db1dd6d`, layout fit `b57f804`, memory/test lifetime `1c8c817`. Next: update README/status, owner pulls and runs host suite; then build Xous-side GlyphSource adapter with blitstr2 and connect Ticktimer version. No physical display acceptance yet.
