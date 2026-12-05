@@ -216,7 +216,7 @@ def apply_overlay():
         raise SystemExit("Pinned console Cargo.toml feature table differs from expected upstream source.")
     manifest = manifest.replace(
         default_line,
-        'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]\\ndebug-boot = []',
+        'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]\ndebug-boot = []',
         1,
     )
     MANIFEST.write_text(manifest)
