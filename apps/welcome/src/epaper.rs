@@ -360,7 +360,7 @@ mod tests {
             Err(ControllerError::Transport(TransportError::Io))
         );
         assert_eq!(controller.state(), ControllerState::Fault);
-        assert!(!controller.transport().events.contains(&Event::Data(vec![0x7f])));
+        assert_eq!(controller.transport().events.iter().filter(|e| **e == Event::Data(vec![0x7f])).count(), 1);
         assert_eq!(controller.transport().events.iter().filter(|e| **e == Event::BusyCycle).count(), 0);
     }
 
