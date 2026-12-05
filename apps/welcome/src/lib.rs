@@ -1,9 +1,9 @@
 #![no_std]
 
-pub mod display;
-
 //! Hardware-independent diagnostic flow. The device adapter owns all I/O.
 //! No host command can mark a test as passed.
+
+pub mod display;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
