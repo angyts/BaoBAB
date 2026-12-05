@@ -108,8 +108,9 @@ The console is a permanent development/recovery app in this development image. W
 
 ## Boot logging
 
-Build with Cargo feature debug-boot (enabled by build-clean.sh). The Welcome app sets the Xous log level to Debug and emits ordered checkpoints:
+Build with Cargo feature `debug-boot` (enabled by `build-clean.sh` for Welcome and by the console overlay's development default feature). Both processes set the Xous log level to Debug and emit ordered checkpoints:
 
+- [BAOBAB_CONSOLE_BOOT 00..06] for console startup, HAL connection, preemption, shell and USB serial readiness.
 - [WELCOME-BOOT 00..09] for log service, Ticktimer, system information, transport, framebuffer, refresh and resident state.
 - [WELCOME-BOOT BIO 00..07] for BIO/IOX connection, resource grant, pin setup, BIO core, mapping, run state and FIFO handles.
 - [WELCOME-BOOT FAIL] for initialization or display failures.
