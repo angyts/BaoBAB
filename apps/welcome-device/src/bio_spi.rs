@@ -154,7 +154,7 @@ impl BioSpiIo {
         }
 
         if bio.setup_io_config(IoConfig {
-            mode: IoConfigMode::Overwrite,
+            mode: IoConfigMode::SetOnly,
             mapped: BIO_PIN_MASK,
             ..IoConfig::default()
         }).is_err() {
