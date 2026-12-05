@@ -439,6 +439,23 @@ mod tests {
     }
 
     #[test]
+    fn landscape_bottom_row_covers_native_x121_without_touching_padding() {
+        let mut fb = Framebuffer::default();
+        fb.fill_rect(0, HEIGHT as i32 - 1, WIDTH as u32, 1, Color::Black);
+        // Logical y=121 maps to native x=121 in every native row. With the
+        // physically verified MSB-first packing, x=121 is bit 6 of byte 15;
+        // the six padding bits remain white.
+        for native_y in 0..NATIVE_HEIGHT {
+            let last = fb.as_bytes()[native_y * STRIDE + STRIDE - 1];
+            assert_eq!(last & 0x40, 0x00);
+            assert_eq!(last & 0x3f, 0x3f);
+        }
+        assert_eq!(fb.pixel(0, 121), Some(Color::Black));
+        assert_eq!(fb.pixel(249, 121), Some(Color::Black));
+        assert_eq!(fb.pixel(0, 120), Some(Color::White));
+    }
+
+    #[test]
     fn dirty_region_is_byte_aligned_and_copies_rows() {
         let old = Framebuffer::default();
         let mut new = old.clone();
