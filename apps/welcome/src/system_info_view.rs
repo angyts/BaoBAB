@@ -126,7 +126,7 @@ pub fn render_system_info<F: GlyphSource>(
         SystemInfoPage::Software => "2/3",
         SystemInfoPage::MemoryAndProvenance => "3/3",
     };
-    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "LEFT / RIGHT: PAGES", TextStyle::Monospace, 1);
+    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "APP PAGE NEXT/PREV", TextStyle::Monospace, 1);
     glyph_count += draw_text(
         frame,
         font,
