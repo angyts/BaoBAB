@@ -60,3 +60,10 @@ The 47-entry inventory includes separate TRNG bounded-output/health checks and c
 ## Canonical source and clean build
 
 GitHub `angyts/BaoBAB` `main` is the canonical source for Welcome. The Xous dependency baseline is pinned to `betrusted-io/xous-core` commit `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. The local experimental `dabao-console` checkout is not a dependency and must not be used as the source of Welcome behavior. Use a fresh side-by-side clone rather than destructive cleanup of an existing Xous worktree. See [SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md](../../docs/design/SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md).
+
+
+
+
+## Standalone Xous device candidate
+
+The portable core remains in this crate. A separate target-specific executable now lives in [`../welcome-device`](../welcome-device/README.md). It is pinned to Xous Core `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`, uses the existing blitstr2 fonts, and implements an MVP BIO-backed PC0/PC2/PC3 SoftSPI transport with PB2/PB3/PB4 control via IOX HAL. It renders the Device page in landscape 250×122 and requests one full initial refresh. It is a source candidate only: target compilation, generated ELF/UF2, BIO timing and physical panel operation have not yet been verified. Follow the clean build instructions in the device README; do not flash until all target-build and compatibility gates pass.
