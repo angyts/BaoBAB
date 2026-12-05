@@ -158,3 +158,10 @@ A host build caught a duplicate enum variant: `CryptoAesKat` was already ID 8 an
 
 ## TRNG and cryptographic API audit checkpoint — 2026-12-05
 See [TRNG_CRYPTO_API_AUDIT.md](../../docs/design/TRNG_CRYPTO_API_AUDIT.md). Current source audit identifies a working kernel-owned Dabao TRNG plus conditioned ChaCha8 service output, but no implemented Dabao HealthStats/ErrorStats IPC handlers. SCE SHA-256/SHA-512 exists in sha2-bao1x but is documented as machine-mode/single-threaded only; not a direct Welcome API. AES has a Zkn instruction backend gated by services/aes/bao1x; verify the final target feature graph before calling it hardware accelerated. HMAC SCE selectors exist without a complete driver; Vault HMAC/SHA are software. Ed25519 is pure-Rust curve arithmetic with hardware SHA-512 in the boot/security stack; P-256 is software. No safe Xous PKE/modular arithmetic or SCE DMA operation API was identified in this audit. Keep unsupported hardware paths UNAVAILABLE, not PASS.
+
+
+
+
+
+## System information screen — passive read-only display
+Add a dedicated landscape 250×122 **System information** screen. It displays already-available read-only metadata (device/board identity, silicon stepping if exposed, Xous/kernel and Boot1 versions, firmware/build ID, Welcome version, supported memory totals/available values, and build/signature provenance). Opening this screen must not invoke TRNG, crypto, SRAM or peripheral tests. Unknown values are shown as Unknown/Unavailable, never inferred. No raw register dumps or sensitive state. Keep active self-tests on a separate Diagnostics screen with explicit user invocation; only completed tests create report records. A displayed firmware hash is build metadata, not independent attestation.
