@@ -176,6 +176,15 @@ impl BioSpiIo {
         // DC low, RESET high. The BIO bootstrap holds SCK/DIN low and CS high.
         iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::Low);
         iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
+        // Preload PC0/PC2/PC3 GPIO latches before the BIO mux is enabled.
+        for pin in [0, 2, 3] {
+            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Input), Some(IoxFunction::Gpio),
+                Some(IoxEnable::Enable), Some(IoxEnable::Disable), None,
+                Some(IoxDriveStrength::Drive2mA));
+            iox.set_gpio_pin_value(IoxPort::PC, pin,
+                if pin == 3 { IoxValue::High } else { IoxValue::Low });
+            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Output), None, None, None, None, None);
+        }
         // Preload the GPIO latches for PC0/PC2/PC3 before BIO takes their mux.
         for pin in [0, 2, 3] {
             iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Input), Some(IoxFunction::Gpio),
