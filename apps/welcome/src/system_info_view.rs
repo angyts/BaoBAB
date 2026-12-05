@@ -469,8 +469,8 @@ mod tests {
     fn button_test_screen_marks_pressed_key_and_ghost_state() {
         let mut frame=Framebuffer::default();
         render_button_test(&TestFont,&mut frame,1<<3,false);
-        assert_eq!(frame.pixel(5+82+3,24+25+6),Some(Color::Black));
-        assert_eq!(frame.pixel(5+82+68,24+25+6),Some(Color::Black));
+        assert_eq!(frame.pixel(5+3,24+25+6),Some(Color::Black));
+        assert_eq!(frame.pixel(5+68,24+25+6),Some(Color::Black));
         let mut ghost=Framebuffer::default();
         render_button_test(&TestFont,&mut ghost,0,true);
         assert_ne!(frame.as_bytes(),ghost.as_bytes());
