@@ -58,13 +58,32 @@ impl GlyphSource for BlitstrGlyphs {
 }
 
 fn main() -> ! {
+    // The console is a separate detached app in the same image. Welcome logs
+    // go through the shared Xous log service and must never own the USB console.
     log_server::init_wait().unwrap();
+    #[cfg(feature = "debug-boot")]
+    log::set_max_level(log::LevelFilter::Debug);
+    #[cfg(not(feature = "debug-boot"))]
     log::set_max_level(log::LevelFilter::Info);
-    log::info!("BaoBaB Welcome starting; PID {}", xous::process::id());
 
-    let ticktimer = Ticktimer::new().expect("Ticktimer unavailable");
+    log::info!("[WELCOME] Starting BaoBaB Welcome; PID {}", xous::process::id());
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 00] log service connected");
+
+    let ticktimer = match Ticktimer::new() {
+        Ok(timer) => timer,
+        Err(error) => {
+            log::error!("[WELCOME-BOOT FAIL] Ticktimer connection failed: {:?}", error);
+            loop { xous::yield_slice(); }
+        }
+    };
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 01] Ticktimer connected");
+
     let xous_version = ticktimer.get_version();
-    log::info!("Xous version: {}", xous_version);
+    log::info!("[WELCOME] Xous version: {}", xous_version);
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 02] system information snapshot preparation");
 
     let mut snapshot = SystemInfoSnapshot::empty();
     snapshot.device_name = InfoField::build_metadata("BaoBaB");
@@ -78,14 +97,29 @@ fn main() -> ! {
     snapshot.silicon_revision = InfoField::unknown();
     snapshot.signature_status = InfoField::unavailable();
 
-    log::info!("Initialising BIO-backed e-paper transport");
-    let io = BioSpiIo::new(Ticktimer::new().expect("Ticktimer unavailable"))
-        .expect("Could not claim BIO display resources");
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 03] requesting BIO/IOX display resources");
+    log::info!("[WELCOME] Initialising BIO-backed e-paper transport");
+    let io = match BioSpiIo::new(Ticktimer::new().expect("Ticktimer unavailable")) {
+        Ok(io) => io,
+        Err(error) => {
+            log::error!("[WELCOME-BOOT FAIL] e-paper transport initialisation failed: {:?}", error);
+            // Keep Welcome alive so the console can inspect logs and the user
+            // can recover without a crash/restart loop.
+            loop { ticktimer.sleep_ms(1_000).ok(); }
+        }
+    };
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 04] BIO/IOX transport ready");
     let transport = SoftSpiTransport::new(io);
     let mut display = DisplayService::new(transport);
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 05] display controller state machine created");
 
     let mut framebuffer = Framebuffer::default();
     let font = BlitstrGlyphs;
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 06] rendering landscape Device information framebuffer");
     let summary = render_system_info(
         &snapshot,
         SystemInfoPage::Device,
@@ -94,10 +128,21 @@ fn main() -> ! {
     );
     let mut scratch = [0u8; FRAME_BYTES];
 
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 07] framebuffer ready; beginning initial full refresh");
     match display.present(&framebuffer, &mut scratch) {
-        Ok(outcome) => log::info!("Welcome System Information rendered: {:?}, page {:?}", outcome, summary.page),
-        Err(error) => log::error!("Welcome e-paper initial render failed: {:?}", error),
+        Ok(outcome) => {
+            log::info!("[WELCOME] System Information render completed: {:?}, page {:?}", outcome, summary.page);
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-BOOT 08] initial display present returned success");
+        }
+        Err(error) => {
+            log::error!("[WELCOME-BOOT FAIL] initial e-paper present failed: {:?}", error);
+        }
     }
+    log::info!("[WELCOME] Startup sequence finished; entering idle/event loop");
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 09] application remains resident; console remains available");
 
     // Keep the display owner alive. Navigation and the other Welcome screens
     // will be added after this first physical rendering is qualified.
