@@ -132,3 +132,55 @@ The resulting candidate/apps.uf2 must contain both dabao-console and baobab-welc
 **Do not flash an apps image that contains only Welcome.** The console marker is a mandatory acceptance gate.
 
 The pinned upstream USB console hook requests the Xous log server's USB mirror when the console starts. With the console included, Welcome's Debug-level records are mirrored to the same USB serial console, while the console REPL remains available for commands.
+
+
+## MicroPython screen specification mapping
+
+The physical reference is `component-tests/epaper/micropython/epaper_v4.py`, `qualification_advanced_20261204.py`, `qualification_20261204_extended.py`, and `KNOWN_GOOD_SOFTSPI_2026-11-28.md`. The current Rust target follows these requirements:
+
+- Panel: 122×250 native, logical UI: 250×122 landscape.
+- Framebuffer: 128-pixel stride = 16 bytes/row = exactly 4,000 bytes.
+- Pixel format: MicroPython `framebuf.MONO_HLSB`; pixel x=0 is bit 0 (LSB) of byte 0. This is distinct from SPI's MSB-first byte transmission. Rust framebuffer storage was corrected to LSB-first in commits `b8bed16` and `eec07fb`.
+- White=1, black=0; the six unused bits at the right edge of each native row remain white.
+- Rotation: logical (x,y) maps to native (y,249-x), matching the MicroPython `lrect()` 90-degree landscape transform.
+- SoftSPI: PC0/SCK, PC2/DIN, PC3/CS1; PB2/DC, PB3/RESET, PB4/BUSY; mode 0, 8-bit, MSB-first on the SPI wire. The current BIO quantum generates the 100 kHz known-good baseline (5 µs half-period).
+- Reset: HIGH 20 ms, LOW 2 ms, HIGH 20 ms.
+- Controller init: software reset 0x12; driver output control 0x01/F9 00 00; data entry 0x11/03; X/Y window and cursor 0x44/0x45/0x4E/0x4F; border 0x3C/05; display update control 0x21/00 80; internal temperature sensor 0x18/80; bounded idle wait.
+- F7 normal full base: write 0x24 and 0x26 planes before 0x22/F7 + 0x20 activation; require BUSY active-high assertion then release; settle 10 ms.
+- Normal F7 refresh cooldown: 180,000 ms between successfully completed normal full refreshes.
+- FC regional update: wait idle; set 0x11/03, 0x44/0x45/0x4E/0x4F; write 0x24 payload; wait idle; 0x22/FC + 0x20; strict BUSY assertion/release; repeat the same window/cursor and rewrite 0x24 payload after activation.
+- Force a normal F7 full refresh after five consecutive FC/fast updates.
+- Power management: explicit 0x22/83 power-off activation followed by 0x10/01 deep sleep and 2-second settling; after sleep, reinitialize and establish a new full base.
+
+### Explicitly not yet ported from the advanced MicroPython qualification
+
+The BIO adapter is currently write-only. It does not yet switch PC2 to input, implement the read command 0x27 with its dummy byte, read selector 0x41, verify both 0x24/0x26 controller RAM planes, run the eight-pattern RAM exhaustive test, or implement the experimental secure-clean sequence. Those tests are present in the MicroPython source but are not claimed as Xous features. Do not expose a RAM wipe or secure-clean command until bidirectional PC2 transfer, readback verification, timing, and power-off behaviour are implemented and physically qualified. The `epaper selftest` commands below are visual full-refresh patterns only; they are not RAM-integrity or secure-erasure tests.
+
+## Development console commands
+
+The pinned Xous console is built with a BaoBAB source-controlled overlay in `patches/xous-console-overlay`. It keeps the upstream USB console and adds:
+
+| Command | Behaviour |
+|---|---|
+| `app list` | Lists resident apps known to the development launcher. |
+| `app status welcome` | Queries Welcome state and hardware diagnostics. |
+| `app start welcome` | Explicitly activates/redraws the already-resident Welcome process; it does not dynamically load an arbitrary binary. |
+| `epaper status` / `epaper diag` | Read-only controller state, PB4 BUSY and BIO FIFO levels. |
+| `epaper retry` | Explicitly asks Welcome to restore its System Information screen and retry/reinitialize after a latched fault. |
+| `epaper selftest white` | Explicit full-frame white F7 test. |
+| `epaper selftest black` | Explicit full-frame black F7 test. |
+| `epaper selftest graphics` | Explicit Hello World, rectangle and diagonal landscape F7 test. |
+| `buttons read` | One-shot matrix scan. |
+| `buttons watch` / `buttons raw` | Bounded 30-second diagnostics. |
+| `haptic probe` / `audit` / `stop` | Read-only probe, register audit, or explicit stop. |
+| `haptic pulse <0..127> <1..200>` | Explicit bounded RTP motor pulse. |
+
+Each normal F7 test obeys the 180-second cooldown, so a subsequent full refresh may wait up to three minutes. The console's e-paper commands use IPC to the Welcome owner; they do not directly toggle display pins. Button and haptic tests are explicit and do not run at boot. The button matrix uses PB14 as a column and temporarily muxes it to GPIO; do not run it if a PB14 UART diagnostic session is needed.
+
+## App launch model
+
+All apps in the detached development image are resident Xous processes started by the normal Xous detached-app loader. `app start welcome` is an explicit IPC activation of a resident process, not a second process creation. Future applications should expose a small launch/status IPC endpoint and remain dormant until the user explicitly invokes them. Xous's upstream `app-loader` downloads an ELF over HTTP and spawns it through a loader stub; that is not used here because it is not an appropriate trust boundary for wallet, OTP, password-manager or other security-sensitive apps. A future true load-on-demand manager must verify signed, allowlisted packages before spawning.
+
+## Debug logging
+
+The `debug-boot` feature now logs controller stages, command/data transfer summaries, reset transitions, BUSY requested level/initial level/elapsed timeout, BIO FIFO completion tokens/levels, and explicit recovery/selftest requests. The console overlay logs its own startup checkpoints and retains the upstream USB log mirror. Never interpret USB enumeration alone as proof of Xous or app startup.
