@@ -96,13 +96,13 @@ Until these gates are complete, this package must be described as a candidate, n
 
 ## Xous application packaging convention: keep the console
 
-The pinned Xous source at revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 uses the Dabao detached-app builder. The upstream xtask dabao configuration accepts multiple application cratespecs and passes them to xous-create-detached-app to build one signed detached application image. A local prebuilt ELF can be included with the documented name:path cratespec syntax.
+The pinned Xous source at revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 uses the Dabao detached-app builder. The upstream xtask dabao path builds the local dabao-console ELF and creates a detached image. Its current implementation does not pass prebuilt BinaryFile cratespecs into create_detached_image, so the BaoBAB build script follows the exact upstream packaging tools directly: xous-create-detached-app accepts repeated --inif ELF arguments, then xous-sign-image signs the combined app image.
 
 The development image therefore includes both:
 - dabao-console — the upstream USB serial REPL and hardware diagnostics.
 - baobab-welcome-device — the BaoBaB System Information / e-paper application.
 
-The build helper first compiles the Welcome ELF, then invokes the pinned Xous builder with both app entries. It does NOT call xous-app-uf2 for the final image. That standalone tool produced a single-process app image and was the reason the console disappeared in the previous hardware test.
+The build helper first compiles Welcome, then runs cargo xtask dabao dabao-console to build the matching kernel/loader and upstream console ELF. It then calls the same xous-create-detached-app and xous-sign-image tools used by the pinned xtask, passing both the console ELF and Welcome ELF. It does NOT call xous-app-uf2 for the final image. That standalone tool produced a single-process app image and was the reason the console disappeared in the previous hardware test.
 
 The console is a permanent development/recovery app in this development image. Welcome must never replace it. The combined app image is checked for both process-name markers before it is accepted.
 
