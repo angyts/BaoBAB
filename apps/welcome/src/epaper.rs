@@ -15,6 +15,8 @@ pub const CMD_WRITE_BW_RAM: u8 = 0x24;
 pub const CMD_DISPLAY_UPDATE_CONTROL: u8 = 0x22;
 pub const CMD_MASTER_ACTIVATION: u8 = 0x20;
 pub const PARTIAL_UPDATE_CONTROL: u8 = 0xfc;
+pub const FULL_UPDATE_CONTROL: u8 = 0xf7;
+pub const FAST_FULL_UPDATE_CONTROL: u8 = 0xd7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControllerState {
@@ -46,7 +48,10 @@ pub enum ControllerError {
 pub trait Transport {
     fn command(&mut self, command: u8) -> Result<(), TransportError>;
     fn data(&mut self, bytes: &[u8]) -> Result<(), TransportError>;
+    fn hardware_reset(&mut self) -> Result<(), TransportError>;
+    fn wait_idle(&mut self) -> Result<(), TransportError>;
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError>;
+    fn deep_sleep(&mut self) -> Result<(), TransportError>;
 }
 
 pub struct Controller<T> {
@@ -91,6 +96,126 @@ impl<T: Transport> Controller<T> {
             }
             _ => Err(ControllerError::InvalidState),
         }
+    }
+
+    /// Perform the documented reset and vendor initialisation sequence, then
+    /// establish a verified full-frame base using the normal F7 waveform.
+    /// Both controller RAM planes are written before activation.
+    pub fn initialize_and_refresh(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        if !matches!(self.state, ControllerState::Uninitialized | ControllerState::Sleeping) {
+            return Err(ControllerError::InvalidState);
+        }
+        if frame.len() != crate::display::FRAME_BYTES {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = self.initialize_and_refresh_inner(frame);
+        match result {
+            Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
+            Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
+    fn initialize_and_refresh_inner(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        self.transport.hardware_reset().map_err(ControllerError::Transport)?;
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        self.send_command(0x12)?;
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        self.send_command(0x01)?;
+        self.send_data(&[0xf9, 0x00, 0x00])?;
+        self.send_command(CMD_DATA_ENTRY_MODE)?;
+        self.send_data(&[0x03])?;
+        self.set_full_window()?;
+        self.send_command(0x3c)?;
+        self.send_data(&[0x05])?;
+        self.send_command(0x21)?;
+        self.send_data(&[0x00, 0x80])?;
+        self.send_command(0x18)?;
+        self.send_data(&[0x80])?;
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
+
+        self.set_full_window()?;
+        self.send_command(0x24)?;
+        self.send_data(frame)?;
+        self.set_full_window()?;
+        self.send_command(0x26)?;
+        self.send_data(frame)?;
+        self.activate(FULL_UPDATE_CONTROL)?;
+        Ok(())
+    }
+
+    /// D7 fast-full mode is explicitly opt-in because the measured sequence
+    /// uses controller temperature register 0x1A=0x64. It is not temperature
+    /// neutral and must not be selected automatically by an untrusted app.
+    pub fn refresh_fast_full_with_temperature_override(
+        &mut self,
+        frame: &[u8],
+    ) -> Result<(), ControllerError> {
+        if self.state != ControllerState::Ready {
+            return Err(ControllerError::InvalidState);
+        }
+        if frame.len() != crate::display::FRAME_BYTES {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = (|| {
+            self.set_full_window()?;
+            self.send_command(0x26)?;
+            self.send_data(frame)?;
+            self.set_full_window()?;
+            self.send_command(0x24)?;
+            self.send_data(frame)?;
+            self.send_command(0x1a)?;
+            self.send_data(&[0x64])?;
+            self.activate(FAST_FULL_UPDATE_CONTROL)?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
+            Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
+    /// Power down the analogue driver and enter deep sleep. The panel image
+    /// remains visible; the in-memory controller base is no longer trusted.
+    pub fn power_off_and_sleep(&mut self) -> Result<(), ControllerError> {
+        if self.state != ControllerState::Ready {
+            return Err(ControllerError::InvalidState);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = (|| {
+            self.send_command(0x22)?;
+            self.send_data(&[0x83])?;
+            self.send_command(0x20)?;
+            self.wait_busy()?;
+            self.send_command(0x10)?;
+            self.send_data(&[0x01])?;
+            self.transport.deep_sleep().map_err(ControllerError::Transport)?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => { self.state = ControllerState::Sleeping; Ok(()) }
+            Err(error) => { self.state = ControllerState::Fault; Err(error) }
+        }
+    }
+
+    fn activate(&mut self, control: u8) -> Result<(), ControllerError> {
+        self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
+        self.send_data(&[control])?;
+        self.send_command(CMD_MASTER_ACTIVATION)?;
+        self.wait_busy()
+    }
+
+    fn set_full_window(&mut self) -> Result<(), ControllerError> {
+        self.send_command(CMD_SET_RAM_X)?;
+        self.send_data(&[0x00, 0x0f])?;
+        self.send_command(CMD_SET_RAM_Y)?;
+        self.send_data(&[0x00, 0x00, 0xf9, 0x00])?;
+        self.send_command(CMD_SET_RAM_X_COUNTER)?;
+        self.send_data(&[0x00])?;
+        self.send_command(CMD_SET_RAM_Y_COUNTER)?;
+        self.send_data(&[0x00, 0x00])?;
+        Ok(())
     }
 
     /// Execute the qualified FC partial update sequence for one byte-aligned
@@ -213,7 +338,10 @@ mod tests {
     enum Event {
         Command(u8),
         Data(Vec<u8>),
+        HardwareReset,
+        Idle,
         BusyCycle,
+        DeepSleep,
     }
 
     #[derive(Default)]
@@ -240,8 +368,17 @@ mod tests {
         fn data(&mut self, bytes: &[u8]) -> Result<(), TransportError> {
             self.record(Event::Data(bytes.to_vec()))
         }
+        fn hardware_reset(&mut self) -> Result<(), TransportError> {
+            self.record(Event::HardwareReset)
+        }
+        fn wait_idle(&mut self) -> Result<(), TransportError> {
+            self.record(Event::Idle)
+        }
         fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
             self.record(Event::BusyCycle)
+        }
+        fn deep_sleep(&mut self) -> Result<(), TransportError> {
+            self.record(Event::DeepSleep)
         }
     }
 
@@ -262,6 +399,55 @@ mod tests {
             Event::Data(vec![region.y_start as u8, (region.y_start >> 8) as u8]),
             Event::Command(0x24), Event::Data(payload.to_vec()),
         ]
+    }
+
+    #[test]
+    fn full_initialization_writes_both_planes_and_uses_f7() {
+        let frame = [0xff; crate::display::FRAME_BYTES];
+        let mut controller = Controller::new(MockTransport::default());
+        assert_eq!(controller.initialize_and_refresh(&frame), Ok(()));
+        assert_eq!(controller.state(), ControllerState::Ready);
+        let events = &controller.transport().events;
+        assert_eq!(events[0], Event::HardwareReset);
+        assert_eq!(events[1], Event::Idle);
+        assert!(events.contains(&Event::Command(0x26)));
+        assert!(events.contains(&Event::Command(0x24)));
+        assert!(events.contains(&Event::Data(vec![0xf7])));
+        assert_eq!(events.iter().filter(|e| **e == Event::BusyCycle).count(), 1);
+    }
+
+    #[test]
+    fn rejects_bad_full_frame_before_hardware_io() {
+        let mut controller = Controller::new(MockTransport::default());
+        assert_eq!(controller.initialize_and_refresh(&[0xff; 10]), Err(ControllerError::PayloadLength));
+        assert_eq!(controller.state(), ControllerState::Uninitialized);
+        assert!(controller.transport().events.is_empty());
+    }
+
+    #[test]
+    fn sleep_requires_ready_and_invalidates_controller_base() {
+        let frame = [0xff; crate::display::FRAME_BYTES];
+        let mut controller = Controller::new(MockTransport::default());
+        assert_eq!(controller.power_off_and_sleep(), Err(ControllerError::InvalidState));
+        controller.initialize_and_refresh(&frame).unwrap();
+        assert_eq!(controller.power_off_and_sleep(), Ok(()));
+        assert_eq!(controller.state(), ControllerState::Sleeping);
+        assert_eq!(controller.transport().events.last(), Some(&Event::DeepSleep));
+        assert_eq!(controller.refresh_region(
+            DirtyRegion { x_start_byte: 0, x_end_byte: 1, y_start: 0, y_end: 1 },
+            &[0xff]
+        ), Err(ControllerError::InvalidState));
+    }
+
+    #[test]
+    fn fast_full_mode_is_explicit_and_uses_temperature_override() {
+        let frame = [0xff; crate::display::FRAME_BYTES];
+        let mut controller = Controller::new(MockTransport::default());
+        controller.initialize_and_refresh(&frame).unwrap();
+        assert_eq!(controller.refresh_fast_full_with_temperature_override(&frame), Ok(()));
+        let events = &controller.transport().events;
+        assert!(events.windows(2).any(|w| w == [Event::Command(0x1a), Event::Data(vec![0x64])]));
+        assert!(events.windows(2).any(|w| w == [Event::Command(0x22), Event::Data(vec![0xd7])]));
     }
 
     #[test]
