@@ -1,0 +1,129 @@
+# Welcome implementation status and completion gates
+
+**Updated:** 2026-12-05  
+**Scope:** device-side BaoBaB Welcome MVP described in [WELCOME_MVP.md](../../docs/design/WELCOME_MVP.md) and silicon coverage in [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md).
+
+This document distinguishes implemented host-side logic from actual Xous application integration and physical hardware qualification. A module existing in this repository does not mean its corresponding hardware feature is working.
+
+## Current honest status
+
+| Area | Current implementation | Status |
+|---|---|---|
+| Device Welcome UI | No Xous app entry point, renderer, event loop or registered application package | Not implemented |
+| Diagnostic flow | Host-side state machine for six peripheral/integrity stages | Partial |
+| Input test | Nine-button press/release state tracking; no Xous matrix driver integration | Host logic only |
+| Haptic | No Welcome adapter; DRV2605L component test is not yet fully qualified for safe powered operation | Not integrated |
+| E-paper | Framebuffer, frame tracker, controller model, orchestration and portable SoftSPI mock | Host logic only; no Xous transport |
+| Motion | MPU6050 component test exists; no Welcome adapter or calibration flow | Not integrated |
+| Audio | BIO/I2S research and component experiments exist; MAX98357A driver/pin path remains incomplete | Not integrated |
+| CPU | Test inventory defined; no device-side test runner | Not implemented |
+| SRAM | Safe scratch-allocation test specified; no supported adapter | Not implemented |
+| RRAM | Read-only evidence specified; no Welcome adapter | Not implemented |
+| TRNG | API inventory/health test required; no Welcome adapter or entropy-quality claim | Not implemented |
+| Cryptographic engines | Known-answer test inventory defined; exact supported algorithms/APIs must be established | Not implemented |
+| BIO cores/FIFOs | Four cores and four FIFOs represented in test inventory; no Welcome resource-manager runner | Not implemented |
+| DMA | uDMA, BIO BDMA and SCE DMA kept distinct; no Welcome runner | Not implemented |
+| Integrity report | Fixed-capacity, no_std result/evidence model | Host model only; no serialization or device collection |
+| USB consent/report | No device USB protocol, consent UI or host companion | Not implemented |
+| Debug console | No separate Xous Debug Console application or permission enforcement | Not implemented |
+| MicroPython console | Explicitly separate future application | Not implemented |
+| Typography/artwork | Patrick Hand and hand-drawn identity specified; no packed device font or final Wacom artwork | Design only |
+
+## Host-side logic now present
+
+- `display.rs`: 250x122 landscape framebuffer, native 122x250 packed layout, clipping, rotation, padding and dirty-region calculation.
+- `display_service.rs`: transactional full/partial display orchestration over a mockable controller.
+- `epaper.rs`: controller command/state model and bounded transport contract.
+- `softspi.rs`: mode-0/MSB-first portable transport core over a mock I/O interface.
+- `pin_lease.rs`: pure policy model for the fixed six-pin display lease.
+- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 32 test IDs, explicit outcomes and evidence kinds.
+- `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
+
+These are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
+
+## Diagnostic inventory represented in the report model
+
+1. CPU arithmetic and control-flow checks.
+2. Scheduler/IPC round trip.
+3. SRAM bounded scratch and walking-bit test.
+4. Read-only RRAM/image evidence.
+5. TRNG availability and documented health status.
+6. Hash, HMAC, AES and public-key known-answer tests, only where an actual driver exposes the algorithm.
+7. BIO core 0–3 and FIFO 0–3 tests.
+8. Peripheral uDMA, BIO BDMA and resource-release checks.
+9. Read-only security status and firmware identity.
+10. Buttons, haptic, e-paper, motion, audio, USB round trip and RTC where actually fitted.
+
+The test IDs are an inventory, not implemented tests. Missing drivers must return UNAVAILABLE, not PASS. Statistical TRNG smoke tests must never be described as entropy qualification. Never read private key slots, raw entropy state, unrestricted memory, or destructive RRAM/security controls.
+
+## Required implementation phases
+
+### Phase 1 — Finish portable Welcome core
+
+- [x] Full outcome vocabulary: NOT_RUN, PENDING, PASS, FAIL, SKIPPED, UNAVAILABLE, INCONCLUSIVE.
+- [x] Evidence classification: software-reported, hardware readback, hardware-measured, human-confirmed and build-artifact.
+- [x] Fixed-capacity report with schema version, firmware digest slot, silicon stepping slot, duration and stable error code.
+- [x] Reject PASS without evidence.
+- [x] Require human/measured evidence for visible haptic, e-paper and audio outcomes.
+- [x] Nine physical input press/release tracking.
+- [ ] Add versioned serialization with strict size bounds and allowlisted fields.
+- [ ] Add report export tests and fuzz malformed input.
+
+### Phase 2 — Xous application and trusted services
+
+- [ ] Create a real Xous Welcome application entry point and register it in the Dabao image build.
+- [ ] Implement display rendering and input event loop using supported service APIs.
+- [ ] Integrate the persistent boot-resident display service and exclusive IOX ownership in the Xous HAL. The current BaoBAB display modules are not this service.
+- [ ] Integrate the verified nine-button matrix driver after resolving pin conflicts with the current e-paper wiring.
+- [ ] Add haptic adapter only after supply, motor ratings, driver configuration and stop behaviour are qualified.
+- [ ] Add motion adapter using the verified I2C0/MPU6050 configuration and calibrated axis mapping.
+- [ ] Add audio adapter only after UDMA/BIO driver, pin mux, clocks and physical speaker output are qualified.
+- [ ] Make every test bounded, cancellable where supported, and responsible for releasing resources on every exit path.
+
+### Phase 3 — Silicon diagnostics
+
+- [ ] CPU and scheduler/IPC smoke tests.
+- [ ] SRAM scratch test using only allocated memory; no arbitrary physical scans.
+- [ ] Read-only RRAM and build identity evidence.
+- [ ] TRNG API/status test; no entropy-quality claim from statistical smoke tests.
+- [ ] Crypto known-answer tests using public vectors and test keys only.
+- [ ] BIO cores/FIFOs through the resource manager, one allocation at a time.
+- [ ] DMA tests with documented whitelist, alignment and buffer ownership.
+- [ ] Read-only security/system status. No fuses, one-way counters, IFR writes, tamper injection or destructive Boot1 commands.
+
+### Phase 4 — Companion and debugging
+
+- [ ] Separate Python companion welcome screen and connection state.
+- [ ] Optional bounded allowlisted diagnostic report, only after explicit on-device consent.
+- [ ] Separate consent for debug console.
+- [ ] Separate Xous Debug Console app; console permission exists only while that app is open and explicitly enabled.
+- [ ] Enforce debug permission in the device USB/console service, not only in the host GUI.
+- [ ] tio-like serial terminal with pyserial, ANSI handling, command history, configurable line endings/baud, log export and reconnect without restoring permission.
+- [ ] No automatic command replay, destructive commands or secret export.
+- [ ] MicroPython console remains a separate application.
+
+### Phase 5 — Acceptance
+
+- [ ] Run host unit tests.
+- [ ] Cross-compile the actual Xous app and HAL with the pinned Dabao/security features.
+- [ ] Build the complete Dabao image.
+- [ ] Verify firmware artifact hashes and known-good recovery backup.
+- [ ] Test each physical peripheral and record measured vs human-confirmed evidence separately.
+- [ ] Verify client consent, debug revocation on app exit/disconnect/reset, app crash handling and fail-closed display cleanup.
+- [ ] Confirm failures never prevent remaining independent tests from running.
+- [ ] Confirm no simulated result is represented as physical measurement.
+
+## Trust boundaries and safety rules
+
+- The host is untrusted and cannot decide test outcomes.
+- Only a trusted device-side adapter may finish a test record.
+- Applications submit graphics to the display service; they do not control GPIO, BIO or controller RAM.
+- Do not run security-sensitive apps concurrently.
+- A device self-report is not independent attestation. A future nonce-bound signature needs a separately established trust root.
+- Development-signed firmware is not production trusted.
+- No automatic flashing, fuse writes, destructive audit commands, secret reads or production wallet keys.
+- Physical output tests require human confirmation or actual measurement; software API success alone is insufficient.
+
+## Current checkpoint
+
+The portable Welcome library has a host-test suite and a structured diagnostic report model. The next correct work is to test this new report/input logic, then implement a real Xous application and device-side adapters in the separate Xous checkout. Do not describe the MVP as complete until Phases 2–5 are accepted.
