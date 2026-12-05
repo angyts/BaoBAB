@@ -377,7 +377,7 @@ mod tests {
         ] {
             fb.clear(Color::White);
             assert!(fb.set_pixel(x, y, Color::Black));
-            assert_eq!(fb.bytes[ny * STRIDE + nx / 8] & (0x80 >> (nx & 7)), 0);
+            assert_eq!(fb.bytes[ny * STRIDE + nx / 8] & (1 << (nx & 7)), 0);
         }
     }
 
