@@ -42,7 +42,7 @@ impl GlyphSource for BlitstrGlyphs {
                 let pixel_index = y * 16 + x;
                 let word_index = pixel_index / 32;
                 let bit_index = pixel_index % 32;
-                if sprite.glyph.get(word_index).map(|word| word & (1u32 << bit_index) != 0).unwrap_or(false) {
+                if sprite.glyph.get(word_index).map(|word| *word & (1u32 << bit_index) != 0).unwrap_or(false) {
                     rows[y] |= 1u16 << (15 - x);
                 }
             }
@@ -64,6 +64,7 @@ fn main() -> ! {
 
     let ticktimer = Ticktimer::new().expect("Ticktimer unavailable");
     let xous_version = ticktimer.get_version();
+    log::info!("Xous version: {}", xous_version);
 
     let mut snapshot = SystemInfoSnapshot::empty();
     snapshot.device_name = InfoField::build_metadata("BaoBaB");
