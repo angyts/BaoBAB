@@ -109,3 +109,40 @@ Corrective action: added debug logs for BIO FIFO completion waits (sequence numb
 Do not yet change BUSY polarity, pin mapping, timing, BIO program or wiring based only on the generic error. The physical wiring plan defines PB4 as active-high BUSY. First collect the new trace. If FIFO completion times out, audit BIO instruction/FIFO semantics and queue handling. If PB4 wait times out, compare sampled level against a direct electrical measurement and verify IOX setup/pin routing. If all BUSY waits pass but refresh is visually absent, then inspect SPI waveform, CS/DC framing, reset and controller command sequence.
 
 This is the first physical runtime confirmation that the combined Xous image launches Welcome; it is **not** evidence that the BIO SPI transport or e-paper refresh works. Keep the USB console in all development images.
+
+
+## Screen framebuffer bit-order mismatch with MicroPython MONO_HLSB (2026-12-05)
+
+### What happened
+
+The first Rust framebuffer implementation documented and tested MSB-first pixel packing within each byte. The authoritative MicroPython reference, `component-tests/epaper/micropython/epaper_v4.py`, constructs the panel framebuffer with:
+
+```python
+framebuf.FrameBuffer(buf, 122, 250, framebuf.MONO_HLSB, 128)
+```
+
+The MicroPython fallback pixel helper also uses `1 << (x & 7)`, confirming that pixel x=0 occupies bit 0 (LSB) of each byte. The advanced landscape renderer maps logical (x,y) to native (y,249-x), matching the Rust clockwise landscape transform. SPI itself remains MSB-first on the wire; that is a separate setting and must not be confused with the pixel bit order inside framebuffer bytes.
+
+### Mistake
+
+The Rust framebuffer used `0x80 >> (x & 7)` and preserved the two high bits of the final byte as visible, which did not match `MONO_HLSB`. This was a source-derived mismatch that could produce horizontally bit-reversed pixels within each byte even if SPI timing and controller commands were otherwise correct. The previous host test name explicitly asserted the wrong MSB-first pixel format.
+
+### Correction
+
+Changed native pixel masks and reads to `1 << (x & 7)`, changed the last-byte visible mask to `0b0000_0011` (the first two LSBs are visible for 122 pixels in a 128-pixel stride), and changed padding canonicalization to force the upper six bits white. Updated corner-rotation and bit-order tests. Commits: `b8bed16` and `eec07fb`.
+
+This corrects the source-level format mismatch. It does not prove physical rendering; the updated image must still be tested on the panel and compared with the known-good MicroPython pattern.
+
+## Development console diagnostics removed during Welcome bring-up (2026-12-05)
+
+The previous experimental console had extra e-paper, button and haptic diagnostics. The clean upstream console did not contain these local/uncommitted extensions, so they disappeared when we deliberately rebuilt from the GitHub-pinned Xous source. The first combined image retained only upstream console commands. This was another source-of-truth gap: the hardware test modules were in BaoBAB, but the corresponding console integration had not been preserved as a source-controlled overlay.
+
+Correction: added `patches/xous-console-overlay` to BaoBAB. The build script applies it only to the pinned Xous revision and verifies the exact set of modified files. It adds `app`, `epaper`, `buttons`, and `haptic` commands and console boot checkpoints. The e-paper console commands use IPC to the Welcome owner rather than manipulating display GPIO directly. The overlay itself must pass clean CI target compilation before flashing.
+
+## App start semantics and unsafe dynamic-loader shortcut avoided (2026-12-05)
+
+Xous detached applications are registered in the process-name argument and launched by the normal boot loader. The console's `app start welcome` command activates the already resident Welcome process over IPC; it does not create a new process. The upstream `app-loader` fetches ELF files over HTTP and uses a spawn stub. We did not add this unmodified network loader as the mechanism for launching wallet/OTP/password-manager/security apps because arbitrary downloaded executable loading is not an acceptable trust boundary for those applications. A true on-demand launcher must verify signed, allowlisted packages before spawning.
+
+## Advanced screen-test features still missing from the Xous BIO adapter (2026-12-05)
+
+The advanced MicroPython qualification includes PC2 bidirectional readback (switch to input before read clocks, discard the dummy byte), selector 0x41, register 0x27 reads, exhaustive patterns for both 0x24/0x26 RAM planes, controller RAM wipe verification, and an experimental secure-clean sequence. The current Xous BIO adapter is write-only and does not implement these. We must not describe its visual white/black/graphics selftests as RAM integrity tests or secure erasure. Implement and physically qualify bidirectional readback before adding any wipe/secure-clean API.
