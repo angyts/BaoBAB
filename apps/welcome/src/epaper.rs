@@ -240,6 +240,7 @@ impl<T: Transport> Controller<T> {
         }
         self.state = ControllerState::Refreshing;
         let result = (|| {
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
             self.set_full_window()?;
             self.send_command(0x26)?;
             self.send_data(frame)?;
@@ -267,6 +268,7 @@ impl<T: Transport> Controller<T> {
         }
         self.state = ControllerState::Refreshing;
         let result = (|| {
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
             self.send_command(0x22)?;
             self.send_data(&[0x83])?;
             self.send_command(0x20)?;
@@ -302,6 +304,7 @@ impl<T: Transport> Controller<T> {
     }
 
     fn activate(&mut self, control: u8) -> Result<(), ControllerError> {
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
         self.send_data(&[control])?;
         self.send_command(CMD_MASTER_ACTIVATION)?;
