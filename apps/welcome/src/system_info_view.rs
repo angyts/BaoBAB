@@ -466,6 +466,28 @@ mod tests {
     }
 
     #[test]
+    fn button_test_screen_marks_pressed_key_and_ghost_state() {
+        let mut frame=Framebuffer::default();
+        render_button_test(&TestFont,&mut frame,1<<3,false);
+        assert_eq!(frame.pixel(5+82+3,24+25+6),Some(Color::Black));
+        assert_eq!(frame.pixel(5+82+68,24+25+6),Some(Color::Black));
+        let mut ghost=Framebuffer::default();
+        render_button_test(&TestFont,&mut ghost,0,true);
+        assert_ne!(frame.as_bytes(),ghost.as_bytes());
+    }
+
+    #[test]
+    fn walking_bird_frames_change_pixels_without_leaving_landscape() {
+        let mut a=Framebuffer::default();
+        let mut b=Framebuffer::default();
+        render_walking_bird(&TestFont,&mut a,20,0);
+        render_walking_bird(&TestFont,&mut b,24,1);
+        assert_ne!(a.as_bytes(),b.as_bytes());
+        assert_eq!(a.pixel(249,121),Some(Color::White));
+        assert_eq!(b.pixel(249,121),Some(Color::White));
+    }
+
+    #[test]
     fn decimal_formatter_handles_zero_and_maximum() {
         let mut output = [0u8; 10];
         assert_eq!(decimal_u32(0, &mut output), "0");
