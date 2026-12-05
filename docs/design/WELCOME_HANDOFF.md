@@ -93,3 +93,12 @@ The first local compile of epaper.rs exposed that the mock transport's test-only
 Owner ran `cargo test -p baobab-welcome` on macOS after commit 37319f7. Result: **20 passed, 0 failed, 0 ignored**; doc-tests 0. Breakdown: 3 diagnostic state-machine tests, 10 framebuffer/geometry tests, 7 mock e-paper controller tests. This verifies the pure Rust logic and mock command trace only; no Xous transport or physical e-paper operation was exercised by this run.
 
 Next implementation phase: extend the mockable controller with explicit full-frame initialization/base establishment, full F7 refresh, fast D7 refresh only as a separately qualified policy, power-off/sleep/wake state transitions, bounded recovery/fault behavior, and command trace tests. Preserve the current FC regional sequence and its post-activation 0x24 rewrite. Then add dirty-frame orchestration that only commits the previous-frame snapshot after successful activation and post-write. Keep Xous GPIO/SPI/BIO integration out until these host tests pass.
+
+
+### Controller lifecycle expansion — 2026-12-05
+Extended apps/welcome/src/epaper.rs with explicit transport reset/idle/deep-sleep hooks and three lifecycle operations:
+- initialize_and_refresh(frame): documented hardware reset, bounded idle checks, software reset, vendor register setup, full window/cursor, both image RAM planes (0x24 and 0x26), then normal F7 activation with strict BUSY cycle.
+- refresh_fast_full_with_temperature_override(frame): explicit opt-in D7 path, including the experimentally used 0x1A=0x64 setting. This is deliberately not selected automatically because it overrides the controller temperature setting.
+- power_off_and_sleep(): 0x83 power-off activation, strict BUSY cycle, then 0x10/0x01 deep sleep; controller state becomes Sleeping and partial refresh is rejected until reinitialisation.
+
+All operations latch Fault after transport/BUSY errors. Added mock tests for full-frame setup, both RAM planes, F7, bad frame length, sleep/base invalidation and explicit D7 temperature override. This remains a protocol model; no Xous transport or physical panel operation has been implemented. The new tests have not yet been run locally. Next action: pull main and run cargo test -p baobab-welcome; fix compiler/test feedback before adding dirty-frame orchestration. Do not flash.
