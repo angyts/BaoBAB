@@ -14,6 +14,7 @@ const CONTROL_ANIMATION_TEST: usize = 6;
 const CONTROL_DISPLAY_TESTS: usize = 7;
 const CONTROL_RAM_TEST: usize = 8;
 const CONTROL_TEST_MENU: usize = 9;
+const CONTROL_FAST_TEST: usize = 10;
 
 pub struct AppCmd;
 
@@ -78,6 +79,10 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_DISPLAY_TESTS, 0)?;
                 write!(ret, "display test returned {}; result={}", Self::state_name(state), result).unwrap();
             }
+            ("test", "fast") => {
+                let (state, result) = Self::request(CONTROL_FAST_TEST, 0)?;
+                write!(ret, "B1/91/C7 fast test returned {}; result={}", Self::state_name(state), result).unwrap();
+            }
             ("test", "ram") => {
                 let (state, result) = Self::request(CONTROL_RAM_TEST, 0)?;
                 write!(ret, "RAM test returned {}; result={}", Self::state_name(state), result).unwrap();
@@ -90,7 +95,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
                 write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
             }
-            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [test menu|display|ram|buttons|animation]").unwrap(); }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [test menu|display|fast|ram|buttons|animation]").unwrap(); }
         }
         Ok(Some(ret))
     }
