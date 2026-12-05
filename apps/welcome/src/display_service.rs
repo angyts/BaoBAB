@@ -1,7 +1,7 @@
 //! Transactional orchestration between the framebuffer, snapshot tracker and
 //! mockable e-paper controller. This module contains no Xous hardware access.
 
-use crate::display::{FrameTracker, Framebuffer, FRAME_BYTES};
+use crate::display::{Color, FrameTracker, Framebuffer, FRAME_BYTES};
 use crate::epaper::{Controller, ControllerError, ControllerState, Transport, MAX_CONSECUTIVE_PARTIAL_UPDATES};
 use zeroize::Zeroize;
 
@@ -210,6 +210,7 @@ mod tests {
         Data(Vec<u8>),
         Busy,
         Sleep,
+        ReadRegister(u8),
     }
 
     #[derive(Default)]
@@ -248,6 +249,46 @@ mod tests {
         fn deep_sleep(&mut self) -> Result<(), TransportError> {
             self.record(Event::Sleep)
         }
+        fn read_register(&mut self, register:u8, bytes:&mut [u8]) -> Result<(),TransportError> {
+            self.record(Event::ReadRegister(register))?;
+            if bytes.len()!=FRAME_BYTES+1 {return Err(TransportError::Io);}
+            bytes[0]=0;
+            bytes[1..].fill(0xff);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn secure_clean_blacks_whites_verifies_planes_zeroizes_and_sleeps() {
+        let mut service=DisplayService::new(MockTransport::default());
+        let mut frame=Framebuffer::default();
+        frame.fill_rect(20,20,40,20,Color::Black);
+        let mut scratch=[0x5a;FRAME_BYTES];
+        let mut readback=[0xa5;FRAME_BYTES+1];
+        assert_eq!(service.secure_clean(&mut frame,&mut scratch,&mut readback),Ok(()));
+        assert!(frame.as_bytes().iter().all(|b|*b==0));
+        assert!(scratch.iter().all(|b|*b==0));
+        assert!(readback.iter().all(|b|*b==0));
+        assert!(!service.tracker_is_valid());
+        assert!(!service.security_fault_latched());
+        assert_eq!(service.controller().state(),ControllerState::Sleeping);
+        assert_eq!(service.controller().transport().events.iter().filter(|e|**e==Event::ReadRegister(0x27)).count(),2);
+    }
+
+    #[test]
+    fn failed_secure_clean_zeroizes_host_buffers_and_latches_fault() {
+        let mut transport=MockTransport::default();
+        transport.fail_next=true;
+        let mut service=DisplayService::new(transport);
+        let mut frame=Framebuffer::default();
+        let mut scratch=[0x5a;FRAME_BYTES];
+        let mut readback=[0xa5;FRAME_BYTES+1];
+        assert!(service.secure_clean(&mut frame,&mut scratch,&mut readback).is_err());
+        assert!(frame.as_bytes().iter().all(|b|*b==0));
+        assert!(scratch.iter().all(|b|*b==0));
+        assert!(readback.iter().all(|b|*b==0));
+        assert!(service.security_fault_latched());
+        assert_eq!(service.present(&Framebuffer::default(),&mut scratch),Err(DisplayServiceError::SecurityFault));
     }
 
     #[test]
