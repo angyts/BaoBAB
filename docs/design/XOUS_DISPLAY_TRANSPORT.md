@@ -1,0 +1,148 @@
+# BaoBaB e-paper Xous transport design
+
+**Status:** source inspection and proposed design only. No Xous source changes, hardware driver, BIO program or physical test has been made by this document.
+
+## Source revision inspected
+
+Xous Core commit: `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9` (the revision recorded in the 2026-12-04 e-paper handoff). Re-check the user's local checkout before implementation; the handoff says it is detached and contains valuable uncommitted GPIO/audio/button/e-paper work. Never reset, clean, switch branches or overwrite that checkout.
+
+Relevant source files at that revision:
+- `libs/bao1x-hal/src/bio.rs`
+- `libs/bao1x-hal/src/bio_hw.rs`
+- `libs/bao1x-hal/src/iox.rs`
+- `libs/bao1x-hal/src/udma/spim.rs`
+- `libs/bao1x-api/src/bio.rs`
+- `libs/bao1x-api/src/bio_resources.rs`
+- `libs/bio-lib/README.md`
+- `libs/bio-lib/src/ws2812.rs`
+- `services/bao1x-hal-service/src/servers/bio.rs`
+- `services/bao1x-hal-service/src/main.rs`
+
+## Findings from Xous source
+
+### 1. There is already a BIO service and resource manager
+
+`bao1x_hal::bio::Bio` connects to `BIO_SERVER_NAME` (`_BIO server_`). The service is started by the Bao1x HAL service. The client API supports core initialization/deinitialization, run-state control, clock configuration, I/O configuration, FIFO handles, and resource claims/releases.
+
+The `BioResources` API and `ResourceSpec` let an application request:
+- one or more BIO cores (any core or a specific core),
+- specific FIFO queues,
+- static BIO pins (numbered 0–31),
+- a best-effort count of dynamic pins.
+
+The BIO library README explicitly requires resource-aware applications to implement `Resources`, claim resources before configuring hardware, and release resources in `Drop`. The README notes that resources are first-come, first-served.
+
+**Compatibility caveat:** the README says the baosec platform reserves FIFO0 and Core0 for TRNG output. A portable display driver should not assume Core0/FIFO0 are available. Ask the resource manager for an available core and explicitly claim only the FIFOs and pins needed. Never bypass the manager.
+
+### 2. FIFO access is provided by scoped handles
+
+`BioApi::get_core_handle(fifo)` returns an optional `CoreHandle`. The handle maps the selected FIFO's register page into the caller's process and releases the mapping/handle on Drop. Xous source examples keep the handle alive for as long as the CSR wrapper is used.
+
+The existing WS2812 driver is a useful lifecycle example: it claims a core/FIFOs/pin, initializes the core, configures I/O, obtains FIFO handles, and deinitializes/releases resources on Drop. It is an example of the API pattern, not a ready-made e-paper transport.
+
+A candidate display transport may need one BIO core and a host-to-BIO data FIFO plus a completion/status FIFO. FIFO1/FIFO2 are plausible candidates because existing examples use them, but the exact assignment must be claimed dynamically and validated; do not assume those queues are free or uniquely coupled to a core.
+
+### 3. BIO can support the PC-side serial data path
+
+The current board wiring from the e-paper qualification is:
+- PC0: SCK
+- PC2: bidirectional SDA/DIN
+- PC3: CS1
+- PB2: DC
+- PB3: RESET
+- PB4: BUSY (active high)
+- 3.3 V
+
+The Xous HAL's BIO mapping helper and BIO pin conversion source map PC pins directly:
+- PC0 = BIO16
+- PC2 = BIO18
+- PC3 = BIO19
+
+These are consistent with the BIO bit mapping in the Baochip field notes. The current e-paper uses PC2 as bidirectional data, so a BIO program could in principle switch that pin between output and input using the documented BIO direction registers, while generating SCK and CS timing. BIO supports GPIO reads, masked writes, direction control and a programmable quantum.
+
+This is a **candidate**, not yet a proven transport. The exact BIO instruction program, SPI mode-0 edge timing, PC2 turnaround, CS/DC relationship, controller read dummy byte, and BUSY completion must be validated on the real board. The existing MicroPython SoftSPI test remains the reference baseline.
+
+### 4. Important PB mapping discrepancy: do not map the control pins to BIO yet
+
+The inspected Xous source has inconsistent PB mapping helpers:
+- `bio_bit_to_port_and_pin` maps BIO0–BIO15 directly to PB0–PB15.
+- `port_and_pin_to_bio_bit` and `Iox::set_bio_bit_from_port_and_pin` calculate PB BIO bit as `15 - pin`.
+- `Iox::set_ports_from_bio_bitmask` uses a direct PB0–PB15 mapping.
+
+This is a source-level discrepancy, and the Xous source itself comments that parts of the BIO I/O mapping are lightly tested. Do not infer BIO bit assignments for PB2/PB3/PB4 until the discrepancy is resolved against RTL and board-level readback. In particular, do not move DC, RESET or BUSY to BIO based only on one helper.
+
+**Safer initial split:** use BIO only for the PC0/PC2/PC3 signals whose mapping is consistent, and use the existing Xous IOX/HAL service path for PB2 (DC), PB3 (RESET) and PB4 (BUSY). This still needs resource ownership and pin configuration checks in the exact local checkout. If this split proves too complex, start with a GPIO-driven transport behind the same Rust trait and benchmark BIO later.
+
+### 5. Hardware SPI2 is not compatible with current wiring
+
+The existing qualification explicitly records hardware SPI2 MOSI on PC1 and MISO on PC2. The actual blue V1.5 board was successfully tested with SoftSPI using PC2 as the bidirectional data line and PC0 as clock. Therefore do not instantiate the existing SPIM2 driver using the historical HAT V4 PC1 MOSI pin table.
+
+The HAL SPIM driver is a uDMA-backed peripheral and uses configured channel/CS, clock polarity/phase, transfer buffers and IFRAM. It is not a software-SPI abstraction and does not automatically solve the PC2 bidirectional turnaround. A different pin mux/board revision would be required to use that route safely.
+
+### 6. BUSY must not block the Xous scheduler
+
+The panel BUSY signal is active high. The physical refresh wait must observe a bounded BUSY assertion and then a bounded release. A read that sees BUSY low before and after a short operation is not proof that a refresh occurred.
+
+The HAL service has IOX pin configuration and interrupt-registration facilities. Investigate a BUSY edge interrupt or a service-managed bounded wait that yields to Xous rather than a tight application spin loop. The transport trait's `wait_busy_cycle` should be implemented asynchronously or with a scheduler-friendly wait and a deadline. Keep internal initialization idle checks distinct from physical refresh completion checks.
+
+## Proposed initial transport architecture
+
+```text
+Welcome / future applications
+        |
+        | validated frame + refresh request
+        v
+Trusted BaoBaB display service
+        |
+        +-- Framebuffer + FrameTracker
+        |
+        +-- Controller state machine
+        |
+        +-- Xous transport adapter
+               |
+               +-- BIO resource manager
+               |      +-- one available BIO core
+               |      +-- explicitly claimed FIFOs
+               |      +-- BIO16 / PC0 (SCK)
+               |      +-- BIO18 / PC2 (bidirectional SDA)
+               |      +-- BIO19 / PC3 (CS)
+               |
+               +-- IOX/HAL service
+                      +-- PB2 (DC)
+                      +-- PB3 (RESET)
+                      +-- PB4 (BUSY)
+```
+
+The trusted display service, not the Welcome app and never the Mac client, owns the transport and controller. No untrusted application gets raw GPIO, BIO, SPI, readback or waveform access.
+
+### Recommended implementation stages
+
+1. **Local source audit:** inspect the user's exact local Xous revision, `git status`, and modified HAL/service files. Preserve all uncommitted work. Confirm whether the BIO and IOX APIs match the inspected upstream commit.
+2. **Pin-ownership audit:** inspect current board pin claims, audio/button/joystick use and HAL service routing. Confirm no simultaneous use of PC0/PC2/PC3 or PB2/PB3/PB4. The old joystick matrix proposal must not be applied unchanged because PC2/PC3 are used by the display.
+3. **Transport trait tests:** keep the current mock controller. Add an adapter-independent command trace and explicit transfer contract for command/data DC changes, CS boundaries, BUSY and PC2 input/output turnaround.
+4. **GPIO baseline adapter:** if permitted by the existing service/resource model, first reproduce the known-good MicroPython protocol using Xous-managed GPIO operations. Do not map raw IOX registers from the Welcome process.
+5. **BIO prototype:** after the baseline is safe, claim resources via `BioResources`, implement a tiny bounded transfer, verify PC0/PC2/PC3 electrically, then run a display RAM read/write and visual pattern test. Keep PB control pins on the IOX path until their BIO mapping discrepancy is resolved.
+6. **Physical regression:** verify full F7, D7 only with explicitly reviewed temperature override, FC regional + post-activation 0x24 rewrite, PC2 bidirectional RAM readback, BUSY timeout and sleep/wake. Compare against the archived MicroPython results.
+7. **Production integration:** only after physical regression, expose a narrow capability-checked API from a trusted display service. Fail closed on any transport error and invalidate the frame tracker.
+
+## Open questions before writing hardware code
+
+- Does the user's local Xous checkout still match commit `bcfdca4`, or are there later local HAL/BIO changes?
+- Which process/service currently owns the e-paper and related GPIO pins in the local tree?
+- Can the current BIO resource manager grant one core, two FIFOs and static pins 16, 18 and 19 without conflicting with existing BIO audio work?
+- Which IOX service API should own PB2/PB3/PB4, and is BUSY IRQ registration already used by another local driver?
+- Does the actual V1.5 adapter expose PC2 as true bidirectional SDA at the logic level in both host-to-panel and panel-to-host directions under the proposed BIO mux?
+
+Until these are answered, do not add a Xous transport implementation or flash firmware.
+
+## Source links
+
+All links are pinned to the inspected Xous revision:
+- [BIO API](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-api/src/bio.rs)
+- [BIO resource API](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-api/src/bio_resources.rs)
+- [BIO HAL client](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/bio.rs)
+- [BIO hardware implementation](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/bio_hw.rs)
+- [IOX HAL](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/iox.rs)
+- [BIO library guidance](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bio-lib/README.md)
+- [BIO service](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/services/bao1x-hal-service/src/servers/bio.rs)
+- [SPIM HAL](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/udma/spim.rs)
