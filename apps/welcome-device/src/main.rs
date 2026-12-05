@@ -371,7 +371,7 @@ fn main() -> ! {
                     }
                 }
                 if !failed {
-                    for (index,x) in [24,76,128].iter().copied().enumerate() {
+                    for (index,x) in [24,128].iter().copied().enumerate() {
                         framebuffer.clear(Color::White);
                         framebuffer.fill_rect(x,48,24,24,Color::Black);
                         let started=ticktimer.elapsed_ms();
