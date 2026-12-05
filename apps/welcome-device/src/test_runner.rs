@@ -4,11 +4,11 @@
 //! owns one test sequence, returns a structured error, and never sends IPC to
 //! the Welcome server itself. The caller owns the single reply to the original
 //! console request.
-use crate::button_matrix::{self, ButtonMatrix, Debouncer};
+use crate::button_matrix::{ButtonMatrix, Debouncer};
 use crate::{BlitstrGlyphs, WelcomeDisplay};
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
-use baobab_welcome::display_service::{DisplayServiceError, PresentOutcome};
-use baobab_welcome::epaper::{ControllerState, Transport};
+use baobab_welcome::display_service::DisplayServiceError;
+use baobab_welcome::epaper::ControllerState;
 use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
     render_button_test, render_fps_result, render_ghost_pattern, render_system_info,
@@ -16,7 +16,7 @@ use baobab_welcome::system_info_view::{
 };
 use ticktimer::Ticktimer;
 
-fn ensure_ready<T: Transport>(
+fn ensure_ready(
     display: &mut WelcomeDisplay,
     framebuffer: &Framebuffer,
     scratch: &mut [u8],
@@ -68,6 +68,62 @@ pub fn run_animation_benchmark(
     let result = display.present(framebuffer, scratch)?;
     log::info!("[WELCOME-FPS] result screen present={:?}; leaving panel awake for next test", result);
     Ok((average_x100, maximum_x100))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TestMenuOutcome {
+    TimedOut,
+    Completed { average_fps_x100: u32, maximum_fps_x100: u32 },
+}
+
+/// Render the confirmation menu, wait for a debounced Select press/release,
+/// then run the complete suite in this same call stack. No self-IPC or
+/// fire-and-forget CID is created, so the original console sender stays valid.
+pub fn run_confirmed_test_menu(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    snapshot: &SystemInfoSnapshot<'_>,
+    page: SystemInfoPage,
+    timer: &Ticktimer,
+) -> Result<TestMenuOutcome, DisplayServiceError> {
+    render_test_menu(font, framebuffer);
+    let menu_outcome = display.present(framebuffer, scratch)?;
+    log::info!("[WELCOME-TEST] confirmation menu displayed: {:?}", menu_outcome);
+    log::warn!("[WELCOME-TEST] waiting up to 30 seconds for debounced Select press and release");
+    let matrix = ButtonMatrix::new();
+    let mut debouncer = Debouncer::new();
+    let started = timer.elapsed_ms();
+    let mut select_pressed = false;
+    let mut confirmed = false;
+    while timer.elapsed_ms().saturating_sub(started) < 30_000 {
+        let raw = matrix.scan_raw(timer);
+        if !ButtonMatrix::ambiguous(raw) {
+            if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
+                if stable & (button_matrix::Button::Select as u16) != 0 {
+                    select_pressed = true;
+                    log::info!("[WELCOME-TEST] physical Select press accepted; release to confirm");
+                } else if select_pressed && stable == 0 {
+                    confirmed = true;
+                    break;
+                }
+            }
+        }
+        let _ = timer.sleep_ms(3);
+    }
+    matrix.release();
+    if !confirmed {
+        log::info!("[WELCOME-TEST] no Select confirmation; restoring information page");
+        render_system_info(snapshot, page, font, framebuffer);
+        display.present(framebuffer, scratch)?;
+        return Ok(TestMenuOutcome::TimedOut);
+    }
+    log::warn!("[WELCOME-TEST] Select press/release confirmed; running suite synchronously");
+    let (average_fps_x100, maximum_fps_x100) =
+        run_display_suite(display, framebuffer, scratch, font, timer, true)?
+            .expect("animation result requested by confirmed test menu");
+    Ok(TestMenuOutcome::Completed { average_fps_x100, maximum_fps_x100 })
 }
 
 /// The main explicit qualification run. Normal F7 cooldown is not weakened:
