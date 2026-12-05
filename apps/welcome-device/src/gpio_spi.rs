@@ -32,6 +32,20 @@ impl GpioSpiIo {
                 }
             }
         }
+        // Exercise both levels with CS inactive, as in the qualified vendor test.
+        for (port,pin) in [(IoxPort::PB,2),(IoxPort::PC,2),(IoxPort::PC,0)] {
+            for high in [false,true] {
+                io.set_gpio_pin_value(port,pin,if high {IoxValue::High}else{IoxValue::Low});
+                timer.sleep_ms(2).map_err(|_|TransportError::Io)?;
+                if (io.get_gpio_pin_value(port,pin)==IoxValue::High)!=high {
+                    io.set_gpio_pin_value(IoxPort::PC,0,IoxValue::Low);
+                    io.set_gpio_pin_value(IoxPort::PC,3,IoxValue::High);
+                    return Err(TransportError::Io);
+                }
+            }
+            io.set_gpio_pin_value(port,pin,IoxValue::Low);
+        }
+        log::info!("[WELCOME-GPIO] PC2 SDA / PC0 SCK / PB2 DC high-low readback passed");
         Ok(Self{io,timer,last_full:None})
     }
     fn put(&self,port:IoxPort,pin:u8,high:bool) {
