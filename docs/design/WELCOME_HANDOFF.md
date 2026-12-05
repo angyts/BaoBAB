@@ -191,3 +191,11 @@ Added `apps/welcome/src/pin_lease.rs`, exported as `pub mod pin_lease`. This is 
 Ten unit tests cover trust/PID gating, double acquisition, wrong-owner release, unleased access, display-pin configure/IRQ denial, unrelated pins, bank masks, whole-bank reads, BIO masks/pins and release. These tests have not yet been run locally. Important integration caveat: the HAL dispatcher must derive sender PID from the kernel MessageEnvelope; never accept a PID from client payload. The model is not security enforcement until every relevant HAL operation path calls it.
 
 Commits: c100d68 (HAL worker architecture), 076712e (handoff link), 2299b53 (lease model), f2b5f71 (module export). Next: pull BaoBAB main and run `cargo test -p baobab-welcome`. Then inspect the user's local modified Xous `main.rs` and enumerate every direct IOX/BIO path before implementing enforcement. Do not flash.
+
+
+
+
+### GPIO lease policy verification — owner verified 2026-12-05
+Owner ran `cargo test -p baobab-welcome` after pulling commit c6f60fb. Result: **55 passed, 0 failed, 0 ignored**; doc-tests 0. This includes the 10 new `pin_lease` policy tests and all display, controller, orchestration and SoftSPI tests. Two compiler warnings were reported: an unused `Color` import in display_service.rs and an unnecessary `mut` in a display.rs test. Both have been corrected in commits 98ef54f and a8ec34c. Re-run tests after pulling those warning-only fixes.
+
+Next: inspect local modified Xous `services/bao1x-hal-service/src/main.rs` in detail, especially all `iox` calls and generic HAL opcode arms (ConfigureIox, SetGpioBank, GetGpioBank, ConfigureBio, IRQ setup). The existing untracked epaper/buttons/haptic/audio work is backed up as `~/Documents/Code/xous-backups/pre-display-integration-untracked.tar.gz`, and tracked diffs are in `pre-display-integration.patch`. The verified firmware backup is `~/Documents/Code/firmware-backups/xous-epaper-v5` with all three SHA256 checks passing. Current Xous branch is `feature/baobab-display-service` at bcfdca4 with working changes preserved. No Xous code has yet been changed for display lease enforcement; do not assume the pure policy model enforces hardware access.
