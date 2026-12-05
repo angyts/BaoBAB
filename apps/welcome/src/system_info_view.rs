@@ -321,6 +321,18 @@ pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, press
     draw_text(frame,font,5,108,if ambiguous {"GHOST / INVALID COMBINATION"} else {"PRESS EACH BUTTON"},TextStyle::Monospace,1);
 }
 
+/// Explicit physical confirmation screen. The test suite starts only after a
+/// debounced Select press followed by release.
+pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"DISPLAY HARDWARE LAB",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,37,"RUN ALL SCREEN TESTS",TextStyle::Monospace,1);
+    draw_text(frame,font,5,59,"F7 / FC / D7 / RAM",TextStyle::Monospace,1);
+    draw_text(frame,font,5,81,"PRESS SELECT TO START",TextStyle::Monospace,1);
+    draw_text(frame,font,5,108,"LEFT: CANCEL VIA CONSOLE",TextStyle::Monospace,1);
+}
+
 /// Render measured benchmark results. FPS values are scaled by 100 to avoid
 /// floating point and keep the no_std renderer deterministic.
 pub fn render_fps_result<F: GlyphSource>(font:&F,frame:&mut Framebuffer,average_x100:u32,maximum_x100:u32) {
