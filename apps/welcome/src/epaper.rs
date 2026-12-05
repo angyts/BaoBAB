@@ -132,14 +132,26 @@ impl<T: Transport> Controller<T> {
     }
 
     fn initialize_and_refresh_inner(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        #[cfg(feature = "debug-boot")]
+        log::info!("[WELCOME-EPD] reset pulse: HIGH 20ms, LOW 2ms, HIGH 20ms");
         self.transport.hardware_reset().map_err(ControllerError::Transport)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] reset complete; waiting for BUSY idle");
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] issuing software reset 0x12");
         self.send_command(0x12)?;
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] software reset complete");
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] configure driver output control 0x01");
         self.send_command(0x01)?;
         self.send_data(&[0xf9, 0x00, 0x00])?;
         self.send_command(CMD_DATA_ENTRY_MODE)?;
         self.send_data(&[0x03])?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] set native 122x250 window and cursor");
         self.set_full_window()?;
         self.send_command(0x3c)?;
         self.send_data(&[0x05])?;
@@ -148,14 +160,24 @@ impl<T: Transport> Controller<T> {
         self.send_command(0x18)?;
         self.send_data(&[0x80])?;
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] vendor initialization complete; writing both RAM planes");
 
         self.set_full_window()?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] write BW RAM 0x24: {} bytes", frame.len());
         self.send_command(0x24)?;
         self.send_data(frame)?;
         self.set_full_window()?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] write red/alternate RAM 0x26: {} bytes", frame.len());
         self.send_command(0x26)?;
         self.send_data(frame)?;
+        #[cfg(feature = "debug-boot")]
+        log::info!("[WELCOME-EPD] activate normal full waveform F7");
         self.activate_normal_full()?;
+        #[cfg(feature = "debug-boot")]
+        log::info!("[WELCOME-EPD] initial F7 activation and BUSY cycle complete");
         Ok(())
     }
 
@@ -171,6 +193,8 @@ impl<T: Transport> Controller<T> {
         }
         self.state = ControllerState::Refreshing;
         let result = (|| {
+            #[cfg(feature = "debug-boot")]
+            log::info!("[WELCOME-EPD] full F7 refresh: writing both 4000-byte planes");
             self.set_full_window()?;
             self.send_command(0x24)?;
             self.send_data(frame)?;
@@ -221,6 +245,8 @@ impl<T: Transport> Controller<T> {
     /// Power down the analogue driver and enter deep sleep. The panel image
     /// remains visible; the in-memory controller base is no longer trusted.
     pub fn power_off_and_sleep(&mut self) -> Result<(), ControllerError> {
+        #[cfg(feature = "debug-boot")]
+        log::info!("[WELCOME-EPD] explicit power-off 0x83 followed by deep sleep 0x10/0x01");
         if self.state != ControllerState::Ready {
             return Err(ControllerError::InvalidState);
         }
@@ -245,11 +271,15 @@ impl<T: Transport> Controller<T> {
     /// 180-second interval between completed normal F7 refreshes. This is
     /// intentionally distinct from the experimental FC partial and D7 modes.
     fn activate_normal_full(&mut self) -> Result<(), ControllerError> {
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] waiting for idle and 180-second normal F7 cooldown");
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.transport.wait_normal_refresh_interval().map_err(ControllerError::Transport)?;
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
         self.send_data(&[FULL_UPDATE_CONTROL])?;
         self.send_command(CMD_MASTER_ACTIVATION)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] F7 activation sent; requiring BUSY assert then release");
         self.wait_busy()?;
         self.transport.record_normal_refresh_completed();
         self.partial_updates_since_full = 0;
@@ -325,13 +355,22 @@ impl<T: Transport> Controller<T> {
     ) -> Result<(), ControllerError> {
         // Match the MicroPython qualification: wait for idle before touching
         // the controller window, and again immediately before activation.
+        #[cfg(feature = "debug-boot")]
+        log::debug!(
+            "[WELCOME-EPD] FC region xbytes={}..{} y={}..{} payload={} bytes",
+            region.x_start_byte, region.x_end_byte, region.y_start, region.y_end, payload.len()
+        );
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.write_region(region, payload)?;
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
         self.send_data(&[PARTIAL_UPDATE_CONTROL])?;
         self.send_command(CMD_MASTER_ACTIVATION)?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] FC activation sent; requiring BUSY assert then release");
         self.wait_busy()?;
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-EPD] FC BUSY cycle complete; performing required post-activation 0x24 rewrite");
 
         // Hardware-qualified post-activation rewrite.
         self.write_region(region, payload)?;
