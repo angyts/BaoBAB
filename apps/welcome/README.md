@@ -46,3 +46,10 @@ The 48-entry inventory includes separate TRNG bounded-output/health checks and c
 ## Passive System Information model
 
 `src/system_info.rs` provides a fixed, read-only snapshot for the separate System Information screen. It contains no hardware access and cannot run tests. Every field distinguishes Known, Unknown and Unavailable and carries provenance. It supports three pages: Device, Software, and Memory/Provenance. The eventual Xous adapter must populate only values from verified sources; do not infer stepping, board revision, memory totals or signature status. The Xous ticktimer API provides a build-generated Xous version string; the current process heap size is not system-wide free memory.
+
+
+
+
+## Landscape System Information renderer
+
+`src/system_info_view.rs` renders the three System Information pages into the existing 250×122 logical framebuffer. It is host-testable and uses a `GlyphSource` adapter boundary: the Xous integration should adapt the existing `blitstr2` glyphs rather than introduce a second font engine. The current Xous font set includes regular/small/mono/tall styles; Patrick Hand is still a separate custom font asset/integration task. Values are clipped at the right panel edge, unknown/unavailable remain distinct, and the existing `FrameTracker` can derive partial updates by comparing rendered frames. The renderer itself performs no Xous IPC or hardware tests.
