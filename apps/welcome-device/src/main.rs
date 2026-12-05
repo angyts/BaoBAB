@@ -4,10 +4,10 @@
 //! First runnable BaoBaB Welcome device application.
 //!
 //! This first target is intentionally narrow: one landscape System Information
-//! page, rendered through the portable framebuffer/controller and a BIO-backed
+//! page, rendered through the portable framebuffer/controller and a GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
-mod bio_spi;
+mod gpio_spi;
 
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
@@ -18,7 +18,7 @@ use baobab_welcome::system_info_view::{
     render_panel_smoke_pattern, render_system_info, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
-use bio_spi::BioSpiIo;
+use gpio_spi::GpioSpiIo;
 use blitstr2::fonts;
 use ticktimer::Ticktimer;
 
@@ -63,20 +63,20 @@ impl GlyphSource for BlitstrGlyphs {
     }
 }
 
-type WelcomeDisplay = DisplayService<SoftSpiTransport<BioSpiIo>>;
+type WelcomeDisplay = DisplayService<SoftSpiTransport<GpioSpiIo>>;
 
 /// Construct the display owner on demand. Keeping this retryable is important:
 /// if BIO resources are temporarily unavailable, the console must still be
 /// able to query Welcome and explicitly retry after the conflict is resolved.
 fn create_display() -> Result<WelcomeDisplay, TransportError> {
     let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
-    let io = BioSpiIo::new(ticktimer)?;
+    let io = GpioSpiIo::new(ticktimer)?;
     Ok(DisplayService::new(SoftSpiTransport::new(io)))
 }
 
 fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
     if display.is_none() {
-        log::info!("[WELCOME-CONTROL] creating BIO-backed display transport on explicit request");
+        log::info!("[WELCOME-CONTROL] creating GPIO-backed display transport on explicit request");
         *display = Some(create_display()?);
     }
     Ok(())
@@ -123,7 +123,7 @@ fn main() -> ! {
     snapshot.signature_status = InfoField::unavailable();
 
     // Register the control endpoint before acquiring display hardware. If
-    // BIO/IOX setup fails, the console can still query status and retry.
+    // GPIO/IOX setup fails, the console can still query status and retry.
     let xns = xous_names::XousNames::new().expect("Xous names unavailable");
     let control_sid = xns
         .register_name(WELCOME_CONTROL_SERVER, None)
@@ -145,13 +145,13 @@ fn main() -> ! {
     let mut last_error_code = 0usize;
 
     #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 03] requesting BIO/IOX display resources");
-    log::info!("[WELCOME] Initialising BIO-backed e-paper transport");
+    log::debug!("[WELCOME-BOOT 03] requesting GPIO/IOX display resources");
+    log::info!("[WELCOME] Initialising GPIO-backed e-paper transport");
     match create_display() {
         Ok(new_display) => {
             display = Some(new_display);
             #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 04] BIO/IOX transport ready");
+            log::debug!("[WELCOME-BOOT 04] GPIO/IOX transport ready");
             #[cfg(feature = "debug-boot")]
             log::debug!("[WELCOME-BOOT 05] display controller state machine created");
             #[cfg(feature = "debug-boot")]
