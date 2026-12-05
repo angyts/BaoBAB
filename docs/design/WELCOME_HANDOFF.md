@@ -181,3 +181,13 @@ Added [HAL_DISPLAY_WORKER_IMPLEMENTATION.md](HAL_DISPLAY_WORKER_IMPLEMENTATION.m
 IOX is a SharedCsr raw pointer wrapper, not safely shareable by default. Do not pass Iox or raw pointers across process boundaries. If a worker thread reconstructs a local Iox wrapper from the same process mapping, tightly encapsulate and review the unsafe boundary. Serialize all register access. Do not hold the IOX bus lock across the multi-second BUSY wait; release it after each SPI transaction. Keep the worker's endpoint private to the HAL process. The main dispatcher must reject external IOX configure/bank writes/BIO mux operations intersecting the fixed display lease. Need to decide how to defer IOX requests without stalling unrelated HAL messages, and verify Mutex/runtime semantics and IRQ handling in the local checkout.
 
 No Xous source modifications made. Next: re-inspect the exact local modified HAL main.rs and enumerate every IOX access path, then implement and host-test a pin-lease/arbiter state model before touching the HAL service. No firmware flashing.
+
+
+
+
+## GPIO lease policy model — 2026-12-05
+Added `apps/welcome/src/pin_lease.rs`, exported as `pub mod pin_lease`. This is a pure no_std policy model, not yet wired into Xous. It models an internal lease acquired/released only by the trusted HAL process PID and checks generic IOX operations against the fixed display pin set. It checks ConfigureIox and IRQ pin operations individually, SetGpioBank by mask intersection, blocks whole-bank PB/PC reads because current GetGpioBank returns unmasked full-bank data, and checks BIO mapping requests. Due the inspected PB mapping inconsistency, BIO PB mappings are conservatively blocked while the display lease is active; PC display bits 16/18/19 are blocked precisely. Audio BIO24/26/27 remains allowed in the model.
+
+Ten unit tests cover trust/PID gating, double acquisition, wrong-owner release, unleased access, display-pin configure/IRQ denial, unrelated pins, bank masks, whole-bank reads, BIO masks/pins and release. These tests have not yet been run locally. Important integration caveat: the HAL dispatcher must derive sender PID from the kernel MessageEnvelope; never accept a PID from client payload. The model is not security enforcement until every relevant HAL operation path calls it.
+
+Commits: c100d68 (HAL worker architecture), 076712e (handoff link), 2299b53 (lease model), f2b5f71 (module export). Next: pull BaoBAB main and run `cargo test -p baobab-welcome`. Then inspect the user's local modified Xous `main.rs` and enumerate every direct IOX/BIO path before implementing enforcement. Do not flash.
