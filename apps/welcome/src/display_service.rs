@@ -126,6 +126,25 @@ impl<T: Transport> DisplayService<T> {
         Ok(PresentOutcome::FullRefresh)
     }
 
+    /// Explicit diagnostic full-screen D7 refresh. This is never selected by
+    /// ordinary UI presentation: the caller must deliberately opt in to the
+    /// measured 0x1A=0x64 temperature override. A successful full-screen D7
+    /// refresh becomes the new frame-tracker and partial-update-budget base.
+    pub fn present_diagnostic_d7(
+        &mut self,
+        frame: &Framebuffer,
+    ) -> Result<PresentOutcome, DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
+        self.controller
+            .refresh_fast_full_with_temperature_override(frame.as_bytes())
+            .map_err(|error| {
+                self.tracker.invalidate();
+                DisplayServiceError::Controller(error)
+            })?;
+        self.tracker.commit(frame);
+        Ok(PresentOutcome::FullRefresh)
+    }
+
     /// Mandatory trusted cleanup for sensitive e-paper contents.
     ///
     /// The service owns this operation: it performs black F7, white F7,
