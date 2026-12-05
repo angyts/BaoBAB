@@ -132,3 +132,27 @@ All links are pinned to the inspected Xous revision:
 - [HAL signature-checking integration](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/libs/bao1x-hal/src/sigcheck.rs)
 
 This document is a design gate only. It does not establish that any SCE KAT has run on the user's physical Baochip.
+
+
+
+## 9. User-initiated runtime invocation from Welcome
+
+The diagnostic is intended to be **on demand**, not an automatic boot-time test.
+
+User interaction:
+1. Welcome displays an explicit "Run cryptographic hardware tests" action.
+2. The user presses it.
+3. Welcome sends a fixed diagnostic request to the trusted SCE test owner.
+4. The trusted owner runs the selected bounded KATs using public vectors and disposable test data.
+5. The owner returns only per-test status, backend identity, duration and stable error code.
+6. Welcome displays the results and records their evidence provenance.
+
+The UI/client is the initiator, not the hardware executor. The trusted owner must not accept arbitrary register addresses, memory addresses, keys, DMA descriptors or unrestricted hash jobs from Welcome. For an initial MVP, fixed operations are preferable: SHA-256 KAT and SHA-512 KAT only.
+
+The user's button press does not make the existing machine-mode-only `sha2-bao1x` crate safe in a user-mode service. It only controls *when* a trusted operation is requested. Runtime invocation still requires a safe execution owner:
+- a narrowly scoped kernel syscall/operation, or
+- another architecture proven to preserve the SCE mapping and machine-mode assumptions.
+
+Boot-time KAT is an alternative evidence source, not the desired user interaction. If only boot-time execution is safe in the current Xous architecture, Welcome may display the recorded boot result and explain that rerunning is unavailable; do not pretend a button-triggered test ran when it only displays stale boot status.
+
+The AES Zkn test is a separate path: it is CPU instruction acceleration, not the SCE ComboHash owner. A Welcome request can invoke a fixed AES KAT only after the Xous target build is proven to select the `bao1x` backend and the runtime execution context supports the Zkn instructions. Record its backend separately from SCE SHA.
