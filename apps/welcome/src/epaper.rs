@@ -17,6 +17,10 @@ pub const CMD_MASTER_ACTIVATION: u8 = 0x20;
 pub const PARTIAL_UPDATE_CONTROL: u8 = 0xfc;
 pub const FULL_UPDATE_CONTROL: u8 = 0xf7;
 pub const FAST_FULL_UPDATE_CONTROL: u8 = 0xd7;
+/// Manufacturer-manual normal-refresh interval recorded in the MicroPython baseline.
+pub const MIN_NORMAL_REFRESH_INTERVAL_MS: u64 = 180_000;
+/// Force a normal F7 full refresh after this many consecutive FC/fast updates.
+pub const MAX_CONSECUTIVE_PARTIAL_UPDATES: u8 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControllerState {
@@ -51,12 +55,17 @@ pub trait Transport {
     fn hardware_reset(&mut self) -> Result<(), TransportError>;
     fn wait_idle(&mut self) -> Result<(), TransportError>;
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError>;
+    /// Wait until the 180-second normal-refresh interval has elapsed. Mock transports may no-op.
+    fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
+    /// Record a normal F7 refresh only after strict BUSY assertion and release succeeded.
+    fn record_normal_refresh_completed(&mut self) {}
     fn deep_sleep(&mut self) -> Result<(), TransportError>;
 }
 
 pub struct Controller<T> {
     transport: T,
     state: ControllerState,
+    partial_updates_since_full: u8,
 }
 
 impl<T: Transport> Controller<T> {
@@ -64,11 +73,16 @@ impl<T: Transport> Controller<T> {
         Self {
             transport,
             state: ControllerState::Uninitialized,
+            partial_updates_since_full: 0,
         }
     }
 
     pub const fn state(&self) -> ControllerState {
         self.state
+    }
+
+    pub const fn partial_updates_since_full(&self) -> u8 {
+        self.partial_updates_since_full
     }
 
     pub fn transport(&self) -> &T {
@@ -92,6 +106,7 @@ impl<T: Transport> Controller<T> {
         match self.state {
             ControllerState::Uninitialized | ControllerState::Sleeping => {
                 self.state = ControllerState::Ready;
+                self.partial_updates_since_full = 0;
                 Ok(())
             }
             _ => Err(ControllerError::InvalidState),
@@ -140,7 +155,7 @@ impl<T: Transport> Controller<T> {
         self.set_full_window()?;
         self.send_command(0x26)?;
         self.send_data(frame)?;
-        self.activate(FULL_UPDATE_CONTROL)?;
+        self.activate_normal_full()?;
         Ok(())
     }
 
@@ -162,11 +177,11 @@ impl<T: Transport> Controller<T> {
             self.set_full_window()?;
             self.send_command(0x26)?;
             self.send_data(frame)?;
-            self.activate(FULL_UPDATE_CONTROL)?;
+            self.activate_normal_full()?;
             Ok(())
         })();
         match result {
-            Ok(()) => { self.state = ControllerState::Ready; Ok(()) }
+            Ok(()) => { self.state = ControllerState::Ready; self.partial_updates_since_full = 0; Ok(()) }
             Err(error) => { self.state = ControllerState::Fault; Err(error) }
         }
     }
@@ -226,6 +241,21 @@ impl<T: Transport> Controller<T> {
         }
     }
 
+    /// Qualified normal full refresh. The MicroPython reference enforces a
+    /// 180-second interval between completed normal F7 refreshes. This is
+    /// intentionally distinct from the experimental FC partial and D7 modes.
+    fn activate_normal_full(&mut self) -> Result<(), ControllerError> {
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
+        self.transport.wait_normal_refresh_interval().map_err(ControllerError::Transport)?;
+        self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
+        self.send_data(&[FULL_UPDATE_CONTROL])?;
+        self.send_command(CMD_MASTER_ACTIVATION)?;
+        self.wait_busy()?;
+        self.transport.record_normal_refresh_completed();
+        self.partial_updates_since_full = 0;
+        Ok(())
+    }
+
     fn activate(&mut self, control: u8) -> Result<(), ControllerError> {
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
         self.send_data(&[control])?;
@@ -276,6 +306,7 @@ impl<T: Transport> Controller<T> {
         match result {
             Ok(()) => {
                 self.state = ControllerState::Ready;
+                self.partial_updates_since_full = self.partial_updates_since_full.saturating_add(1);
                 Ok(())
             }
             Err(error) => {
@@ -292,7 +323,11 @@ impl<T: Transport> Controller<T> {
         region: DirtyRegion,
         payload: &[u8],
     ) -> Result<(), ControllerError> {
+        // Match the MicroPython qualification: wait for idle before touching
+        // the controller window, and again immediately before activation.
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.write_region(region, payload)?;
+        self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
         self.send_data(&[PARTIAL_UPDATE_CONTROL])?;
         self.send_command(CMD_MASTER_ACTIVATION)?;
