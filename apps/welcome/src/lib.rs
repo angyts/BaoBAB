@@ -13,6 +13,7 @@ pub mod softspi;
 pub mod pin_lease;
 pub mod diagnostics;
 pub mod system_info;
+pub mod system_info_view;
 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
