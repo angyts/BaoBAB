@@ -102,6 +102,7 @@ fi
 echo "=== Package console + Welcome using upstream Xous detached-app tools ==="
 APP_PRESIGN="$XOUS_RELEASE_DIR/app-presign.img"
 APP_SIGNED="$XOUS_RELEASE_DIR/apps.img"
+PROCESS_INVENTORY="$APP_DIR/candidate-process-inventory.txt"
 
 # This is the same xous-create-detached-app + xous-sign-image sequence used
 # by xtask::Builder::create_detached_image(), with Welcome added as a second
@@ -113,7 +114,10 @@ APP_SIGNED="$XOUS_RELEASE_DIR/apps.img"
         "$APP_PRESIGN" \
         --inif "$CONSOLE_ELF" \
         --inif "$ELF" \
-        --detached-offset 0x260000
+        --detached-offset 0x260000 | tee "$PROCESS_INVENTORY"
+
+    grep -F "PID 1: dabao-console" "$PROCESS_INVENTORY" >/dev/null
+    grep -F "PID 2: baobab-welcome-device" "$PROCESS_INVENTORY" >/dev/null
 
     cargo run --package xous-tools --bin xous-sign-image -- \
         --kernel-image "$APP_PRESIGN" \
@@ -174,7 +178,7 @@ fi
     echo "Xous commit: $ACTUAL_XOUS_REV"
     echo "Welcome feature: debug-boot"
     echo "Detached apps: dabao-console, baobab-welcome-device"
-    echo "Packaging: xous-create-detached-app + xous-sign-image"\n    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"\n    echo "Console commands: app, epaper, buttons, haptic"
+    echo "Packaging: xous-create-detached-app + xous-sign-image"\n    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"\n    echo "Console commands: app, epaper, buttons, haptic"\n    echo "Console overlay source: $ROOT/patches/xous-console-overlay"
 } > "$APP_DIR/candidate-BUILD-INFO.txt"
 
 echo
@@ -183,6 +187,6 @@ echo "  loader:   $CANDIDATE_DIR/loader.uf2"
 echo "  Xous:     $CANDIDATE_DIR/xous.uf2"
 echo "  apps:     $CANDIDATE_DIR/apps.uf2 (console + Welcome)"
 echo "  hashes:   $APP_DIR/candidate-SHA256SUMS.txt"
-echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"
+echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"\necho "  process:  $PROCESS_INVENTORY"
 echo
 echo "No firmware was flashed."
