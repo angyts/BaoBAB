@@ -179,3 +179,10 @@ The first CI run also exposed that the already-applied overlay needs a migration
 
 
 The first attempt to make the status parser more robust introduced a literal `\\n` inside a Python comment, which commented out the subsequent `path = ...` assignment and raised `UnboundLocalError` in CI. The source now contains a real newline and the assignment is active. This was caught by the full clean-checkout workflow before any firmware was produced. Fix: `f7524e9`.
+
+
+## Console haptic submodule used the wrong Rust path (2026-12-05)
+
+The overlay stored `haptic_api.rs` as a sibling of `haptic.rs` under `src/cmds/`, but `mod haptic_api;` inside `src/cmds/haptic.rs` makes Rust search under `src/cmds/haptic/haptic_api.rs`. The clean Xous CI build caught this before producing firmware.
+
+Correction: `haptic.rs` now declares the sibling explicitly with `#[path = "haptic_api.rs"] mod haptic_api;`. Commit: `4d1cbda`.
