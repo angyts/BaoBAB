@@ -88,9 +88,10 @@ pub fn run_confirmed_test_menu(
     page: SystemInfoPage,
     timer: &Ticktimer,
 ) -> Result<TestMenuOutcome, DisplayServiceError> {
+    ensure_ready(display, framebuffer, scratch)?;
     render_test_menu(font, framebuffer);
-    let menu_outcome = display.present(framebuffer, scratch)?;
-    log::info!("[WELCOME-TEST] confirmation menu displayed: {:?}", menu_outcome);
+    display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-TEST] confirmation menu displayed with explicit D7 diagnostic refresh");
     log::warn!("[WELCOME-TEST] waiting up to 30 seconds for debounced Select press and release");
     let matrix = ButtonMatrix::new();
     let mut debouncer = Debouncer::new();
@@ -269,10 +270,6 @@ pub fn run_button_test(
     let mut debouncer = Debouncer::new();
     render_button_test(font, framebuffer, 0, false);
     display.present_diagnostic_d7(framebuffer)?;
-    if let Err(error) = display.present(framebuffer, scratch) {
-        matrix.release();
-        return Err(error);
-    }
     let started = timer.elapsed_ms();
     let mut rendered_updates = 1u8;
     let mut last_rendered = 0u16;
@@ -322,7 +319,11 @@ pub fn run_ghost_test(
     for pattern in 0..4u8 {
         render_ghost_pattern(font, framebuffer, pattern);
         let started = timer.elapsed_ms();
-        let outcome = display.present(framebuffer, scratch)?;
+        let outcome = if pattern == 0 {
+            display.present_diagnostic_d7(framebuffer)?
+        } else {
+            display.present(framebuffer, scratch)?
+        };
         log::info!("[WELCOME-GHOST] pattern={} elapsed_ms={} outcome={:?}",
             pattern, timer.elapsed_ms().saturating_sub(started), outcome);
     }
