@@ -496,7 +496,7 @@ mod tests {
         render_fps_result(&TestFont,&mut frame,275,301);
         assert_eq!(frame.as_bytes().len(),FRAME_BYTES);
         let mut other=Framebuffer::default();
-        render_fps_result(&TestFont,&mut other,275,299);
+        render_fps_result(&TestFont,&mut other,275,1234);
         assert_ne!(frame.as_bytes(),other.as_bytes());
     }
 
