@@ -202,3 +202,9 @@ The development image must always include both upstream dabao-console and baobab
 Welcome has an explicit debug-boot feature enabled by the clean build script. It sets log level Debug and emits ordered startup checkpoints for log service, Ticktimer, BIO resources, BIO core, pin mapping, FIFO handles, framebuffer render and initial display present. Errors are logged; display transport initialization failure leaves Welcome resident rather than panicking, so the separate USB console remains available. This source change is not yet target-build verified.
 
 Packaging refinement: the pinned xtask parser accepts BinaryFile cratespecs but its Dabao create_detached_image path currently does not append those files. The build script instead builds dabao-console with xtask, then directly uses upstream xous-create-detached-app with console + Welcome ELF and xous-sign-image to create the combined signed apps.uf2. This exact flow is not yet target-build verified.
+
+
+## Screen-spec parity and interactive diagnostics — 2026-12-05
+Reviewed the exact MicroPython tests and found/corrected the Rust framebuffer pixel packing to `MONO_HLSB` LSB-first, while keeping SPI bytes MSB-first. Corrected padding bits and tests. Rust refresh policy now includes 180s normal F7 cooldown, FC idle waits + required post-write, and forced F7 after five consecutive partial/fast updates. Added visual smoke pattern and console-triggered white/black/graphics F7 tests.
+
+Added a Welcome IPC control server for status/diagnostics/retry. Source-controlled Xous console overlay restores `app`, `epaper`, `buttons`, and `haptic` commands; console boot checkpoints are added. `app start welcome` activates an already resident process by IPC; it does not spawn a new binary. Advanced MicroPython readback (PC2 input turnaround, 0x27 read, plane selector 0x41), RAM exhaustive/wipe and secure-clean remain unported and are explicitly not claimed.
