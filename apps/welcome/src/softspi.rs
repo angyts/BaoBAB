@@ -225,9 +225,6 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.io.record_normal_refresh_completed();
     }
 
-    fn read_register(&mut self, register: u8, bytes: &mut [u8]) -> Result<(), TransportError> {
-        self.read_register(register, bytes)
-    }
 
     fn deep_sleep(&mut self) -> Result<(), TransportError> {
         // The controller's 0x10/0x01 command enters deep sleep. No extra GPIO
