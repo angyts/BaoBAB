@@ -305,3 +305,9 @@ Owner proposes pausing feature development after compilation and testing on phys
 
 ## System Information renderer host tests confirmed — 2026-12-05
 Owner confirms `cargo test -p baobab-welcome` passes after the runtime-version lifetime correction (commit c938095). This verifies the portable System Information model and landscape framebuffer renderer tests only. It does not establish a runnable Xous app or physical display operation. Feature development is paused. Next: inspect the current Xous experimental checkout without disturbing its dirty worktree, identify the smallest supported Xous application entry point/build registration, connect the existing display worker and a `blitstr2` GlyphSource adapter, then build a test image. Only after a successful target image build and recovery backup verification should we flash and test the physical 250×122 panel, navigation and partial redraws.
+
+
+
+
+## Source-of-truth decision — owner instruction 2026-12-05
+Owner explicitly directs that GitHub is the source of truth and the local console experiments should be ignored. Welcome must be built from committed BaoBAB source and an exact pinned upstream Xous revision, not from uncommitted local `dabao-console`/HAL changes. Added [SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md](SOURCE_OF_TRUTH_AND_CLEAN_BUILD.md), commit 04b583e. It prescribes clean side-by-side clones and explicitly prohibits destructive `git reset --hard`, `git clean -fdx`, deleting the old checkout, or rewriting its history. The current Welcome crate is still only a host-testable library, not a Xous executable; next engineering work is to convert it into a pinned out-of-tree Xous app with entry point, actual HAL-backed e-paper transport, font adapter, button event loop, and package it as apps.uf2. Do not flash the current library. First clean-checkout build candidate must carry BaoBAB SHA, Xous SHA, ELF and UF2 hashes.
