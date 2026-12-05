@@ -11,8 +11,8 @@ use baobab_welcome::display_service::DisplayServiceError;
 use baobab_welcome::epaper::ControllerState;
 use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_button_test, render_fps_result, render_ghost_pattern, render_system_info,
-    render_test_menu, render_walking_bird,
+    render_button_test, render_fps_result, render_ghost_pattern, render_panel_smoke_pattern,
+    render_system_info, render_test_menu, render_walking_bird,
 };
 use ticktimer::Ticktimer;
 
@@ -328,6 +328,40 @@ pub fn run_ghost_test(
             pattern, timer.elapsed_ms().saturating_sub(started), outcome);
     }
     Ok(())
+}
+
+pub fn run_visual_selftest(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    test_id: usize,
+) -> Result<(), DisplayServiceError> {
+    match test_id {
+        0 => framebuffer.clear(Color::White),
+        1 => framebuffer.clear(Color::Black),
+        2 => { render_panel_smoke_pattern(font, framebuffer); }
+        _ => return Err(DisplayServiceError::Controller(
+            baobab_welcome::epaper::ControllerError::InvalidState
+        )),
+    }
+    display.invalidate();
+    let outcome = if display.controller().state() == ControllerState::Fault {
+        display.recover(framebuffer)?
+    } else {
+        display.present(framebuffer, scratch)?
+    };
+    log::info!("[WELCOME-SELFTEST] visual pattern {} completed: {:?}", test_id, outcome);
+    Ok(())
+}
+
+pub fn run_secure_clean(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+) -> Result<(), DisplayServiceError> {
+    let mut readback = [0u8; FRAME_BYTES + 1];
+    display.secure_clean(framebuffer, scratch, &mut readback)
 }
 
 pub fn run_fast_test(
