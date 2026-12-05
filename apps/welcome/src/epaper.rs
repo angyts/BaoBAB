@@ -282,6 +282,7 @@ impl<T: Transport> Controller<T> {
             self.set_full_window()?;
             self.send_command(if plane == 0 { 0x24 } else { 0x26 })?;
             self.send_data(pattern)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
             self.send_command(0x41)?;
             self.send_data(&[plane])?;
             self.set_full_window()?;
