@@ -30,14 +30,40 @@ if [[ -n "$(git -C "$XOUS_CORE_DIR" status --porcelain)" ]]; then
     exit 1
 fi
 
+echo "=== Source revisions ==="
+echo "BaoBAB: $(git -C "$ROOT" rev-parse HEAD)"
+echo "Xous:   $ACTUAL_XOUS_REV"
+
 echo "=== Install the pinned Xous compiler toolkit ==="
 (
     cd "$XOUS_CORE_DIR"
     cargo xtask install-toolkit
 )
 
-echo "=== Build clean Dabao loader and Xous kernel ==="
-if ! (cd "$XOUS_CORE_DIR" && cargo xtask dabao --no-timestamp); then
+echo "=== Build Welcome ELF with verbose boot checkpoints ==="
+(
+    cd "$APP_DIR"
+    cargo build --release --target "$TARGET" \
+        --features board-dabao \
+        --features bao1x \
+        --features utralib/bao1x \
+        --features debug-boot
+)
+
+if [[ ! -f "$ELF" ]]; then
+    echo "Expected Xous ELF was not produced: $ELF" >&2
+    exit 1
+fi
+
+echo "=== Build matching Dabao firmware and upstream console app ==="
+build_dabao_image() {
+    (
+        cd "$XOUS_CORE_DIR"
+        cargo xtask dabao dabao-console --no-timestamp
+    )
+}
+
+if ! build_dabao_image; then
     # Pinned xtask expects SVD_PATH at build/SVD_PATH, while current Cargo
     # places build-script outputs under build/utralib/SVD_PATH.
     APP_SVD="$XOUS_RELEASE_DIR/build/SVD_PATH"
@@ -45,7 +71,7 @@ if ! (cd "$XOUS_CORE_DIR" && cargo xtask dabao --no-timestamp); then
     if [[ ! -f "$APP_SVD" && -f "$GENERATED_SVD" ]]; then
         echo "Applying local SVD_PATH compatibility bridge for pinned xtask..."
         cp "$GENERATED_SVD" "$APP_SVD"
-        (cd "$XOUS_CORE_DIR" && cargo xtask dabao --no-timestamp)
+        build_dabao_image
     else
         echo "Dabao image build failed for a reason other than the known SVD_PATH layout." >&2
         exit 1
@@ -54,42 +80,64 @@ fi
 
 for image in loader.uf2 xous.uf2; do
     if [[ ! -f "$XOUS_RELEASE_DIR/$image" ]]; then
-        echo "Missing clean Xous build artifact: $XOUS_RELEASE_DIR/$image" >&2
+        echo "Missing clean Dabao build artifact: $XOUS_RELEASE_DIR/$image" >&2
         exit 1
     fi
 done
 
-if ! command -v xous-app-uf2 >/dev/null 2>&1; then
-    echo "Installing xous-tools (provides xous-app-uf2)..."
-    cargo install xous-tools
-fi
-
-echo "=== Build standalone Welcome ELF ==="
-(
-    cd "$APP_DIR"
-    cargo build --release --target "$TARGET" --features board-dabao --features bao1x --features utralib/bao1x
-)
-
-if [[ ! -f "$ELF" ]]; then
-    echo "Expected Xous ELF was not produced: $ELF" >&2
+CONSOLE_ELF="$XOUS_RELEASE_DIR/dabao-console"
+if [[ ! -f "$CONSOLE_ELF" ]]; then
+    echo "Upstream dabao-console ELF was not built: $CONSOLE_ELF" >&2
     exit 1
 fi
 
-echo "=== Package standalone Welcome application image ==="
+echo "=== Package console + Welcome using upstream Xous detached-app tools ==="
+APP_PRESIGN="$XOUS_RELEASE_DIR/app-presign.img"
+APP_SIGNED="$XOUS_RELEASE_DIR/apps.img"
+
+# This is the same xous-create-detached-app + xous-sign-image sequence used
+# by xtask::Builder::create_detached_image(), with Welcome added as a second
+# prebuilt ELF. In the pinned Xous revision:
+# APP_RRAM_START - KERNEL_START = 0x260000.
 (
-    cd "$APP_DIR"
-    xous-app-uf2 --elf "$ELF"
+    cd "$XOUS_CORE_DIR"
+    cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- \
+        "$APP_PRESIGN" \
+        --inif "$CONSOLE_ELF" \
+        --inif "$ELF" \
+        --detached-offset 0x260000
+
+    cargo run --package xous-tools --bin xous-sign-image -- \
+        --kernel-image "$APP_PRESIGN" \
+        --kernel-key devkey/dev.key \
+        --kernel-output "$APP_SIGNED" \
+        --min-xous-ver v0.9.8-791 \
+        --sig-length 768 \
+        --with-jump \
+        --bao1x \
+        --function-code app
 )
 
-if [[ ! -f "$APP_DIR/apps.uf2" ]]; then
-    echo "xous-app-uf2 did not produce apps.uf2 in $APP_DIR" >&2
+if [[ ! -f "$XOUS_RELEASE_DIR/apps.uf2" ]]; then
+    echo "Combined detached apps.uf2 was not produced." >&2
     exit 1
 fi
 
 mkdir -p "$CANDIDATE_DIR"
 cp "$XOUS_RELEASE_DIR/loader.uf2" "$CANDIDATE_DIR/loader.uf2"
 cp "$XOUS_RELEASE_DIR/xous.uf2" "$CANDIDATE_DIR/xous.uf2"
-cp "$APP_DIR/apps.uf2" "$CANDIDATE_DIR/apps.uf2"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$CANDIDATE_DIR/apps.uf2"
+
+echo "=== Verify both detached applications are in apps.uf2 ==="
+if ! strings "$CANDIDATE_DIR/apps.uf2" | grep -q "dabao-console"; then
+    echo "ERROR: dabao-console marker missing from combined apps.uf2" >&2
+    exit 1
+fi
+if ! strings "$CANDIDATE_DIR/apps.uf2" | grep -q "baobab-welcome-device"; then
+    echo "ERROR: baobab-welcome-device marker missing from combined apps.uf2" >&2
+    exit 1
+fi
+strings "$CANDIDATE_DIR/apps.uf2" | grep -E "dabao-console|baobab-welcome-device" | sort -u
 
 (
     cd "$APP_DIR"
@@ -106,12 +154,20 @@ if [[ -d "$KNOWN_GOOD_BACKUP" && -f "$KNOWN_GOOD_BACKUP/loader.uf2" ]]; then
     fi
 fi
 
+{
+    echo "BaoBAB commit: $(git -C "$ROOT" rev-parse HEAD)"
+    echo "Xous commit: $ACTUAL_XOUS_REV"
+    echo "Welcome feature: debug-boot"
+    echo "Detached apps: dabao-console, baobab-welcome-device"
+    echo "Packaging: xous-create-detached-app + xous-sign-image"
+} > "$APP_DIR/candidate-BUILD-INFO.txt"
+
 echo
-echo "Clean candidate build complete:"
-echo "  ELF:      $ELF"
+echo "Clean combined Dabao candidate build complete:"
 echo "  loader:   $CANDIDATE_DIR/loader.uf2"
 echo "  Xous:     $CANDIDATE_DIR/xous.uf2"
-echo "  apps:     $CANDIDATE_DIR/apps.uf2"
+echo "  apps:     $CANDIDATE_DIR/apps.uf2 (console + Welcome)"
 echo "  hashes:   $APP_DIR/candidate-SHA256SUMS.txt"
+echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"
 echo
 echo "No firmware was flashed."

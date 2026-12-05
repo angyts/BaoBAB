@@ -119,3 +119,15 @@ This is not yet a verified target build. The first build must be run from a clea
 ## 9. Clean kernel is part of the first candidate
 
 The currently running Xous image reports the pinned Git revision but was produced from a local checkout containing uncommitted changes. Its version string alone does not prove it is identical to the canonical source. The clean build script therefore runs `cargo xtask dabao --no-timestamp` against the exact pinned Xous checkout before building the out-of-tree app. It collects `loader.uf2`, `xous.uf2`, and the Welcome `apps.uf2` into one candidate directory with SHA-256 checksums. Compare the loader with the known-good backup; do not reflash it if identical. Flash the clean matching Xous and app images only after target compilation and partition procedure are verified.
+
+
+## 9. Mandatory development console and multi-app packaging
+The first physical Welcome test revealed that standalone xous-app-uf2 created an image containing only baobab-welcome-device, removing the upstream console. This is not acceptable for development. The pinned Xous Dabao builder has a dedicated detached-app flow: cargo xtask dabao <app-cratespec>... compiles/packages multiple apps into one signed detached image. It accepts named prebuilt binaries as name:path. The build script now includes dabao-console plus the prebuilt Welcome ELF in the same image, and verifies both markers. See apps/welcome-device/README.md.
+
+The console is mandatory in every development image. Welcome must not be packaged as the sole process. A future production image may have a different policy only after a separate recovery interface is designed and tested.
+
+## 10. Debug boot checkpoints
+The Welcome debug-boot Cargo feature enables verbose ordered log checkpoints for startup, BIO resource acquisition, IOX setup, BIO initialization, FIFO handles, framebuffer rendering and display refresh. On display transport initialization failure, Welcome logs the error and remains resident rather than crashing. The USB serial console is a separate detached process and remains available for diagnosis. The candidate build script enables this feature and checks the combined app image before producing a candidate.
+
+### Correction to multi-app detached packaging
+The pinned xtask Dabao builder does not currently pass BinaryFile cratespecs into create_detached_image, even though its parser recognizes them. The BaoBAB clean build script therefore builds dabao-console with cargo xtask dabao dabao-console, then uses the exact upstream xous-create-detached-app tool with two --inif ELF arguments (console and Welcome), and signs the combined detached image using xous-sign-image. This detail is documented in apps/welcome-device/README.md. Both app markers are mandatory before candidate acceptance.
