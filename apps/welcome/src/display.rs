@@ -459,4 +459,66 @@ mod tests {
         let mut too_small = [0u8; 0];
         assert_eq!(fb.copy_region(dirty, &mut too_small), None);
     }
+    #[test]
+    fn tracker_requires_full_refresh_before_incremental_updates() {
+        let mut tracker = FrameTracker::new();
+        let mut frame = Framebuffer::default();
+        assert!(!tracker.is_valid());
+        assert!(tracker.needs_full_refresh());
+        assert_eq!(tracker.dirty_region(&frame), None);
+        tracker.commit(&frame);
+        assert!(tracker.is_valid());
+        assert!(!tracker.needs_full_refresh());
+        assert_eq!(tracker.dirty_region(&frame), None);
+    }
+
+    #[test]
+    fn tracker_commits_only_when_caller_confirms_success() {
+        let mut tracker = FrameTracker::new();
+        let mut base = Framebuffer::default();
+        tracker.commit(&base);
+
+        let mut next = base.clone();
+        next.fill_rect(40, 20, 17, 19, Color::Black);
+        let mut payload = [0u8; FRAME_BYTES];
+        let (region, length) = tracker.prepare_region(&next, &mut payload).unwrap();
+        assert_eq!(length, region.payload_len());
+        assert_eq!(tracker.dirty_region(&next), Some(region));
+
+        // Merely preparing/sending does not advance the committed snapshot.
+        // The caller commits only after the controller returns success.
+        tracker.commit(&next);
+        assert_eq!(tracker.dirty_region(&next), None);
+        base = next;
+        assert_eq!(tracker.dirty_region(&base), None);
+    }
+
+    #[test]
+    fn tracker_invalidation_forces_full_refresh_again() {
+        let mut tracker = FrameTracker::new();
+        let frame = Framebuffer::default();
+        tracker.commit(&frame);
+        tracker.invalidate();
+        assert!(!tracker.is_valid());
+        assert!(tracker.needs_full_refresh());
+        assert_eq!(tracker.dirty_region(&frame), None);
+    }
+
+    #[test]
+    fn tracker_region_payload_matches_committed_frame_difference() {
+        let mut tracker = FrameTracker::new();
+        let base = Framebuffer::default();
+        tracker.commit(&base);
+        let mut next = base.clone();
+        next.fill_rect(249, 121, 1, 1, Color::Black);
+
+        let mut payload = [0u8; 8];
+        let (region, used) = tracker.prepare_region(&next, &mut payload).unwrap();
+        assert_eq!(region.x_start_byte, 15);
+        assert_eq!(region.x_end_byte, 16);
+        assert_eq!(region.visible_width(), 2);
+        assert_eq!(used, 1);
+        assert_eq!(payload[0] & 0b0011_1111, 0b0011_1111);
+    }
+
 }
