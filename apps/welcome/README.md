@@ -25,3 +25,11 @@ Use the generated hand-drawn tree-and-bird storyboard as temporary design refere
 `src/diagnostics.rs` defines a fixed-capacity, no-heap report model with explicit NOT_RUN, PENDING, PASS, FAIL, SKIPPED, UNAVAILABLE and INCONCLUSIVE states. It records evidence class, duration, stable error code, attempts, firmware artifact digest slot and optional silicon stepping. PASS requires evidence; visible haptic/e-paper/audio PASS additionally requires human confirmation or hardware measurement. The 32 test IDs are an inventory only: they do not mean the hardware tests or drivers exist yet.
 
 `src/lib.rs` tracks all nine physical matrix contacts (four cardinal directions, Select/centre and four diagonals) with required press/release pairs. The hardware adapter still needs to supply debounced, ambiguity-checked events.
+
+
+
+## Device display and silicon test requirements
+
+The Baochip e-paper UI is **landscape 250×122 logical pixels**. Its native controller buffer is stored rotated as 122×250 with a 16-byte stride. Only the companion client is portrait. See [WELCOME_MVP.md](../../docs/design/WELCOME_MVP.md).
+
+The silicon plan includes explicit CPU, allocated-SRAM, read-only RRAM, TRNG, cryptographic known-answer, BIO core/FIFO, DMA and read-only security checks. The diagnostic IDs are not hardware implementations. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
