@@ -251,6 +251,8 @@ mod tests {
         Reset(bool),
         Delay(u32),
         BusyWait { high: bool, timeout_us: u64 },
+        InputMode(bool),
+        ReadBit(bool),
     }
 
     struct MockIo {
@@ -259,6 +261,8 @@ mod tests {
         busy_index: usize,
         fail_data_at: Option<usize>,
         data_count: usize,
+        read_bits: Vec<bool>,
+        read_index: usize,
     }
 
     impl Default for MockIo {
@@ -269,6 +273,8 @@ mod tests {
                 busy_index: 0,
                 fail_data_at: None,
                 data_count: 0,
+                read_bits: vec![true, false, true, false, false, true, false, true],
+                read_index: 0,
             }
         }
     }
@@ -308,6 +314,13 @@ mod tests {
         fn delay_us(&mut self, us: u32) {
             self.events.push(Event::Delay(us));
         }
+        fn set_data_input(&mut self, input: bool) -> Result<(), TransportError> {
+            self.events.push(Event::InputMode(input)); Ok(())
+        }
+        fn read_data_input(&mut self) -> Result<bool, TransportError> {
+            let bit=self.read_bits.get(self.read_index).copied().unwrap_or(false);
+            self.read_index+=1; self.events.push(Event::ReadBit(bit)); Ok(bit)
+        }
     }
 
     #[test]
@@ -343,6 +356,21 @@ mod tests {
         let mut transport = SoftSpiTransport::new(io);
         assert_eq!(transport.command(0x12), Err(TransportError::Io));
         assert_eq!(transport.io().events.last(), Some(&Event::Cs(true)));
+    }
+
+    #[test]
+    fn register_read_samples_sda_while_clock_high_and_restores_output() {
+        let mut transport=SoftSpiTransport::new(MockIo::default());
+        let mut bytes=[0u8;1];
+        transport.read_register(0x2f,&mut bytes).unwrap();
+        assert_eq!(bytes,[0xa5]);
+        let events=&transport.io().events;
+        let read=events.iter().position(|e| matches!(e,Event::ReadBit(_))).unwrap();
+        assert_eq!(events[read-1],Event::Sck(true));
+        assert_eq!(events[read+1],Event::Sck(false));
+        assert!(events.contains(&Event::InputMode(true)));
+        assert_eq!(events.last(),Some(&Event::Dc(false)));
+        assert_eq!(events.last(),Some(&Event::Dc(false)));
     }
 
     #[test]
