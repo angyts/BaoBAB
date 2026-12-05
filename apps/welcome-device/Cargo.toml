@@ -15,7 +15,7 @@ baobab-welcome = { path = "../welcome" }
 bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
 bao1x-hal = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", default-features = false, features = ["std", "board-dabao", "security"] }
 blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["bao1x", "board-baosec"] }
-utralib = { version = "0.1.27", default-features = false, features = ["bao1x"] }
+utralib = { version = "0.1.27", default-features = false, features = ["bao1x", "std"] }
 
 xous = "0.9.70"
 xous-ipc = "0.10.10"
