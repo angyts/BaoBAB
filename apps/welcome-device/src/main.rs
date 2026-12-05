@@ -805,6 +805,7 @@ fn transport_error_code(error: TransportError) -> usize {
 fn display_error_code(error: DisplayServiceError) -> usize {
     match error {
         DisplayServiceError::ScratchTooSmall => 1,
+        DisplayServiceError::SecurityFault => 10,
         DisplayServiceError::Controller(ControllerError::Transport(TransportError::Io)) => 2,
         DisplayServiceError::Controller(ControllerError::Transport(TransportError::BusyTimeout)) => 3,
         DisplayServiceError::Controller(ControllerError::Transport(TransportError::ActivationNotObserved)) => 4,
