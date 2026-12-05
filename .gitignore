@@ -10,7 +10,6 @@ build/
 
 # Rust
 target/
-*Cargo.lock
 
 # Secrets and local node settings
 .env
