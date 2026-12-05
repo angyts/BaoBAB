@@ -23,3 +23,12 @@ Read [handoff](docs/design/EPAPER_HANDOFF.md), [API spec](docs/design/EPAPER_RUS
 - Page changes should reuse FrameTracker/DisplayService and qualified FC regional sequence. Do not reset or reinitialize the controller for each page. Preserve five partial updates then F7 full refresh. No speculative waveform/clock changes.
 - Screen renderer currently uses 3 pages and reports Unknown/Unavailable where no runtime source exists. Never fabricate board revision, silicon revision, memory size, firmware identity or attestation to fill visual space.
 - Host test and target build required after these commits. No claim of benchmark improvement until target timings are measured.
+
+
+## Interactive e-paper lab port (2026-12-05)
+- MicroPython source of truth: component-tests/epaper/micropython/qualification_20261204.py and qualification_advanced_20261204.py; the advanced file is reconstructed from individually tested snippets, not executed as one file. Qualification notes explicitly distinguish tested modes and unresolved tests. Do not claim all MicroPython functionality is ported just because the current F7/FC path works.
+- Current explicit commands are USB console initiated: app test display, app test buttons, app test animation. No physical Select-to-start or continuous physical page navigation is integrated yet. Do not advertise it as done.
+- Display suite must preserve 180s F7 interval and maximum five FC partial updates before F7. D7 0x1A=0x64 temperature override is a separate opt-in diagnostic, never automatic UI policy. No arbitrary rapid refresh loop.
+- Button matrix exact wiring PB5/PB1 rows; PC12/PC9/PC7/PC1/PB14 columns. It must be instantiated only for bounded explicit test and released on every exit. Do not overlap console button command or any other GPIO owner. Whole matrix 20ms debounce; 1ms row settle; absent R2C5 and ambiguous rectangles rejected. Physical integration still requires target and hardware qualification.
+- Walking-bird benchmark reports measured end-to-end presentation FPS, not theoretical display pixel rate. Keep frame count bounded and respect the five-partial budget. Report render/transfer/BUSY separately when instrumentation exists.
+- Still outstanding from MicroPython: bidirectional PC2 RAM readback, 8-pattern/2-plane exhaustive verification, controller RAM wipe, Rust secure_clean with fail-closed state, QR generation/scan, B1/91/C7/FF mode qualification, repeated ghosting patterns, stress/endurance and physical button Select-to-start. Track each as not implemented until verified.
