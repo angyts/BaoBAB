@@ -40,7 +40,7 @@ impl Welcome {
     // and four diagonals. Adapter must debounce and reject ambiguous matrix states.
     pub fn button(&mut self, id: u8, down: bool) {
         if self.current() != Some(Step::Buttons) || id >= 9 { return; }
-        let bit = 1u8 << id;
+        let bit = 1u16 << id;
         if down { self.pressed |= bit; }
         else if self.pressed & bit != 0 { self.released |= bit; }
     }
