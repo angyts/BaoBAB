@@ -42,8 +42,6 @@ const CONTROL_SECURE_CLEAN: usize = 12;
 const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
-const CONTROL_BIO_TEST: usize = 14;
-const CONTROL_GPIO_TEST: usize = 15;
 
 pub(crate) struct BlitstrGlyphs;
 
