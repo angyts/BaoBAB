@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn tracker_requires_full_refresh_before_incremental_updates() {
         let mut tracker = FrameTracker::new();
-        let mut frame = Framebuffer::default();
+        let frame = Framebuffer::default();
         assert!(!tracker.is_valid());
         assert!(tracker.needs_full_refresh());
         assert_eq!(tracker.dirty_region(&frame), None);
