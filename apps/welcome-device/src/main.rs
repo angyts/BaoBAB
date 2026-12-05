@@ -33,6 +33,7 @@ const CONTROL_ANIMATION_TEST: usize = 6;
 const CONTROL_DISPLAY_TESTS: usize = 7;
 const CONTROL_RAM_TEST: usize = 8;
 const CONTROL_TEST_MENU: usize = 9;
+const CONTROL_FAST_TEST: usize = 10;
 
 struct BlitstrGlyphs;
 
@@ -536,6 +537,59 @@ fn main() -> ! {
                 }
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
+            }
+            CONTROL_FAST_TEST => {
+                if let Err(error)=ensure_display(&mut display) {
+                    last_error_code=transport_error_code(error);
+                    xous::return_scalar2(message.sender,0,last_error_code<<24)
+                        .expect("Could not return fast-test transport error");
+                    continue;
+                }
+                let active=display.as_mut().unwrap();
+                if active.controller().state()==ControllerState::Ready {
+                    if let Err(error)=active.controller_mut().power_off_and_sleep() {
+                        last_error_code=controller_error_code(error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not return fast-test power-off error");
+                        continue;
+                    }
+                    active.invalidate();
+                }
+                let init_started=ticktimer.elapsed_ms();
+                match active.controller_mut().initialize_fast() {
+                    Ok(())=>log::info!("[WELCOME-FAST] B1/91 fast initialization completed elapsed_ms={}",
+                        ticktimer.elapsed_ms().saturating_sub(init_started)),
+                    Err(error)=>{
+                        last_error_code=controller_error_code(error);
+                        log::error!("[WELCOME-FAST] initialization FAILED: {:?}",error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not return fast-init failure");
+                        continue;
+                    }
+                }
+                render_walking_bird(&font,&mut framebuffer,90,0);
+                let refresh_started=ticktimer.elapsed_ms();
+                match active.controller_mut().refresh_fast_partial(framebuffer.as_bytes()) {
+                    Ok(())=>log::info!("[WELCOME-FAST] C7 refresh completed elapsed_ms={}",
+                        ticktimer.elapsed_ms().saturating_sub(refresh_started)),
+                    Err(error)=>{
+                        last_error_code=controller_error_code(error);
+                        log::error!("[WELCOME-FAST] C7 refresh FAILED: {:?}",error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not return C7 failure");
+                        continue;
+                    }
+                }
+                let shutdown=active.controller_mut().power_off_and_sleep();
+                if let Err(error)=shutdown {
+                    last_error_code=controller_error_code(error);
+                    log::error!("[WELCOME-FAST] power-off failed: {:?}",error);
+                } else {
+                    active.invalidate();
+                    last_error_code=0;
+                }
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return fast-test result");
             }
             CONTROL_RAM_TEST => {
                 if let Err(error) = ensure_display(&mut display) {
