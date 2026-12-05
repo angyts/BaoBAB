@@ -193,3 +193,16 @@ Correction: `haptic.rs` now declares the sibling explicitly with `#[path = "hapt
 The first Welcome main loop registered `_BaoBaB Welcome Control_` only after `BioSpiIo::new()` succeeded. If resource acquisition or BIO setup failed, the process remained resident but blocked in a sleep loop without registering the endpoint. This meant `app status welcome`, `epaper status` and explicit retry could not reach the app precisely when they were needed most.
 
 Correction: register the control server before display hardware acquisition. Store the display owner as an `Option`; if BIO/IOX setup fails, keep the process responsive and report state `uninitialized` plus the transport error. `epaper retry` / `app start welcome` now attempts to create the display transport again, while a latched controller fault uses the explicit recovery path. No automatic retry loop is introduced. Commit: `ae14834`.
+
+
+## Development USB console keypress logging flooded the USB mirror (2026-12-05)
+
+The source-controlled overlay enabled Debug logging for ordered console boot checkpoints. The pinned upstream `apps-dabao/dabao-console/src/shell.rs` also logs the full console operation at Debug level in its input loop. Because the console mirrors Xous logs over the same USB serial path used by the REPL, logging every keypress at Debug can flood the diagnostic stream and interfere with interactive use.
+
+Correction: the BaoBAB overlay changes only that per-keypress record to Trace, keeps boot checkpoints at Debug, adds `src/shell.rs` to its exact modified-file allowlist, and verifies the expected Trace marker. This is a source-level fix; verify the clean-checkout overlay and console build in CI.
+
+## Rust e-paper reset pin levels differed from the qualified MicroPython baseline (2026-12-05)
+
+The archived `KNOWN_GOOD_SOFTSPI_2026-11-28.md` explicitly initializes PC0/SCK low, PC2/DIN low, PC3/CS high, PB2/DC low and PB3/RESET high. The portable Rust `SoftSpiTransport::hardware_reset()` previously drove DC and DIN high before pulsing RESET, and `BioSpiIo::new()` initialized PB2/DC high. That was an unnecessary mismatch with the known-good electrical idle state.
+
+Correction: the Rust reset path now sets DC and DIN low before reset, the BIO adapter initializes PB2 low, and its tracked initial DC mode is Command. A mock test asserts the DC/DIN levels. This does not prove physical SPI operation; CI and board qualification remain required.
