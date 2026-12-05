@@ -36,7 +36,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 - `epaper.rs`: controller command/state model and bounded transport contract.
 - `softspi.rs`: mode-0/MSB-first portable transport core over a mock I/O interface.
 - `pin_lease.rs`: pure policy model for the fixed six-pin display lease.
-- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 33 test IDs, explicit outcomes and evidence kinds.
+- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 41 test IDs, explicit outcomes and evidence kinds.
 - `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
 
 These are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
@@ -127,3 +127,18 @@ The test IDs are an inventory, not implemented tests. Missing drivers must retur
 ## Current checkpoint
 
 The portable Welcome library has a host-test suite and a structured diagnostic report model. The next correct work is to test this new report/input logic, then implement a real Xous application and device-side adapters in the separate Xous checkout. Do not describe the MVP as complete until Phases 2–5 are accepted.
+
+
+
+## Display orientation and silicon-test scope correction — 2026-12-05
+
+The device screen is landscape **250×122 logical pixels**. The native controller buffer is rotated 122×250, 16-byte stride and 4,000 bytes. The companion client alone is portrait. Device mockups and renderer work must use 250×122; never use a portrait phone layout on the panel.
+
+The silicon test plan explicitly includes:
+- CPU arithmetic/control-flow and scheduler/IPC.
+- Bounded allocated SRAM scratch patterns and read-only RRAM/image evidence.
+- TRNG availability, output/health status and bounded response handling. Statistical smoke tests are not entropy qualification.
+- Cryptographic engines/SCE: hash, HMAC, AES, public-key/ECC and modular arithmetic only where supported, using published known-answer vectors and public test keys.
+- Four BIO cores, four FIFO queues, peripheral uDMA, BIO BDMA and SCE DMA only if exposed.
+- Read-only security/firmware identity and process-isolation smoke tests.
+These must be real device-side tests using supported services and drivers. The current `diagnostics.rs` identifiers and report model are only inventory/reporting infrastructure; they do not implement or pass these hardware tests. No raw entropy, key slots, arbitrary memory, destructive RRAM/security operations or production wallet keys.
