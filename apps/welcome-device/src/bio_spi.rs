@@ -16,7 +16,7 @@ use bao1x_api::bio::{
 };
 use bao1x_api::bio_resources::{BioResources, ResourceGrant, ResourceSpec};
 use bao1x_api::{
-    IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoSetup,
+    IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoGpio, IoSetup,
 };
 use bao1x_hal::bio::{Bio, CoreCsr};
 use baobab_welcome::epaper::TransportError;
