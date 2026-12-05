@@ -81,7 +81,7 @@ impl<T> InfoField<T> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MemoryInfo {
+pub struct MemoryInfo<'a> {
     /// Only populate when the source defines what memory region is counted.
     pub total_bytes: InfoField<u32>,
     /// Only populate when the source defines whether this is free, available,
@@ -89,10 +89,10 @@ pub struct MemoryInfo {
     /// for system-wide free memory.
     pub available_bytes: InfoField<u32>,
     /// Human-readable description of the exact region/accounting source.
-    pub source: InfoField<&'static str>,
+    pub source: InfoField<&'a str>,
 }
 
-impl MemoryInfo {
+impl MemoryInfo<'_> {
     pub const fn unknown() -> Self {
         Self {
             total_bytes: InfoField::unknown(),
@@ -103,7 +103,7 @@ impl MemoryInfo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SystemInfoSnapshot {
+pub struct SystemInfoSnapshot<'a> {
     pub device_name: InfoField<&'static str>,
     pub board_name: InfoField<&'static str>,
     pub board_revision: InfoField<&'static str>,
@@ -113,14 +113,14 @@ pub struct SystemInfoSnapshot {
     pub boot1_version: InfoField<&'static str>,
     pub firmware_build: InfoField<&'static str>,
     pub welcome_version: InfoField<&'static str>,
-    pub memory: MemoryInfo,
+    pub memory: MemoryInfo<'a>,
     /// A displayed hash is build metadata unless a separate verifier establishes
     /// an independent trust root. Never call this field "attestation" by default.
     pub firmware_hash: InfoField<&'static str>,
     pub signature_status: InfoField<&'static str>,
 }
 
-impl SystemInfoSnapshot {
+impl SystemInfoSnapshot<'_> {
     pub const fn empty() -> Self {
         Self {
             device_name: InfoField::unknown(),
