@@ -36,6 +36,28 @@ impl<'a> ShellCmdApi<'a> for HapticCmd {
                     Err(error) => write!(ret, "stop failed: {:?}", error).unwrap(),
                 }
             }
+            "trace" => {
+                let amplitude = tokens.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+                let mut haptic = Haptic::new();
+                match haptic.trace_rtp(amplitude, &mut ret) {
+                    Ok(()) => log::info!("[HAPTIC] bounded RTP trace passed: {}", ret),
+                    Err(error) => write!(ret, "trace failed: {:?}", error).unwrap(),
+                }
+            }
+            "pattern" => {
+                let mut steps = Vec::new();
+                for token in tokens {
+                    let Some((amplitude, duration)) = token.split_once(':') else { continue };
+                    if let (Ok(a), Ok(ms)) = (amplitude.parse::<u8>(), duration.parse::<u64>()) {
+                        steps.push((a, ms));
+                    }
+                }
+                let mut haptic = Haptic::new();
+                match haptic.pattern(&steps, &mut ret) {
+                    Ok(()) => log::info!("[HAPTIC] bounded RTP pattern passed: {}", ret),
+                    Err(error) => write!(ret, "pattern failed: {:?}", error).unwrap(),
+                }
+            }
             "pulse" => {
                 let amplitude = tokens.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
                 let duration = tokens.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -46,7 +68,7 @@ impl<'a> ShellCmdApi<'a> for HapticCmd {
                 }
             }
             _ => {
-                write!(ret, "haptic [probe|audit|stop|pulse <amplitude 0..127> <duration_ms 1..200>]").unwrap();
+                write!(ret, "haptic [probe|audit|stop|trace <amplitude 0..127>|pulse <amplitude 0..127> <duration_ms 1..200>|pattern <amplitude:ms> ... (max 5)]").unwrap();
             }
         }
         Ok(Some(ret))
