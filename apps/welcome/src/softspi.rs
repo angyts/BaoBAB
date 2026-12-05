@@ -140,8 +140,10 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
     fn hardware_reset(&mut self) -> Result<(), TransportError> {
         self.io.set_cs(true)?;
         self.io.set_sck(false)?;
-        self.io.set_dc(true)?;
-        self.io.set_data_output(true)?;
+        // Match the known-good MicroPython V1.5 pin initialisation:
+        // DC=0 and DIN=0 while CS is high and SCK is idle low.
+        self.io.set_dc(false)?;
+        self.io.set_data_output(false)?;
         self.io.set_reset(true)?;
         self.io.delay_us(20_000);
         self.io.set_reset(false)?;
@@ -307,6 +309,8 @@ mod tests {
         let events = &transport.io().events;
         assert_eq!(events[0], Event::Cs(true));
         assert_eq!(events[1], Event::Sck(false));
+        assert_eq!(events[2], Event::Dc(false));
+        assert_eq!(events[3], Event::Data(false));
         assert!(events.contains(&Event::Reset(false)));
         assert!(events.contains(&Event::Reset(true)));
         assert_eq!(events.iter().filter(|e| matches!(e, Event::Delay(_))).cloned().collect::<Vec<_>>(),
