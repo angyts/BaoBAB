@@ -38,3 +38,11 @@ The silicon plan includes explicit CPU, allocated-SRAM, read-only RRAM, TRNG, cr
 The 48-entry inventory includes separate TRNG bounded-output/health checks and cryptographic known-answer tests for SHA-256/hash, HMAC-SHA256, AES, Ed25519/public-key and modular arithmetic, plus SCE DMA. These are report IDs only until the exact Xous driver APIs and safe KAT implementations are integrated. Unsupported operations must be reported UNAVAILABLE. See [SILICON_SELF_TEST_PLAN.md](../../docs/design/SILICON_SELF_TEST_PLAN.md).
 
 **Display orientation:** device panel is horizontal/landscape 250×122. The framebuffer maps those logical coordinates into native controller RAM 122×250 using the tested rotation. Only the companion client is portrait.
+
+
+
+
+
+## Passive System Information model
+
+`src/system_info.rs` provides a fixed, read-only snapshot for the separate System Information screen. It contains no hardware access and cannot run tests. Every field distinguishes Known, Unknown and Unavailable and carries provenance. It supports three pages: Device, Software, and Memory/Provenance. The eventual Xous adapter must populate only values from verified sources; do not infer stepping, board revision, memory totals or signature status. The Xous ticktimer API provides a build-generated Xous version string; the current process heap size is not system-wide free memory.
