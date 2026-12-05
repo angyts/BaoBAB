@@ -51,7 +51,8 @@ def verify_status():
     actual = set()
     for line in lines:
         # Porcelain v1 has two status columns followed by a separator;
-        # strip from column 2 so staged/unstaged states are handled uniformly.\n        path = line[2:].lstrip()
+        # strip from column 2 so staged/unstaged states are handled uniformly.
+        path = line[2:].lstrip()
         if " -> " in path:
             path = path.split(" -> ", 1)[1]
         actual.add(path)
