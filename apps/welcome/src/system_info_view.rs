@@ -234,8 +234,8 @@ pub fn draw_text<F: GlyphSource>(
             cursor_x += 4 * scale as i32;
             continue;
         };
-        if glyph.width == 0 || glyph.height == 0 || glyph.rows.len() < glyph.height as usize {
-            cursor_x += glyph.advance as i32 * scale as i32;
+        if glyph.width == 0 || glyph.width > 16 || glyph.height == 0 || glyph.height > 16 || glyph.rows.len() < glyph.height as usize {
+            cursor_x = cursor_x.saturating_add(glyph.advance as i32 * scale as i32);
             continue;
         }
         if cursor_x >= WIDTH as i32 || cursor_x + glyph.width as i32 * scale as i32 > WIDTH as i32 {
@@ -255,7 +255,7 @@ pub fn draw_text<F: GlyphSource>(
                 }
             }
         }
-        cursor_x += glyph.advance as i32 * scale as i32;
+        cursor_x = cursor_x.saturating_add(glyph.advance as i32 * scale as i32);
         drawn = drawn.saturating_add(1);
     }
     drawn
@@ -282,6 +282,9 @@ mod tests {
     ];
     impl GlyphSource for TestFont {
         fn glyph(&self, ch: char, _style: TextStyle) -> Option<GlyphBitmap<'_>> {
+            if ch == '!' {
+                return Some(GlyphBitmap { width: 17, height: 5, advance: 18, rows: &GLYPH_ROWS });
+            }
             if ch == ' ' {
                 Some(GlyphBitmap { width: 1, height: 5, advance: 3, rows: &[0; 5] })
             } else {
@@ -356,6 +359,13 @@ mod tests {
         let summary = render_system_info(&info, SystemInfoPage::MemoryAndProvenance, &TestFont, &mut frame);
         assert!(summary.text_glyphs_drawn > 0);
         assert!(MAX_VALUE_WIDTH < WIDTH);
+    }
+
+    #[test]
+    fn malformed_oversized_glyph_is_rejected_without_panicking() {
+        let mut frame = Framebuffer::default();
+        assert_eq!(draw_text(&mut frame, &TestFont, 0, 0, "!", TextStyle::Friendly, 1), 0);
+        assert_eq!(frame.as_bytes(), Framebuffer::default().as_bytes());
     }
 
     #[test]
