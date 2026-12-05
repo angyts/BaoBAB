@@ -180,3 +180,9 @@ This is a portable data model only: no Xous screen renderer, event loop or live 
 
 ## System Information model host verification — owner confirmed 2026-12-05
 Owner reports all tests passed after adding `system_info.rs` and its six tests. This verifies the portable snapshot/provenance/navigation model only. No Xous renderer, live metadata adapter, or physical screen test is implied. Next: implement a landscape 250×122 System Information view using the existing framebuffer API and measured text/font constraints; inspect existing Xous graphics/font facilities before adding a new font engine. Keep Patrick Hand for friendly labels and monospace for exact technical values. Then connect only metadata with supported runtime sources (Xous version via Ticktimer `get_version()` is identified; board/silicon revision, Boot1 version, system-wide RAM and signature status remain unknown until sourced).
+
+
+
+
+## Landscape System Information renderer — 2026-12-05
+Added `src/system_info_view.rs`, exported by `lib.rs`. It renders three pages (Device, Software, Memory/Provenance) into the existing landscape 250×122 framebuffer. It uses an injected `GlyphSource` interface so Xous can adapt the existing `blitstr2` fonts without a new font engine. Xous source audit found `blitstr2` regular, small, bold, mono and tall glyph sets; Patrick Hand is not present in the inspected font list and remains a custom font asset/codegen integration task. The renderer is passive and host-testable, clips at the display edge, preserves Unknown/Unavailable and displays provenance. FrameTracker can calculate partial regions after a page render. Runtime Xous font adapter, real UI event loop, Ticktimer connection and physical e-paper verification remain outstanding.
