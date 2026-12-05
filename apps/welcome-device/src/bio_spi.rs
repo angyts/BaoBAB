@@ -167,7 +167,7 @@ impl BioSpiIo {
         #[cfg(feature = "debug-boot")]
         log::debug!("[WELCOME-BOOT BIO 03] PB2/DC, PB3/RESET, PB4/BUSY configured");
 
-        if bio.init_core(
+        match bio.init_core(
             core,
             epaper_spi_kernel(),
             CoreConfig { clock_mode: ClockMode::TargetFreqInt(SPI_QUANTUM_HZ) },
