@@ -9,6 +9,9 @@ const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
 const CONTROL_PAGE: usize = 4;
+const CONTROL_BUTTON_TEST: usize = 5;
+const CONTROL_ANIMATION_TEST: usize = 6;
+const CONTROL_DISPLAY_TESTS: usize = 7;
 
 pub struct AppCmd;
 
@@ -44,32 +47,40 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
         let name = tokens.next().unwrap_or("");
 
         match (sub, name) {
-            ("list", "") => {
-                write!(ret, "Resident apps: welcome").unwrap();
-            }
+            ("list", "") => { write!(ret, "Resident apps: welcome").unwrap(); }
             ("status", "welcome") => {
                 let (state, diag) = Self::request(CONTROL_STATUS, 0)?;
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
-                    Self::state_name(state),
-                    diag & 1,
-                    (diag >> 8) & 0xff,
-                    (diag >> 16) & 0xff,
-                    (diag >> 24) & 0xff
-                ).unwrap();
+                    Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
+                    (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
             }
             ("start", "welcome") => {
                 let (state, diag) = Self::request(CONTROL_ACTIVATE, 0)?;
-                write!(ret, "welcome activation request returned {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
-                    Self::state_name(state),
-                    diag & 1,
-                    (diag >> 8) & 0xff,
-                    (diag >> 16) & 0xff,
-                    (diag >> 24) & 0xff
-                ).unwrap();
+                write!(ret, "welcome activation returned {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
+                    Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
+                    (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
             }
-            _ => {
-                write!(ret, "app [list] [status welcome] [start welcome]").unwrap();
+            ("page", "next") => {
+                let (state, _) = Self::request(CONTROL_PAGE, 0)?;
+                write!(ret, "welcome page advanced; state={}", Self::state_name(state)).unwrap();
             }
+            ("page", "prev") | ("page", "previous") => {
+                let (state, _) = Self::request(CONTROL_PAGE, 1)?;
+                write!(ret, "welcome page reversed; state={}", Self::state_name(state)).unwrap();
+            }
+            ("test", "display") => {
+                let (state, result) = Self::request(CONTROL_DISPLAY_TESTS, 0)?;
+                write!(ret, "display test returned {}; result={}", Self::state_name(state), result).unwrap();
+            }
+            ("test", "buttons") => {
+                let (state, result) = Self::request(CONTROL_BUTTON_TEST, 0)?;
+                write!(ret, "button test returned {}; result={}", Self::state_name(state), result).unwrap();
+            }
+            ("test", "animation") => {
+                let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
+                write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
+            }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [test display|buttons|animation]").unwrap(); }
         }
         Ok(Some(ret))
     }
