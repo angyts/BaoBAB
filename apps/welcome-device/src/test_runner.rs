@@ -28,6 +28,43 @@ fn ensure_ready(
     Ok(())
 }
 
+/// Explicit BIO transport qualification. This uses the already tested
+/// MicroPython fast-init sequence (B1/91), a full-frame C7 activation, RAM
+/// readback through the temporary GPIO receive path, then a bounded bird FPS
+/// benchmark. It never changes the normal F7 cooldown policy.
+pub fn run_bio_performance_test(
+    display: &mut WelcomeDisplay,
+    framebuffer: &mut Framebuffer,
+    scratch: &mut [u8],
+    font: &BlitstrGlyphs,
+    timer: &Ticktimer,
+) -> Result<(u32, u32), DisplayServiceError> {
+    log::warn!("[WELCOME-BIO-TEST] BIO 500kHz transport qualification starting");
+    let started = timer.elapsed_ms();
+    display.controller_mut()
+        .initialize_fast()
+        .map_err(DisplayServiceError::Controller)?;
+    log::info!("[WELCOME-BIO-TEST] B1/91 fast initialization elapsed_ms={}",
+        timer.elapsed_ms().saturating_sub(started));
+
+    let started = timer.elapsed_ms();
+    display.controller_mut()
+        .refresh_fast_partial(framebuffer.as_bytes())
+        .map_err(DisplayServiceError::Controller)?;
+    display.commit_external_partial(framebuffer)?;
+    log::info!("[WELCOME-BIO-TEST] C7 full-frame transfer+BUSY elapsed_ms={}",
+        timer.elapsed_ms().saturating_sub(started));
+
+    // Exercise PC2 bidirectional readback and verify both 4,000-byte planes.
+    // This is intentionally outside the timed write/refresh FPS measurement.
+    let ram_started = timer.elapsed_ms();
+    let passed = run_ram_test(display, framebuffer, scratch, timer)?;
+    log::info!("[WELCOME-BIO-TEST] RAM readback {}/8 patterns elapsed_ms={}",
+        passed, timer.elapsed_ms().saturating_sub(ram_started));
+
+    run_animation_benchmark(display, framebuffer, scratch, font, timer)
+}
+
 pub fn run_animation_benchmark(
     display: &mut WelcomeDisplay,
     framebuffer: &mut Framebuffer,
