@@ -16,7 +16,7 @@ use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, render_fps_result, render_test_menu, GlyphBitmap, GlyphSource, TextStyle,
+    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, render_fps_result, render_test_menu, render_ghost_pattern, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use gpio_spi::GpioSpiIo;
@@ -36,6 +36,7 @@ const CONTROL_TEST_MENU: usize = 9;
 const CONTROL_FAST_TEST: usize = 10;
 const CONTROL_FF_TEST: usize = 11;
 const CONTROL_SECURE_CLEAN: usize = 12;
+const CONTROL_GHOST_TEST: usize = 13;
 
 struct BlitstrGlyphs;
 
@@ -539,6 +540,48 @@ fn main() -> ! {
                 }
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
+            }
+            CONTROL_GHOST_TEST => {
+                if let Err(error)=ensure_display(&mut display) {
+                    last_error_code=transport_error_code(error);
+                    xous::return_scalar2(message.sender,0,last_error_code<<24)
+                        .expect("Could not return ghost-test transport error");
+                    continue;
+                }
+                let active=display.as_mut().unwrap();
+                if active.controller().state()==ControllerState::Fault {
+                    last_error_code=8;
+                    xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                        .expect("Could not return ghost-test fault");
+                    continue;
+                }
+                if active.controller().state()!=ControllerState::Ready || !active.tracker_is_valid() {
+                    active.invalidate();
+                    if let Err(error)=active.present(&framebuffer,&mut scratch) {
+                        last_error_code=display_error_code(error);
+                        xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                            .expect("Could not establish ghost-test base");
+                        continue;
+                    }
+                }
+                let mut failed=false;
+                for pattern in 0..4u8 {
+                    render_ghost_pattern(&font,&mut framebuffer,pattern);
+                    let started=ticktimer.elapsed_ms();
+                    match active.present(&framebuffer,&mut scratch) {
+                        Ok(outcome)=>log::info!("[WELCOME-GHOST] pattern={} elapsed_ms={} outcome={:?}",
+                            pattern,ticktimer.elapsed_ms().saturating_sub(started),outcome),
+                        Err(error)=>{last_error_code=display_error_code(error);log::error!("[WELCOME-GHOST] pattern {} failed: {:?}",pattern,error);failed=true;break;}
+                    }
+                }
+                if !failed {
+                    if let Err(error)=active.controller_mut().power_off_and_sleep() {
+                        last_error_code=display_error_code(DisplayServiceError::Controller(error));
+                        log::error!("[WELCOME-GHOST] power-off failed: {:?}",error);
+                    } else {active.invalidate();last_error_code=0;}
+                }
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return ghost-test result");
             }
             CONTROL_SECURE_CLEAN => {
                 if let Err(error)=ensure_display(&mut display) {
