@@ -278,6 +278,23 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_d7_commits_frame_and_resets_partial_budget() {
+        let mut service=DisplayService::new(MockTransport::default());
+        let mut frame=Framebuffer::default();
+        let mut scratch=[0u8;FRAME_BYTES];
+        service.present(&frame,&mut scratch).unwrap();
+        for x in 0..3 {
+            frame.set_pixel(20+x,20,Color::Black);
+            service.present(&frame,&mut scratch).unwrap();
+        }
+        assert_eq!(service.controller().partial_updates_since_full(),3);
+        assert_eq!(service.present_diagnostic_d7(&frame),Ok(PresentOutcome::FullRefresh));
+        assert_eq!(service.controller().partial_updates_since_full(),0);
+        assert!(service.tracker_is_valid());
+        assert_eq!(service.present(&frame,&mut scratch),Ok(PresentOutcome::Unchanged));
+    }
+
+    #[test]
     fn secure_clean_blacks_whites_verifies_planes_zeroizes_and_sleeps() {
         let mut service=DisplayService::new(MockTransport::default());
         let mut frame=Framebuffer::default();
