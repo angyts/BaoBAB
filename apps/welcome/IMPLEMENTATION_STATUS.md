@@ -36,7 +36,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 - `epaper.rs`: controller command/state model and bounded transport contract.
 - `softspi.rs`: mode-0/MSB-first portable transport core over a mock I/O interface.
 - `pin_lease.rs`: pure policy model for the fixed six-pin display lease.
-- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 32 test IDs, explicit outcomes and evidence kinds.
+- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 33 test IDs, explicit outcomes and evidence kinds.
 - `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
 
 These are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
