@@ -96,8 +96,12 @@ pub struct BioSpiIo {
 
 impl BioSpiIo {
     pub fn new(ticktimer: Ticktimer) -> Result<Self, TransportError> {
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 00] connecting to Xous BIO resource service");
         let mut bio = Bio::new();
         let iox = IoxHal::new();
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 01] BIO and IOX clients connected");
 
         // Claim an arbitrary free BIO core, the two required FIFOs, and only
         // the three PC pins used by this display. Never assume Core0/FIFO0.
@@ -106,8 +110,25 @@ impl BioSpiIo {
             .fifo(Fifo::Fifo1)
             .fifo(Fifo::Fifo2)
             .pins_from_mask(BIO_PIN_MASK);
-        let grant = bio.claim_resources(&spec).map_err(|_| TransportError::Io)?;
-        let core = *grant.cores.first().ok_or(TransportError::Io)?;
+        let grant = match bio.claim_resources(&spec) {
+            Ok(grant) => grant,
+            Err(error) => {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BOOT BIO FAIL] resource claim rejected: {:?}", error);
+                return Err(TransportError::Io);
+            }
+        };
+        let core = match grant.cores.first() {
+            Some(core) => *core,
+            None => {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BOOT BIO FAIL] resource grant contained no BIO core");
+                let _ = bio.release_resources(grant.grant_id);
+                return Err(TransportError::Io);
+            }
+        };
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 02] granted core {:?}, FIFO1/FIFO2 and BIO mask {:#010x}", core, BIO_PIN_MASK);
 
         // The controller control pins stay on IOX. PB2/DC and PB3/RESET are
         // outputs; PB4/BUSY is active-high input.
@@ -143,31 +164,49 @@ impl BioSpiIo {
         );
         iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::High);
         iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 03] PB2/DC, PB3/RESET, PB4/BUSY configured");
 
         if bio.init_core(
             core,
             epaper_spi_kernel(),
             CoreConfig { clock_mode: ClockMode::TargetFreqInt(SPI_QUANTUM_HZ) },
-        ).is_err() {
-            let _ = bio.release_resources(grant.grant_id);
-            return Err(TransportError::Io);
+        ) {
+            Ok(_) => {
+                #[cfg(feature = "debug-boot")]
+                log::debug!("[WELCOME-BOOT BIO 04] BIO core initialised at quantum {} Hz", SPI_QUANTUM_HZ);
+            }
+            Err(error) => {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BOOT BIO FAIL] BIO core initialisation failed: {:?}", error);
+                let _ = bio.release_resources(grant.grant_id);
+                return Err(TransportError::Io);
+            }
         }
 
-        if bio.setup_io_config(IoConfig {
+        if let Err(error) = bio.setup_io_config(IoConfig {
             mode: IoConfigMode::SetOnly,
             mapped: BIO_PIN_MASK,
             ..IoConfig::default()
-        }).is_err() {
+        }) {
+            #[cfg(feature = "debug-boot")]
+            log::error!("[WELCOME-BOOT BIO FAIL] BIO pin mapping failed: {:?}", error);
             let _ = bio.de_init_core(core);
             let _ = bio.release_resources(grant.grant_id);
             return Err(TransportError::Io);
         }
 
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 05] BIO pins mapped; starting BIO core");
         bio.set_core_run_state(&grant, true);
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 06] BIO core running");
 
         let tx_handle = match unsafe { bio.get_core_handle(Fifo::Fifo1) } {
             Ok(Some(handle)) => handle,
-            _ => {
+            result => {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BOOT BIO FAIL] FIFO1 handle unavailable: {:?}", result.err());
                 let _ = bio.de_init_core(core);
                 let _ = bio.setup_io_config(IoConfig {
                     mode: IoConfigMode::ClearOnly,
@@ -180,7 +219,9 @@ impl BioSpiIo {
         };
         let rx_handle = match unsafe { bio.get_core_handle(Fifo::Fifo2) } {
             Ok(Some(handle)) => handle,
-            _ => {
+            result => {
+                #[cfg(feature = "debug-boot")]
+                log::error!("[WELCOME-BOOT BIO FAIL] FIFO2 handle unavailable: {:?}", result.err());
                 drop(tx_handle);
                 let _ = bio.de_init_core(core);
                 let _ = bio.setup_io_config(IoConfig {
@@ -201,6 +242,8 @@ impl BioSpiIo {
         tx.csr.wo(bio_bdma::SFR_TXF1, CLOCK_MASK);
         tx.csr.wo(bio_bdma::SFR_TXF1, DATA_MASK);
         tx.csr.wo(bio_bdma::SFR_TXF1, CS_MASK);
+        #[cfg(feature = "debug-boot")]
+        log::debug!("[WELCOME-BOOT BIO 07] FIFO handles mapped and BIO program bootstrapped");
 
         Ok(Self {
             bio,
