@@ -186,7 +186,7 @@ fn main() -> ! {
                     "[WELCOME-CONTROL] status state={} display_present={} busy={} tx_fifo={} rx_fifo={} last_error={}",
                     state, display.is_some(), busy_high, tx_level, rx_level, last_error_code
                 );
-                reply_best_effort(message.sender, state, packed);;
+                reply_best_effort(message.sender, state, packed );
             }
             CONTROL_ACTIVATE => {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
@@ -196,7 +196,7 @@ fn main() -> ! {
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-CONTROL] display transport retry failed: {:?}", error);
-                    reply_best_effort(message.sender, 0, last_error_code << 24);;
+                    reply_best_effort(message.sender, 0, last_error_code << 24 );
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -213,7 +213,7 @@ fn main() -> ! {
                             message.sender,
                             controller_state_code(active.controller().state()),
                             0,
-                        );;
+                         );
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
@@ -228,7 +228,7 @@ fn main() -> ! {
                             message.sender,
                             controller_state_code(active.controller().state()),
                             packed,
-                        );;
+                         );
                     }
                 }
             }
@@ -238,7 +238,7 @@ fn main() -> ! {
                     0 => current_page.next(),
                     1 => current_page.previous(),
                     _ => {
-                        reply_best_effort(message.sender, usize::MAX, 0);;
+                        reply_best_effort(message.sender, usize::MAX, 0 );
                         continue;
                     }
                 };
@@ -246,7 +246,7 @@ fn main() -> ! {
                 log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
-                    reply_best_effort(message.sender, 0, last_error_code << 24);;
+                    reply_best_effort(message.sender, 0, last_error_code << 24 );
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -254,12 +254,12 @@ fn main() -> ! {
                     Ok(outcome) => {
                         last_error_code = 0;
                         log::info!("[WELCOME-CONTROL] page refresh completed: {:?}", outcome);
-                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0);;
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0 );
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
                         log::error!("[WELCOME-CONTROL] page refresh failed: {:?}", error);
-                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24);;
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24 );
                     }
                 }
             }
@@ -488,14 +488,14 @@ fn main() -> ! {
                 }
             }
             _ => {
-                        reply_best_effort(message.sender, usize::MAX, 0);;
+                        reply_best_effort(message.sender, usize::MAX, 0 );
                         continue;
                     }
                 }
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-SELFTEST] display transport retry failed: {:?}", error);
-                    reply_best_effort(message.sender, 0, last_error_code << 24);;
+                    reply_best_effort(message.sender, 0, last_error_code << 24 );
                     continue;
                 }
                 let active = display.as_mut().unwrap();
@@ -513,7 +513,7 @@ fn main() -> ! {
                             message.sender,
                             controller_state_code(active.controller().state()),
                             0,
-                        );;
+                         );
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
@@ -528,13 +528,13 @@ fn main() -> ! {
                             message.sender,
                             controller_state_code(active.controller().state()),
                             packed,
-                        );;
+                         );
                     }
                 }
             }
             _ => {
                 log::warn!("[WELCOME-CONTROL] unknown opcode {}", message.body.id());
-                reply_best_effort(message.sender, usize::MAX, 0);;
+                reply_best_effort(message.sender, usize::MAX, 0 );
             }
         }
     }
