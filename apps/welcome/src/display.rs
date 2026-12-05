@@ -269,6 +269,12 @@ impl FrameTracker {
         self.valid = false;
     }
 
+    /// Erase the retained previous-frame snapshot with a compiler-resistant wipe.
+    pub fn zeroize(&mut self) {
+        self.committed.zeroize();
+        self.valid = false;
+    }
+
     /// Return the smallest byte-aligned region changed since the last
     /// successful commit. None means a full base is required or no changes
     /// exist; use needs_full_refresh() to distinguish those cases.
