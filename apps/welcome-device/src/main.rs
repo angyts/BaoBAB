@@ -261,6 +261,12 @@ fn main() -> ! {
                 }
             }
             CONTROL_BUTTON_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return button-test transport error");
+                    continue;
+                }
                 log::warn!("[WELCOME-BUTTONS] starting explicit 30-second matrix test");
                 let matrix = button_matrix::ButtonMatrix::new();
                 let mut debouncer = button_matrix::Debouncer::new();
@@ -276,6 +282,7 @@ fn main() -> ! {
                         ambiguous_seen = true;
                     }
                     if !ambiguous {
+                        ambiguous_seen = false;
                         if let Some(stable) = debouncer.update(raw, ticktimer.elapsed_ms()) {
                             log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
                             last_rendered = stable;
