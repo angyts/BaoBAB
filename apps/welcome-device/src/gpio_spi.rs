@@ -73,6 +73,21 @@ impl SoftSpiIo for GpioSpiIo {
             self.timer.sleep_ms(1).map_err(|_|TransportError::Io)?;
         }
     }
+    fn set_data_input(&mut self, input: bool) -> Result<(), TransportError> {
+        if input {
+            self.io.setup_pin(IoxPort::PC,2,Some(IoxDir::Input),Some(IoxFunction::Gpio),
+                Some(IoxEnable::Enable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),
+                Some(IoxDriveStrength::Drive2mA));
+        } else {
+            self.io.setup_pin(IoxPort::PC,2,Some(IoxDir::Output),Some(IoxFunction::Gpio),
+                Some(IoxEnable::Enable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),
+                Some(IoxDriveStrength::Drive2mA));
+        }
+        Ok(())
+    }
+    fn read_data_input(&mut self) -> Result<bool,TransportError> {
+        Ok(self.io.get_gpio_pin_value(IoxPort::PC,2)==IoxValue::High)
+    }
     fn transfer_bytes(&mut self,bytes:&[u8],_half_period_us:u32)->Result<(),TransportError>{
         // Keep SDA (PC2) and SCK (PC0) as separate signals. The previous
         // bank write used mask 0b0101 and therefore changed PC0 at the same
