@@ -26,6 +26,7 @@ const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
 const CONTROL_SELFTEST: usize = 3;
+const CONTROL_PAGE: usize = 4;
 
 struct BlitstrGlyphs;
 
@@ -134,9 +135,10 @@ fn main() -> ! {
     let font = BlitstrGlyphs;
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 06] rendering landscape Device information framebuffer");
+    let mut current_page = SystemInfoPage::Device;
     let summary = render_system_info(
         &snapshot,
-        SystemInfoPage::Device,
+        current_page,
         &font,
         &mut framebuffer,
     );
@@ -180,7 +182,7 @@ fn main() -> ! {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
                 // Restore the normal Welcome page when explicitly launched
                 // after a diagnostic pattern or a previous display fault.
-                render_system_info(&snapshot, SystemInfoPage::Device, &font, &mut framebuffer);
+                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-CONTROL] display transport retry failed: {:?}", error);
@@ -220,6 +222,41 @@ fn main() -> ! {
                             packed,
                         )
                         .expect("Could not return Welcome activation error");
+                    }
+                }
+            }
+            CONTROL_PAGE => {
+                let scalar = message.body.scalar_message().expect("page command expects scalar arguments");
+                current_page = match scalar.arg1 {
+                    0 => current_page.next(),
+                    1 => current_page.previous(),
+                    _ => {
+                        xous::return_scalar2(message.sender, usize::MAX, 0)
+                            .expect("Could not return invalid page request");
+                        continue;
+                    }
+                };
+                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return page transport error");
+                    continue;
+                }
+                let active = display.as_mut().unwrap();
+                match active.present(&framebuffer, &mut scratch) {
+                    Ok(outcome) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-CONTROL] page refresh completed: {:?}", outcome);
+                        xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), 0)
+                            .expect("Could not return page result");
+                    }
+                    Err(error) => {
+                        last_error_code = display_error_code(error);
+                        log::error!("[WELCOME-CONTROL] page refresh failed: {:?}", error);
+                        xous::return_scalar2(message.sender, controller_state_code(active.controller().state()), last_error_code << 24)
+                            .expect("Could not return page error");
                     }
                 }
             }
