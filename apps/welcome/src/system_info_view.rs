@@ -304,7 +304,7 @@ pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, press
         let x=5+col*82;
         let y=24+row*25;
         let active=pressed&(1<<i)!=0;
-        frame.fill_rect(x,y,76,20,if active {Color::Black}else{Color::White});
+        frame.fill_rect(x,y,76,20,Color::White);
         frame.fill_rect(x,y,76,1,Color::Black);
         frame.fill_rect(x,y+19,76,1,Color::Black);
         frame.fill_rect(x,y,1,20,Color::Black);
