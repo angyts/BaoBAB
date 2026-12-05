@@ -33,6 +33,10 @@ pub trait SoftSpiIo {
         }
     }
     fn delay_us(&mut self, us: u32);
+    /// Switch the bidirectional SDA line between output and input modes.
+    fn set_data_input(&mut self, _input: bool) -> Result<(), TransportError> { Err(TransportError::Io) }
+    /// Sample SDA while SCK is high, before the falling edge.
+    fn read_data_input(&mut self) -> Result<bool, TransportError> { Err(TransportError::Io) }
 
     /// Transfer a complete byte slice. GPIO implementations may use the
     /// default edge loop; a BIO-backed implementation should override this
@@ -137,6 +141,43 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.transaction(true, bytes)
     }
 
+    /// Read a controller register using the qualified PC2 bidirectional
+    /// sequence. CS remains asserted from command through the final sample.
+    fn read_register(&mut self, register: u8, bytes: &mut [u8]) -> Result<(), TransportError> {
+        self.io.set_sck(false)?;
+        self.io.set_data_output(false)?;
+        self.io.set_dc(false)?;
+        self.io.set_cs(false)?;
+        let result = (|| {
+            self.io.transfer_bytes(&[register], self.half_period_us)?;
+            self.io.set_data_input(true)?;
+            self.io.set_dc(true)?;
+            self.io.delay_us(10);
+            for byte in bytes.iter_mut() {
+                let mut value = 0u8;
+                for _ in 0..8 {
+                    self.io.set_sck(true)?;
+                    self.io.delay_us(self.half_period_us);
+                    value = (value << 1) | (self.io.read_data_input()? as u8);
+                    self.io.set_sck(false)?;
+                    self.io.delay_us(self.half_period_us);
+                }
+                *byte = value;
+            }
+            Ok(())
+        })();
+        let release_cs = self.io.set_cs(true);
+        let release_clock = self.io.set_sck(false);
+        let release_data = self.io.set_data_input(false).and_then(|_| self.io.set_data_output(false));
+        let release_dc = self.io.set_dc(false);
+        result?;
+        release_cs?;
+        release_clock?;
+        release_data?;
+        release_dc?;
+        Ok(())
+    }
+
     fn hardware_reset(&mut self) -> Result<(), TransportError> {
         self.io.set_cs(true)?;
         self.io.set_sck(false)?;
@@ -182,6 +223,10 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
 
     fn record_normal_refresh_completed(&mut self) {
         self.io.record_normal_refresh_completed();
+    }
+
+    fn read_register(&mut self, register: u8, bytes: &mut [u8]) -> Result<(), TransportError> {
+        self.read_register(register, bytes)
     }
 
     fn deep_sleep(&mut self) -> Result<(), TransportError> {
