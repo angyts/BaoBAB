@@ -36,7 +36,7 @@ This document distinguishes implemented host-side logic from actual Xous applica
 - `epaper.rs`: controller command/state model and bounded transport contract.
 - `softspi.rs`: mode-0/MSB-first portable transport core over a mock I/O interface.
 - `pin_lease.rs`: pure policy model for the fixed six-pin display lease.
-- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 48 test IDs, explicit outcomes and evidence kinds.
+- `diagnostics.rs`: fixed-capacity no_std diagnostic report with 47 distinct test IDs, explicit outcomes and evidence kinds.
 - `lib.rs`: diagnostic flow state machine; button input model now accounts for all nine matrix contacts.
 
 The device screen is landscape 250 × 122 logical pixels; the controller's native 122 × 250 RAM orientation is handled by framebuffer rotation. The companion is portrait.\n\nThese are portable logic components. They are not registered Xous services, do not directly access hardware, and cannot produce physical PASS results by themselves.
@@ -147,4 +147,8 @@ These must be real device-side tests using supported services and drivers. The c
 ## Explicit display orientation and silicon coverage correction — 2026-12-05
 The device panel UI remains **horizontal / landscape 250×122**. `display.rs` already exposes 250×122 logical coordinates and rotates them into the controller's native 122×250 packed RAM; do not change this into a portrait UI. The companion client is portrait only. Existing corner/rotation tests validate the coordinate transform in host logic; the physical screen orientation still needs the Xous renderer test on the actual panel.
 
-The report inventory now has 48 distinct IDs, including TRNG availability, bounded output and documented health status; hash/SHA-256, HMAC-SHA256, AES, Ed25519/public-key and modular-arithmetic KATs; SCE DMA; four BIO cores/FIFOs; uDMA and BIO BDMA. These IDs are not implementations. The Xous/HAL driver and algorithm inventory must be inspected for the selected silicon stepping. Unsupported paths report UNAVAILABLE. Statistical tests are anomaly detection only; KATs verify only the exposed operation/path and are not a security certification.
+The report inventory now has 47 distinct IDs, including TRNG availability, bounded output and documented health status; hash/SHA-256, HMAC-SHA256, AES, Ed25519/public-key and modular-arithmetic KATs; SCE DMA; four BIO cores/FIFOs; uDMA and BIO BDMA. These IDs are not implementations. The Xous/HAL driver and algorithm inventory must be inspected for the selected silicon stepping. Unsupported paths report UNAVAILABLE. Statistical tests are anomaly detection only; KATs verify only the exposed operation/path and are not a security certification.
+
+
+### Duplicate diagnostic ID correction — 2026-12-05
+A host build caught a duplicate enum variant: `CryptoAesKat` was already ID 8 and had accidentally been appended again as ID 44. Removed the second declaration and retained ID 8 for compatibility. Audited all 47 remaining `TestId` names and discriminants: no duplicates. The capacity test inventory array still needs to be aligned with the enum (it must list each of the 47 IDs once) before the next run. Current count is 47 distinct variants, not 48.
