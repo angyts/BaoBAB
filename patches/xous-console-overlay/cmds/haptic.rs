@@ -1,3 +1,4 @@
+#[path = "haptic_api.rs"]
 mod haptic_api;
 
 use core::fmt::Write;
