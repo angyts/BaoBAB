@@ -226,3 +226,10 @@ The clean target build is now verified, but this revision has **not yet been fla
 The console command set in this development image is `app`, `epaper`, `buttons`, and `haptic`, in addition to upstream commands. `app start welcome` is an explicit IPC activation/recovery request to the resident Welcome process; it is not arbitrary dynamic process creation.
 
 Remaining e-paper qualification gaps: PC2 bidirectional RAM readback, exhaustive 0x24/0x26 plane verification, controller RAM wipe verification, and production `secure_clean()` are not implemented in this Rust transport. No security-sensitive content may be treated as securely erased. Button matrix and DRV2605L commands are restored in the console, but their operation has not been revalidated in this new combined firmware image. The trusted multi-client display service and exclusive PB2/PB3/PB4 pin ownership remain outstanding.
+
+
+## Source audit corrections — 2026-12-05
+
+The source-controlled console overlay now downgrades the upstream per-keypress USB input log from Debug to Trace. This avoids flooding the USB log mirror when the development image enables Debug boot checkpoints. `src/shell.rs` is included in the overlay's exact dirty-file allowlist and the overlay verifier checks the new logging level.
+
+The e-paper Rust SoftSPI reset sequence and BIO adapter startup now match the exact archived MicroPython V1.5 pin idle levels: SCK low, DIN low, CS high, DC low, RESET high. The portable mock test asserts DC and DIN low at reset entry. These changes have not yet been compiled by CI or tested on the physical panel. The final trusted display service, PB pin lease, PC2 bidirectional RAM readback, and physical Xous display qualification remain outstanding.
