@@ -186,3 +186,10 @@ The first attempt to make the status parser more robust introduced a literal `\\
 The overlay stored `haptic_api.rs` as a sibling of `haptic.rs` under `src/cmds/`, but `mod haptic_api;` inside `src/cmds/haptic.rs` makes Rust search under `src/cmds/haptic/haptic_api.rs`. The clean Xous CI build caught this before producing firmware.
 
 Correction: `haptic.rs` now declares the sibling explicitly with `#[path = "haptic_api.rs"] mod haptic_api;`. Commit: `4d1cbda`.
+
+
+## Welcome control endpoint was registered only after successful BIO initialization (2026-12-05)
+
+The first Welcome main loop registered `_BaoBaB Welcome Control_` only after `BioSpiIo::new()` succeeded. If resource acquisition or BIO setup failed, the process remained resident but blocked in a sleep loop without registering the endpoint. This meant `app status welcome`, `epaper status` and explicit retry could not reach the app precisely when they were needed most.
+
+Correction: register the control server before display hardware acquisition. Store the display owner as an `Option`; if BIO/IOX setup fails, keep the process responsive and report state `uninitialized` plus the transport error. `epaper retry` / `app start welcome` now attempts to create the display transport again, while a latched controller fault uses the explicit recovery path. No automatic retry loop is introduced. Commit: `ae14834`.
