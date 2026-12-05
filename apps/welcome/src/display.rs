@@ -142,7 +142,9 @@ impl Framebuffer {
                 self.set_native_pixel(nx, ny, color);
             }
         }
-        self.canonicalize_padding();
+        // Drawing is clipped to visible logical coordinates, so no drawing
+        // operation can touch the six padding bits. Canonicalize once on clear
+        // rather than rescanning all 250 rows after every rectangle.
     }
 
     /// Find the smallest byte-aligned native controller region that contains
