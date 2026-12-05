@@ -1,7 +1,7 @@
 # Welcome development handoff — 2026-12-04
 
 ## Resume point
-Pause Welcome UI development until the physical e-paper display is qualified. The owner will test the screen separately and return with bench results. Do not assume partial refresh works.
+**Resume point (updated 2026-12-05):** The owner has completed the standalone MicroPython e-paper qualification. Results are documented in component-tests/epaper/QUALIFICATION_2026-12-04.md, docs/design/EPAPER_HANDOFF.md, docs/design/DISPLAY_HANDOFF.md, and the proposed Rust service contract in docs/design/EPAPER_RUST_API.md. We can now begin host-testable graphics and Rust display-driver work. This is not a completed Xous production driver qualification: experiments used the blue V1.5 adapter and standalone MicroPython SoftSPI, and exact panel model remains probable rather than confirmed.
 
 ## Completed
 - Device-first architecture and permission-controlled companion/debug console: [WELCOME_MVP.md](WELCOME_MVP.md).
@@ -41,3 +41,29 @@ Check git status before switching branches. Welcome is on main, not the bio-i2s-
 The owner requested that Welcome cover on-chip silicon, not just attached peripherals. The detailed safe test matrix is now in [SILICON_SELF_TEST_PLAN.md](SILICON_SELF_TEST_PLAN.md). It covers CPU/execution, bounded SRAM scratch testing, read-only RRAM/image evidence, TRNG API/status, cryptographic known-answer tests, all four BIO cores and four BIO FIFOs as distinct resources, DMA variants, read-only security status and the separate physical-peripheral suite.
 
 Important terminology: four BIO cores and four BIO FIFO queues, not four "BIOS channels". Driver/API availability must be checked against the exact Xous revision and silicon stepping before implementation. No test is claimed to have run or passed. All tests must be bounded and non-destructive; no key export, destructive RRAM/fuse/IFR/security operations, tamper triggering, or arbitrary memory/DMA access. Execute shared-resource tests sequentially. Preserve the e-paper qualification pause until physical screen testing is complete.
+
+
+## E-paper qualification update — 2026-12-05
+The standalone MicroPython screen qualification is complete enough to unblock the next software phase. Key evidence from the committed qualification/handoff:
+- Current assembly: blue Chinese V1.5 adapter, PC2 bidirectional SDA/DIN, PC0 SCK, PC3 CS, PB2 DC, PB3 RESET, PB4 BUSY, 3.3 V. Do not use the historical HAT V4 PC1 MOSI mapping; it does not match current wiring.
+- Logical landscape 250x122; native 122x250; 16-byte stride and 4000-byte framebuffer.
+- Full F7 visual refresh passed (~1.953 s BUSY); fast D7 visual refresh passed (~1.710 s BUSY); regional FC + write/activate/rewrite path passed aligned, odd-sized, overlapping and edge updates (~361.5 ms BUSY). Earlier FF regional variants produced duplicate squares; do not use them.
+- Four ghost-pattern updates showed no visible ghosting in that bounded test; recovery from actual ghosting and long endurance remain untested.
+- Both controller RAM planes passed four patterns each: 8/8, 32,000 bytes, zero readback errors. This verifies controller RAM readback, not optical pixel correctness or authenticity.
+- Clipping test, single-pixel/edge updates, menu rendering and host-generated QR scan passed. Landscape direct renderer was substantially faster than per-pixel rotated rendering.
+- secure_clean dummy-content experiment passed using conservative 180-second interval, black/white refreshes, both-plane FF wipe/readback and host-buffer checks. This is not production-grade secure erasure: MicroPython heap copies and physical remnants/power loss are not guaranteed erased. Shorter interval remains unqualified.
+- Exact panel identity remains a hypothesis (GDEY0213B74 / SSD1680); confirm before relying on panel-specific lifetime/waveform guidance.
+
+## What is now unblocked
+1. Implement pure Rust framebuffer geometry, rotation, clipping, stride/padding canonicalisation and dirty-region calculation with host unit tests. Use 250x122 logical landscape and 4000-byte native frame storage; reconcile canonical padding with the REPL reference.
+2. Implement a transport-independent controller state machine and mock SPI/BUSY transport tests. Preserve the proven MicroPython sequences as behavioral reference: F7 full, D7 fast full, FC regional with 0x24 rewrite, 0x83 power-off and sleep. Strict bounded BUSY assertion/release for physical activations; do not mistake short internal pulses for full refresh completion.
+3. Inspect Xous HAL/resource manager and current uncommitted local xous-core work before integrating. Current PC2 wiring is bidirectional; hardware SPI2 MOSI PC1 is incompatible. Keep display GPIO/SPI/BIO ownership in a trusted service, not Welcome app or host.
+4. Port to Xous only after pure-core tests and a verified firmware backup. Run physical regressions on the actual panel; no production claim until Xous path reproduces the MicroPython results.
+5. Implement secure display session/cleanup contract only in trusted service, with fail-closed fault state and dummy secrets. Do not describe RAM wipe/readback as optical or forensic erasure.
+
+## Remaining e-paper qualification limitations
+- Xous driver path and short fast-init BUSY handling are not yet qualified.
+- BIO acceleration is a candidate, not implemented/benchmarked.
+- Power-off-only resume, physical power-loss retention, longer endurance, actual ghost-recovery and power/current/temperature qualification remain open.
+- Exact commercial panel identity and waveform guarantee remain unconfirmed.
+- No production Rust driver or secure display service is implemented yet.
