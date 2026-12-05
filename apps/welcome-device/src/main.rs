@@ -7,7 +7,7 @@
 //! page, rendered through the portable framebuffer/controller and a GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
-mod gpio_spi;
+mod gpio_spi;\nmod button_matrix;
 
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
@@ -15,7 +15,7 @@ use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_panel_smoke_pattern, render_system_info, GlyphBitmap, GlyphSource, TextStyle,
+    render_panel_smoke_pattern, render_system_info, render_button_test, render_walking_bird, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use gpio_spi::GpioSpiIo;
@@ -26,7 +26,7 @@ const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
 const CONTROL_SELFTEST: usize = 3;
-const CONTROL_PAGE: usize = 4;
+const CONTROL_PAGE: usize = 4;\nconst CONTROL_BUTTON_TEST: usize = 5;\nconst CONTROL_ANIMATION_TEST: usize = 6;
 
 struct BlitstrGlyphs;
 
@@ -259,6 +259,71 @@ fn main() -> ! {
                             .expect("Could not return page error");
                     }
                 }
+            }
+            CONTROL_BUTTON_TEST => {
+                log::warn!("[WELCOME-BUTTONS] starting explicit 30-second matrix test");
+                let matrix = button_matrix::ButtonMatrix::new();
+                let mut debouncer = button_matrix::Debouncer::new();
+                let started = ticktimer.elapsed_ms();
+                let mut last_rendered = u16::MAX;
+                let mut ambiguous_seen = false;
+                while ticktimer.elapsed_ms().saturating_sub(started) < 30_000 {
+                    let raw = matrix.scan_raw(&ticktimer);
+                    let ambiguous = button_matrix::ButtonMatrix::ambiguous(raw);
+                    if ambiguous && !ambiguous_seen {
+                        log::warn!("[WELCOME-BUTTONS] ambiguous/ghost matrix combination raw=0x{:03x}", raw);
+                        ambiguous_seen = true;
+                    }
+                    if !ambiguous {
+                        if let Some(stable) = debouncer.update(raw, ticktimer.elapsed_ms()) {
+                            log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
+                            last_rendered = stable;
+                            render_button_test(&font, &mut framebuffer, stable, false);
+                            if let Err(error) = display.as_mut().unwrap().present(&framebuffer, &mut scratch) {
+                                log::error!("[WELCOME-BUTTONS] screen update failed: {:?}", error);
+                                break;
+                            }
+                        }
+                    } else if last_rendered != u16::MAX {
+                        render_button_test(&font, &mut framebuffer, last_rendered, true);
+                        let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
+                        last_rendered = u16::MAX;
+                    }
+                    let _ = ticktimer.sleep_ms(3);
+                }
+                matrix.release();
+                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                let result = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
+                log::info!("[WELCOME-BUTTONS] test ended; display restore result={:?}", result);
+                xous::return_scalar2(message.sender, controller_state_code(display.as_ref().unwrap().controller().state()), 0)
+                    .expect("Could not return button test result");
+            }
+            CONTROL_ANIMATION_TEST => {
+                log::warn!("[WELCOME-FPS] starting four-frame walking-bird partial-refresh benchmark");
+                let mut elapsed_total = 0u64;
+                let mut fastest_ms = u64::MAX;
+                for frame_no in 0..4u8 {
+                    render_walking_bird(&font, &mut framebuffer, 12 + frame_no as i32 * 48, frame_no);
+                    let started = ticktimer.elapsed_ms();
+                    let result = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
+                    let elapsed = ticktimer.elapsed_ms().saturating_sub(started).max(1);
+                    if let Err(error) = result {
+                        log::error!("[WELCOME-FPS] frame {} failed: {:?}", frame_no, error);
+                        break;
+                    }
+                    elapsed_total += elapsed;
+                    fastest_ms = core::cmp::min(fastest_ms, elapsed);
+                    log::info!("[WELCOME-FPS] frame={} refresh_ms={} instantaneous_fps_x100={}",
+                        frame_no, elapsed, 100_000 / elapsed);
+                }
+                if fastest_ms != u64::MAX {
+                    log::info!("[WELCOME-FPS] frames=4 total_ms={} average_fps_x100={} max_observed_fps_x100={}",
+                        elapsed_total, 400_000 / elapsed_total.max(1), 100_000 / fastest_ms.max(1));
+                }
+                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                let _ = display.as_mut().unwrap().present(&framebuffer, &mut scratch);
+                xous::return_scalar2(message.sender, controller_state_code(display.as_ref().unwrap().controller().state()), 0)
+                    .expect("Could not return animation benchmark result");
             }
             CONTROL_SELFTEST => {
                 let scalar = message.body.scalar_message().expect("e-paper selftest expects scalar arguments");
