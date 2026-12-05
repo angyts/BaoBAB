@@ -168,6 +168,24 @@ impl DiagnosticReport {
         Ok(())
     }
 
+    /// Explicitly rerun a completed test while retaining its attempt count.
+    /// Reruns are device-local; a companion cannot request or fabricate PASS.
+    pub fn rerun(&mut self, id: TestId) -> Result<(), ReportError> {
+        let index = self.records[..self.len]
+            .iter()
+            .position(|record| record.map(|r| r.id == id).unwrap_or(false))
+            .ok_or(ReportError::UnknownTest)?;
+        let record = self.records[index].as_mut().ok_or(ReportError::UnknownTest)?;
+        if !record.is_terminal() {
+            return Err(ReportError::InvalidTransition);
+        }
+        record.status = TestStatus::Pending;
+        record.evidence = EvidenceKind::None;
+        record.duration_ms = 0;
+        record.error_code = 0;
+        Ok(())
+    }
+
     /// Record an outcome from the trusted local adapter. PASS requires
     /// non-empty evidence. Human confirmation can only establish a human-
     /// observable property, not an electrical measurement or silicon claim.
@@ -317,6 +335,21 @@ mod tests {
             report.finish(TestId::CpuArithmetic, TestStatus::Fail, EvidenceKind::None, 1, 2),
             Err(ReportError::InvalidTransition)
         );
+    }
+
+    #[test]
+    fn reruns_preserve_attempt_count_and_require_a_new_result() {
+        let mut report = DiagnosticReport::new(0);
+        report.begin(TestId::CpuArithmetic).unwrap();
+        report.finish(TestId::CpuArithmetic, TestStatus::Pass, EvidenceKind::SoftwareReported, 3, 0).unwrap();
+        assert_eq!(report.get(TestId::CpuArithmetic).unwrap().attempts, 1);
+        report.rerun(TestId::CpuArithmetic).unwrap();
+        assert_eq!(report.get(TestId::CpuArithmetic).unwrap().status, TestStatus::Pending);
+        assert_eq!(report.get(TestId::CpuArithmetic).unwrap().attempts, 1);
+        assert!(!report.get(TestId::CpuArithmetic).unwrap().is_terminal());
+        report.finish(TestId::CpuArithmetic, TestStatus::Fail, EvidenceKind::HardwareReadback, 4, 9).unwrap();
+        assert_eq!(report.get(TestId::CpuArithmetic).unwrap().attempts, 2);
+        assert_eq!(report.get(TestId::CpuArithmetic).unwrap().status, TestStatus::Fail);
     }
 
     #[test]
