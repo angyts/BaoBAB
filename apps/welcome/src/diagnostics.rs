@@ -54,7 +54,7 @@ pub enum TestId {
     TrngBoundedOutput = 41,
     CryptoSha256Kat = 42,
     CryptoHmacSha256Kat = 43,
-    CryptoAesKat = 44,
+    // CryptoAesKat is already represented by ID 8 above.
     CryptoEd25519Kat = 45,
     CryptoModularArithmeticKat = 46,
     SceDma = 47,
