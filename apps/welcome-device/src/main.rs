@@ -396,6 +396,14 @@ fn main() -> ! {
                         Err(error)=>{log::error!("[WELCOME-TEST] D7 FAILED: {:?}",error);failed=true;}
                     }
                 }
+                if !failed {
+                    let started=ticktimer.elapsed_ms();
+                    match active.controller_mut().power_off_and_sleep() {
+                        Ok(())=>log::info!("[WELCOME-TEST] controller power-off and deep sleep elapsed_ms={}",ticktimer.elapsed_ms().saturating_sub(started)),
+                        Err(error)=>{log::error!("[WELCOME-TEST] power-off/sleep FAILED: {:?}",error);failed=true;}
+                    }
+                    active.invalidate();
+                }
                 last_error_code=if failed {8}else{0};
                 log::info!("[WELCOME-TEST] display suite finished success={}",!failed);
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
