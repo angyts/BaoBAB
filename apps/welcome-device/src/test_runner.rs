@@ -6,7 +6,7 @@
 //! console request.
 use crate::button_matrix::{ButtonMatrix, Debouncer};
 use crate::{BlitstrGlyphs, WelcomeDisplay};
-use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
+use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES, HEIGHT, WIDTH};
 use baobab_welcome::display_service::DisplayServiceError;
 use baobab_welcome::epaper::ControllerState;
 use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
@@ -120,9 +120,10 @@ pub fn run_confirmed_test_menu(
         return Ok(TestMenuOutcome::TimedOut);
     }
     log::warn!("[WELCOME-TEST] Select press/release confirmed; running suite synchronously");
-    let (average_fps_x100, maximum_fps_x100) =
-        run_display_suite(display, framebuffer, scratch, font, timer, true)?
-            .expect("animation result requested by confirmed test menu");
+    let Some((average_fps_x100, maximum_fps_x100)) =
+        run_display_suite(display, framebuffer, scratch, font, timer, true)? else {
+            return Err(DisplayServiceError::ScratchTooSmall);
+        };
     Ok(TestMenuOutcome::Completed { average_fps_x100, maximum_fps_x100 })
 }
 
@@ -156,6 +157,9 @@ pub fn run_display_suite(
     for (x, y) in [(-10, -10), (240, -10), (-10, 112), (240, 112)] {
         framebuffer.fill_rect(x, y, 20, 20, Color::Black);
     }
+    // Explicitly touch the final logical row; this catches the one-row
+    // landscape clipping regression reported during the first hardware test.
+    framebuffer.fill_rect(0, HEIGHT as i32 - 1, WIDTH as u32, 1, Color::Black);
     let started = timer.elapsed_ms();
     let outcome = display.present(framebuffer, scratch)?;
     log::info!("[WELCOME-TEST] clipping/four-corner edge pattern elapsed_ms={} outcome={:?}",
@@ -264,6 +268,7 @@ pub fn run_button_test(
     let matrix = ButtonMatrix::new();
     let mut debouncer = Debouncer::new();
     render_button_test(font, framebuffer, 0, false);
+    display.present_diagnostic_d7(framebuffer)?;
     if let Err(error) = display.present(framebuffer, scratch) {
         matrix.release();
         return Err(error);
