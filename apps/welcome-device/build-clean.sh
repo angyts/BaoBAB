@@ -37,10 +37,20 @@ echo "=== Install the pinned Xous compiler toolkit ==="
 )
 
 echo "=== Build clean Dabao loader and Xous kernel ==="
-(
-    cd "$XOUS_CORE_DIR"
-    cargo xtask dabao --no-timestamp
-)
+if ! (cd "$XOUS_CORE_DIR" && cargo xtask dabao --no-timestamp); then
+    # Pinned xtask expects SVD_PATH at build/SVD_PATH, while current Cargo
+    # places build-script outputs under build/utralib/SVD_PATH.
+    APP_SVD="$XOUS_RELEASE_DIR/build/SVD_PATH"
+    GENERATED_SVD="$XOUS_RELEASE_DIR/build/utralib/SVD_PATH"
+    if [[ ! -f "$APP_SVD" && -f "$GENERATED_SVD" ]]; then
+        echo "Applying local SVD_PATH compatibility bridge for pinned xtask..."
+        cp "$GENERATED_SVD" "$APP_SVD"
+        (cd "$XOUS_CORE_DIR" && cargo xtask dabao --no-timestamp)
+    else
+        echo "Dabao image build failed for a reason other than the known SVD_PATH layout." >&2
+        exit 1
+    fi
+fi
 
 for image in loader.uf2 xous.uf2; do
     if [[ ! -f "$XOUS_RELEASE_DIR/$image" ]]; then
@@ -57,7 +67,7 @@ fi
 echo "=== Build standalone Welcome ELF ==="
 (
     cd "$APP_DIR"
-    cargo build --release --target "$TARGET"
+    cargo build --release --target "$TARGET" --features board-dabao --features bao1x --features utralib/bao1x
 )
 
 if [[ ! -f "$ELF" ]]; then
