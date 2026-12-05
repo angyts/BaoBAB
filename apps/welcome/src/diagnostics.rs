@@ -4,7 +4,7 @@
 //! adapter runs each test and records only evidence it actually obtained.
 //! Host/companion messages must never be accepted as a source of PASS results.
 
-pub const MAX_TEST_RECORDS: usize = 40;
+pub const MAX_TEST_RECORDS: usize = 48;
 pub const REPORT_SCHEMA_VERSION: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -403,7 +403,7 @@ mod tests {
             TestId::SramWalkingBits, TestId::BioResourceRelease, TestId::EpaperRamReadback,
             TestId::IoxLeaseEnforcement, TestId::I2cBusHealth, TestId::UartLoopback,
             TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
-            TestId::UsbPermissionRevocation,
+            TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
         ];
         for id in ids { report.begin(id).unwrap(); }
         assert_eq!(report.len(), 40);
