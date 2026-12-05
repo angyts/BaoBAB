@@ -144,36 +144,10 @@ fn main() -> ! {
     let mut display: Option<WelcomeDisplay> = None;
     let mut last_error_code = 0usize;
 
-    #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 03] requesting GPIO/IOX display resources");
-    log::info!("[WELCOME] Initialising GPIO-backed e-paper transport");
-    match create_display() {
-        Ok(new_display) => {
-            display = Some(new_display);
-            #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 04] GPIO/IOX transport ready");
-            #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 05] display controller state machine created");
-            #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 07] framebuffer ready; beginning initial full refresh");
-            match display.as_mut().unwrap().present(&framebuffer, &mut scratch) {
-                Ok(outcome) => {
-                    log::info!("[WELCOME] System Information render completed: {:?}, page {:?}", outcome, summary.page);
-                    #[cfg(feature = "debug-boot")]
-                    log::debug!("[WELCOME-BOOT 08] initial display present returned success");
-                }
-                Err(error) => {
-                    last_error_code = display_error_code(error);
-                    log::error!("[WELCOME-BOOT FAIL] initial e-paper present failed: {:?}", error);
-                }
-            }
-        }
-        Err(error) => {
-            last_error_code = transport_error_code(error);
-            log::error!("[WELCOME-BOOT FAIL] e-paper transport initialisation failed: {:?}", error);
-            log::warn!("[WELCOME] control endpoint remains available; use 'epaper retry' after resolving the resource conflict");
-        }
-    }
+    // Explicit console activation only: leave panel untouched at boot so
+    // status and diagnostics are available before the first refresh.
+    log::info!("[WELCOME] GPIO baseline ready for explicit epaper retry; no automatic refresh");
+    let _ = summary;
     log::info!("[WELCOME] Startup sequence finished; entering control loop");
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 09] application remains resident; console remains available");
