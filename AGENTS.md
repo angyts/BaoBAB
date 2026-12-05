@@ -58,3 +58,11 @@ Read [handoff](docs/design/EPAPER_HANDOFF.md), [API spec](docs/design/EPAPER_RUS
 - Report render time, transfer time, BUSY duration and end-to-end presentation time separately when available. Do not call an FPS result the theoretical panel limit.
 - Bottom-edge issue: first hardware UI reported the bottom-most logical row appears clipped. The test suite now draws a full-width marker at logical y=HEIGHT-1 in addition to corner clipping. This is a regression probe, not yet a confirmed fix. Preserve the measured framebuffer packing and verify raw bytes against the MicroPython REPL before changing bit order or padding masks.
 - The first test log showed full F7 refreshes taking ~165s and ~182s because the test forcibly invalidated the frame tracker before each white/black pattern. That is test orchestration, not panel refresh time. Do not repeat this pattern; use a single established base and bounded diagnostic partial/full modes.
+
+
+## Verified candidate checkpoint (2026-12-05)
+- Commit `5af71c9486b106cf9c5d6d28dcea151560393021` passed GitHub Actions host tests (101 passed, 0 failed) and the pinned Xous device build/package job.
+- Process inventory in the artifact confirms PID 1 `dabao-console` and PID 2 `baobab-welcome-device`.
+- Artifact UF2 hashes: apps `8004c2988f1ec11cfe32aacabe5a54030294a50d3fa60a81ab31af0b3f22eda4`; Xous `d1710691d7b3daece9112f3d9ae567427249d7af6a2474d460ff9744e22afe11`; loader `e39bb9bb7c9e76cb19e64c5b323b2d34509f8638c4339d789b93879bd26f6437`.
+- The known-good loader previously verified on the user's machine was `f0460c2c58a549d49f6b4ab1c9d6eeb504b61d4782780197c4076e1826bb294e`. The latest CI loader hash differs. Never flash this candidate loader. The user's board is already running the pinned Xous revision, so the next deployment is apps-only; leave `xous.uf2` and `loader.uf2` untouched.
+- The first post-refactor physical test must be `app start welcome`, then `app test menu`; the latter requires a physical Select press and release and runs synchronously. It leaves the FPS result visible and the display awake. Do not run `app clean display` in the same smoke test; secure_clean deliberately uses normal F7 and its long cooldown.
