@@ -37,6 +37,7 @@ jobs:
         run: cargo test -p baobab-welcome
 
   xous-device:
+    needs: host-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
