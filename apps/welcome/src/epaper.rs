@@ -131,6 +131,21 @@ impl<T: Transport> Controller<T> {
         }
     }
 
+    /// Explicit recovery path for a latched controller fault. This is never
+    /// called automatically after a failure; the user or trusted supervisor
+    /// must request it through the diagnostic interface.
+    pub fn recover_and_refresh(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        if !matches!(self.state, ControllerState::Fault | ControllerState::Uninitialized | ControllerState::Sleeping) {
+            return Err(ControllerError::InvalidState);
+        }
+        if frame.len() != crate::display::FRAME_BYTES {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Uninitialized;
+        self.partial_updates_since_full = 0;
+        self.initialize_and_refresh(frame)
+    }
+
     fn initialize_and_refresh_inner(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
         #[cfg(feature = "debug-boot")]
         log::info!("[WELCOME-EPD] reset pulse: HIGH 20ms, LOW 2ms, HIGH 20ms");
