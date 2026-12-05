@@ -11,6 +11,7 @@ pub mod epaper;
 pub mod display_service;
 pub mod softspi;
 pub mod pin_lease;
+pub mod diagnostics;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -20,13 +21,13 @@ pub const STEPS: [Step; 6] = [Step::Buttons, Step::Haptic, Step::Display,
     Step::Motion, Step::Audio, Step::Integrity];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome { Pending, Pass, Fail, Skipped, Unavailable }
+pub enum Outcome { NotRun, Pending, Pass, Fail, Skipped, Unavailable, Inconclusive }
 
 pub struct Welcome {
     index: usize,
     results: [Outcome; 6],
-    pressed: u8,
-    released: u8,
+    pressed: u16,
+    released: u16,
 }
 
 impl Welcome {
@@ -35,20 +36,20 @@ impl Welcome {
     }
     pub fn current(&self) -> Option<Step> { STEPS.get(self.index).copied() }
     pub fn results(&self) -> &[Outcome; 6] { &self.results }
-    // Seven logical inputs: four directions, centre, two buttons.
-    // Adapter must debounce and map physical inputs.
+    // Nine physical matrix inputs: four cardinal directions, Select/centre,
+    // and four diagonals. Adapter must debounce and reject ambiguous matrix states.
     pub fn button(&mut self, id: u8, down: bool) {
-        if self.current() != Some(Step::Buttons) || id >= 7 { return; }
+        if self.current() != Some(Step::Buttons) || id >= 9 { return; }
         let bit = 1u8 << id;
         if down { self.pressed |= bit; }
         else if self.pressed & bit != 0 { self.released |= bit; }
     }
     pub fn buttons_complete(&self) -> bool {
-        self.pressed == 0x7f && self.released == 0x7f
+        self.pressed == 0x01ff && self.released == 0x01ff
     }
     // Called only by trusted local diagnostic adapter, never directly by USB.
     pub fn finish(&mut self, result: Outcome) -> bool {
-        if self.current().is_none() || result == Outcome::Pending { return false; }
+        if self.current().is_none() || matches!(result, Outcome::Pending | Outcome::NotRun) { return false; }
         if self.current() == Some(Step::Buttons) && result == Outcome::Pass
             && !self.buttons_complete() { return false; }
         self.results[self.index] = result;
@@ -66,9 +67,9 @@ mod tests {
     fn requires_all_press_release_pairs() {
         let mut w = Welcome::new();
         assert!(!w.finish(Outcome::Pass));
-        for i in 0..7 { w.button(i, true); }
+        for i in 0..9 { w.button(i, true); }
         assert!(!w.finish(Outcome::Pass));
-        for i in 0..7 { w.button(i, false); }
+        for i in 0..9 { w.button(i, false); }
         assert!(w.finish(Outcome::Pass));
         assert_eq!(w.current(), Some(Step::Haptic));
     }
@@ -82,7 +83,7 @@ mod tests {
     #[test]
     fn stray_release_does_not_count() {
         let mut w = Welcome::new();
-        for i in 0..7 { w.button(i, false); w.button(i, true); }
+        for i in 0..9 { w.button(i, false); w.button(i, true); }
         assert!(!w.buttons_complete());
     }
 }
