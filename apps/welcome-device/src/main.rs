@@ -333,6 +333,12 @@ fn main() -> ! {
                     .expect("Could not return button test result");
             }
             CONTROL_ANIMATION_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return animation transport error");
+                    continue;
+                }
                 log::warn!("[WELCOME-FPS] starting four-frame walking-bird partial-refresh benchmark");
                 let mut elapsed_total = 0u64;
                 let mut fastest_ms = u64::MAX;
