@@ -565,6 +565,7 @@ mod tests {
         HardwareReset,
         Idle,
         BusyCycle,
+        BusyOptional,
         BusyRelease,
         DeepSleep,
         RefreshCooldown,
@@ -606,6 +607,9 @@ mod tests {
         fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
             self.record(Event::BusyCycle)
         }
+        fn wait_busy_optional(&mut self) -> Result<(), TransportError> {
+            self.record(Event::BusyOptional)
+        }
         fn wait_busy_release(&mut self) -> Result<(), TransportError> {
             self.record(Event::BusyRelease)
         }
@@ -644,6 +648,22 @@ mod tests {
             Event::Data(vec![region.y_start as u8, (region.y_start >> 8) as u8]),
             Event::Command(0x24), Event::Data(payload.to_vec()),
         ]
+    }
+
+    #[test]
+    fn fast_init_uses_optional_b1_91_pulses_and_c7_uses_strict_busy() {
+        let mut controller=Controller::new(MockTransport::default());
+        controller.initialize_fast().unwrap();
+        assert_eq!(controller.state(),ControllerState::Ready);
+        let events=&controller.transport().events;
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x22),Event::Data(vec![0xb1])]));
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x22),Event::Data(vec![0x91])]));
+        assert!(events.contains(&Event::BusyOptional));
+        let frame=[0xff;crate::display::FRAME_BYTES];
+        controller.refresh_fast_partial(&frame).unwrap();
+        let events=&controller.transport().events;
+        assert!(events.windows(2).any(|w|w==[Event::Command(0x22),Event::Data(vec![0xc7])]));
+        assert_eq!(events.iter().filter(|e|**e==Event::BusyCycle).count(),1);
     }
 
     #[test]
