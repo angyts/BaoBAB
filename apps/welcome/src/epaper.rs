@@ -546,9 +546,31 @@ mod tests {
         let events = &controller.transport().events;
         assert_eq!(events[0], Event::HardwareReset);
         assert_eq!(events[1], Event::Idle);
-        assert!(events.contains(&Event::Command(0x26)));
-        assert!(events.contains(&Event::Command(0x24)));
-        assert!(events.contains(&Event::Data(vec![0xf7])));
+        // Golden command trace from the working MicroPython init/full(base=True).
+        let window = [(0x44, vec![0,15]), (0x45, vec![0,0,249,0]),
+                      (0x4e, vec![0]), (0x4f, vec![0,0])];
+        let mut expected = vec![Event::HardwareReset, Event::Idle,
+                                Event::Command(0x12), Event::Idle];
+        fn pair(events: &mut Vec<Event>, command: u8, data: Vec<u8>) {
+            events.push(Event::Command(command));
+            events.push(Event::Data(data));
+        }
+        pair(&mut expected, 0x01, vec![249,0,0]);
+        pair(&mut expected, 0x11, vec![3]);
+        for (c,d) in &window { pair(&mut expected,*c,d.clone()); }
+        pair(&mut expected,0x3c,vec![5]);
+        pair(&mut expected,0x21,vec![0,128]);
+        pair(&mut expected,0x18,vec![128]);
+        expected.push(Event::Idle);
+        for plane in [0x24,0x26] {
+            for (c,d) in &window { pair(&mut expected,*c,d.clone()); }
+            pair(&mut expected,plane,frame.to_vec());
+        }
+        expected.push(Event::Idle);
+        expected.push(Event::RefreshCooldown);
+        pair(&mut expected,0x22,vec![0xf7]);
+        expected.extend([Event::Command(0x20),Event::BusyCycle,Event::RefreshRecorded]);
+        assert_eq!(events, &expected);
         assert_eq!(events.iter().filter(|e| **e == Event::BusyCycle).count(), 1);
     }
 
