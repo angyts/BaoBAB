@@ -523,6 +523,18 @@ mod tests {
     }
 
     #[test]
+    fn ghost_patterns_are_distinct_and_fit_landscape() {
+        let mut frames:Vec<Framebuffer>=Vec::new();
+        for index in 0..4 {
+            let mut frame=Framebuffer::default();
+            render_ghost_pattern(&TestFont,&mut frame,index);
+            assert_eq!(frame.as_bytes().len(),FRAME_BYTES);
+            frames.push(frame);
+        }
+        for pair in frames.windows(2) { assert_ne!(pair[0].as_bytes(),pair[1].as_bytes()); }
+    }
+
+    #[test]
     fn fps_result_screen_renders_average_and_maximum_values() {
         let mut frame=Framebuffer::default();
         render_fps_result(&TestFont,&mut frame,275,301);
