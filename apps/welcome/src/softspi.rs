@@ -17,10 +17,11 @@ pub trait SoftSpiIo {
     fn set_sck(&mut self, high: bool) -> Result<(), TransportError>;
     fn set_data_output(&mut self, high: bool) -> Result<(), TransportError>;
     fn set_reset(&mut self, high: bool) -> Result<(), TransportError>;
-    fn read_busy(&mut self) -> Result<bool, TransportError>;
+    /// Wait for the requested active-high BUSY level with a finite deadline.
+    /// Implementations should use a GPIO interrupt or scheduler-friendly wait;
+    /// do not spin for the entire e-paper refresh duration.
+    fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError>;
     fn delay_us(&mut self, us: u32);
-    fn now_us(&self) -> u64;
-    fn yield_now(&mut self);
 }
 
 pub struct SoftSpiTransport<I> {
@@ -99,19 +100,7 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
         }
     }
 
-    fn wait_for_busy_level(&mut self, expected: bool) -> Result<(), TransportError> {
-        let deadline = self.io.now_us().saturating_add(self.busy_timeout_us);
-        loop {
-            if self.io.read_busy()? == expected {
-                return Ok(());
-            }
-            if self.io.now_us() >= deadline {
-                return Err(TransportError::BusyTimeout);
-            }
-            self.io.delay_us(BUSY_POLL_INTERVAL_US);
-            self.io.yield_now();
-        }
-    }
+
 }
 
 impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
@@ -137,14 +126,15 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
 
     /// BUSY is active high. Internal initialization waits only for idle.
     fn wait_idle(&mut self) -> Result<(), TransportError> {
-        self.wait_for_busy_level(false)
+        self.io.wait_busy_level(false, self.busy_timeout_us)
     }
 
     /// A physical activation must assert BUSY and then release it. Merely
     /// observing idle before and after is not accepted as a completed refresh.
     fn wait_busy_cycle(&mut self) -> Result<(), TransportError> {
-        self.wait_for_busy_level(true)?;
-        self.wait_for_busy_level(false)
+        self.io.wait_busy_level(true, self.busy_timeout_us)
+            .map_err(|error| if error == TransportError::BusyTimeout { TransportError::ActivationNotObserved } else { error })?;
+        self.io.wait_busy_level(false, self.busy_timeout_us)
     }
 
     fn deep_sleep(&mut self) -> Result<(), TransportError> {
@@ -169,14 +159,13 @@ mod tests {
         Data(bool),
         Reset(bool),
         Delay(u32),
-        BusyRead(bool),
-        Yield,
+        BusyWait { high: bool, timeout_us: u64 },
     }
 
     struct MockIo {
         events: Vec<Event>,
         now: u64,
-        busy: Vec<bool>,
+        busy_results: Vec<Result<(), TransportError>>,
         busy_index: usize,
         fail_data_at: Option<usize>,
         data_count: usize,
@@ -187,7 +176,7 @@ mod tests {
             Self {
                 events: Vec::new(),
                 now: 0,
-                busy: vec![false, true, true, false],
+                busy_results: vec![Ok(()), Ok(())],
                 busy_index: 0,
                 fail_data_at: None,
                 data_count: 0,
@@ -221,21 +210,15 @@ mod tests {
             self.events.push(Event::Reset(high));
             Ok(())
         }
-        fn read_busy(&mut self) -> Result<bool, TransportError> {
-            let value = self.busy.get(self.busy_index).copied().unwrap_or(false);
+        fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError> {
+            self.events.push(Event::BusyWait { high, timeout_us });
+            let result = self.busy_results.get(self.busy_index).cloned().unwrap_or(Ok(()));
             self.busy_index += 1;
-            self.events.push(Event::BusyRead(value));
-            Ok(value)
+            result
         }
         fn delay_us(&mut self, us: u32) {
             self.now = self.now.saturating_add(us as u64);
             self.events.push(Event::Delay(us));
-        }
-        fn now_us(&self) -> u64 {
-            self.now
-        }
-        fn yield_now(&mut self) {
-            self.events.push(Event::Yield);
         }
     }
 
@@ -288,18 +271,20 @@ mod tests {
         let mut transport = SoftSpiTransport::new(MockIo::default());
         transport.wait_busy_cycle().unwrap();
         assert_eq!(
-            transport.io().events.iter().filter(|e| matches!(e, Event::BusyRead(_))).count(),
-            4
+            transport.io().events.iter().filter(|e| matches!(e, Event::BusyWait { .. })).count(),
+            2
         );
+        assert!(transport.io().events.contains(&Event::BusyWait { high: true, timeout_us: DEFAULT_BUSY_TIMEOUT_US }));
+        assert!(transport.io().events.contains(&Event::BusyWait { high: false, timeout_us: DEFAULT_BUSY_TIMEOUT_US }));
     }
 
     #[test]
     fn busy_timeout_is_bounded() {
         let mut io = MockIo::default();
-        io.busy = vec![false; 100];
+        io.busy_results = vec![Err(TransportError::BusyTimeout)];
         let mut transport = SoftSpiTransport::new(io);
         transport.set_busy_timeout_us(10).unwrap();
-        assert_eq!(transport.wait_busy_cycle(), Err(TransportError::BusyTimeout));
+        assert_eq!(transport.wait_busy_cycle(), Err(TransportError::ActivationNotObserved));
     }
 
     #[test]
