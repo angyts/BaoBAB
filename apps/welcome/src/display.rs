@@ -254,7 +254,7 @@ mod tests {
         assert!(fb.set_pixel(0, 0, Color::Black));
         assert_eq!(fb.pixel(0, 0), Some(Color::Black));
         assert_eq!(fb.pixel(1, 0), Some(Color::White));
-        let (nx, ny) = (0usize, NATIVE_HEIGHT - 1);
+        let ny = NATIVE_HEIGHT - 1;
         assert_eq!(fb.as_bytes()[ny * STRIDE], 0x7f);
     }
 
