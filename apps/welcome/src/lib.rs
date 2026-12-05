@@ -1,10 +1,10 @@
 #![no_std]
 
-#[cfg(test)]
-extern crate std;
-
 //! Hardware-independent diagnostic flow. The device adapter owns all I/O.
 //! No host command can mark a test as passed.
+
+#[cfg(test)]
+extern crate std;
 
 pub mod display;
 pub mod epaper;
