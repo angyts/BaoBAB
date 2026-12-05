@@ -129,3 +129,13 @@ Added seven mock tests for initial full refresh, unchanged no-op, partial update
 Owner confirms the latest `cargo test -p baobab-welcome` run completed successfully after the display-service orchestration was added. Exact test count/output was not included in the confirmation, so no count is recorded here. The passing result covers host-side logic and mocks only; it does not qualify the Xous transport or physical display path.
 
 Next phase: inspect the exact Xous checkout/revision and existing HAL/resource-manager services before writing hardware transport. The current physical panel wiring is PC2 bidirectional SDA, PC0 SCK, PC3 CS, PB2 DC, PB3 RESET and PB4 BUSY. Hardware SPI2 MOSI PC1 is incompatible with this wiring; the proven bench path was MicroPython SoftSPI. Investigate whether BIO can safely own PC2/PC0 timing and bidirectional turnaround, or whether a supported GPIO bit-bang transport is preferable. Do not assume an SPI2 mapping or write a driver until the existing Xous GPIO/BIO ownership model and the user's local uncommitted xous-core changes are inspected. No flashing or direct peripheral access from the Welcome app.
+
+
+## Xous transport source audit — 2026-12-05
+Inspected Xous Core at the revision recorded in the e-paper handoff: bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9. Detailed findings and proposed split transport are in [XOUS_DISPLAY_TRANSPORT.md](XOUS_DISPLAY_TRANSPORT.md).
+
+Key findings: Xous already has a BIO service, resource manager, BioResources/BioApi traits, FIFO handles with Drop, and examples demonstrating claim/init/configure/start/release. BIO resource claims should reserve a core, FIFOs and static pins; do not assume Core0/FIFO0 because the bio-lib README says baosec reserves them for TRNG. Current PC signals map consistently to BIO16/PC0, BIO18/PC2 and BIO19/PC3, so BIO is a plausible candidate for SCK, bidirectional SDA and CS. Keep PB2/DC, PB3/RESET and PB4/BUSY on the IOX/HAL path initially.
+
+Critical finding: inspected Xous source contains inconsistent PB-to-BIO mapping helpers (`bio_bit_to_port_and_pin` uses direct PB mapping, while `port_and_pin_to_bio_bit` and `Iox::set_bio_bit_from_port_and_pin` reverse PB bits; `set_ports_from_bio_bitmask` is direct). Do not map PB control pins to BIO until resolved against RTL and verified on board. Hardware SPI2 MOSI PC1 remains incompatible with current PC2 bidirectional wiring. BUSY waits must be bounded and scheduler-friendly, not tight application spin loops.
+
+No Xous source or firmware has been modified. Before writing the transport, inspect the user's exact local xous-core checkout and uncommitted work, pin ownership, audio/button/joystick conflicts, and local HAL/BIO API changes. Do not reset/clean the checkout or flash firmware.
