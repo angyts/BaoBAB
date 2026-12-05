@@ -11,7 +11,7 @@ mod gpio_spi;
 mod button_matrix;
 mod test_runner;
 
-use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
+use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
 use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
@@ -238,6 +238,256 @@ fn main() -> ! {
                     0 => current_page.next(),
                     1 => current_page.previous(),
                     _ => {
+                        reply_best_effort(message.sender, usize::MAX, 0 );
+                        continue;
+                    }
+                };
+                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    reply_best_effort(message.sender, 0, last_error_code << 24 );
+                    continue;
+                }
+                let active = display.as_mut().unwrap();
+                match active.present(&framebuffer, &mut scratch) {
+                    Ok(outcome) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-CONTROL] page refresh completed: {:?}", outcome);
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0 );
+                    }
+                    Err(error) => {
+                        last_error_code = display_error_code(error);
+                        log::error!("[WELCOME-CONTROL] page refresh failed: {:?}", error);
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24 );
+                    }
+                }
+            }
+            CONTROL_TEST_MENU => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    if let Err(reply_error) = xous::return_scalar2(message.sender, 0, last_error_code << 24) {
+                        log::warn!("[WELCOME-CONTROL] test-menu transport reply failed: {:?}", reply_error);
+                    }
+                    continue;
+                }
+                match test_runner::run_confirmed_test_menu(
+                    display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
+                    &font, &snapshot, current_page, &ticktimer,
+                ) {
+                    Ok(test_runner::TestMenuOutcome::TimedOut) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-TEST] confirmation timed out; no tests were run");
+                    }
+                    Ok(test_runner::TestMenuOutcome::Completed { average_fps_x100, maximum_fps_x100 }) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-TEST] full suite and animation completed; average={} max={} (x100 FPS)",
+                            average_fps_x100, maximum_fps_x100);
+                    }
+                    Err(error) => {
+                        last_error_code = display_error_code(error);
+                        log::error!("[WELCOME-TEST] confirmed test suite failed: {:?}", error);
+                    }
+                }
+                let state = controller_state_code(display.as_ref().unwrap().controller().state());
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] test-menu reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_BUTTON_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_button_test(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
+                        &font, &snapshot, current_page, &ticktimer,
+                    ) {
+                        Ok(()) => last_error_code = 0,
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-BUTTONS] test failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] button-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_ANIMATION_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_animation_benchmark(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, &ticktimer,
+                    ) {
+                        Ok((average, maximum)) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-FPS] benchmark complete: average={} max={} (x100 FPS)", average, maximum);
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-FPS] benchmark failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] animation-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_DISPLAY_TESTS => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_display_suite(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
+                        &font, &ticktimer, false,
+                    ) {
+                        Ok(_) => last_error_code = 0,
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-TEST] display suite failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] display-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_GHOST_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_ghost_test(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, &ticktimer,
+                    ) {
+                        Ok(()) => last_error_code = 0,
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-GHOST] test failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] ghost-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_SECURE_CLEAN => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    log::warn!("[WELCOME-CLEAN] explicit secure_clean requested; dummy display content only");
+                    match test_runner::run_secure_clean(display.as_mut().unwrap(), &mut framebuffer, &mut scratch) {
+                        Ok(()) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-CLEAN] SECURE CLEAN PASS: black/white F7, both RAM planes verified, host buffers zeroized, power-off complete");
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-CLEAN] SECURE CLEAN FAILED; service fault latched: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] secure-clean reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_FF_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_ff_test(
+                        display.as_mut().unwrap(), &framebuffer, &mut scratch, &ticktimer,
+                    ) {
+                        Ok(()) => last_error_code = 0,
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-FF] test failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] FF-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_FAST_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_fast_test(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, &ticktimer,
+                    ) {
+                        Ok(()) => last_error_code = 0,
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-FAST] test failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] fast-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_RAM_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_ram_test(
+                        display.as_mut().unwrap(), &framebuffer, &mut scratch, &ticktimer,
+                    ) {
+                        Ok(passed) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-RAM] {}/8 patterns passed", passed);
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-RAM] test failed: {:?}", error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] RAM-test reply failed: {:?}", reply_error);
+                }
+            }
+            CONTROL_SELFTEST => {
+                let test_id = match message.body.scalar_message() {
+                    Some(scalar) if scalar.arg1 <= 2 => scalar.arg1,
+                    _ => {
+                        if let Err(reply_error) = xous::return_scalar2(message.sender, usize::MAX, 0) {
+                            log::warn!("[WELCOME-CONTROL] invalid selftest reply failed: {:?}", reply_error);
+                        }
+                        continue;
+                    }
+                };
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                } else {
+                    match test_runner::run_visual_selftest(
+                        display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, test_id,
+                    ) {
+                        Ok(()) => {
+                            last_error_code = 0;
+                            log::info!("[WELCOME-SELFTEST] visual pattern {} completed", test_id);
+                        }
+                        Err(error) => {
+                            last_error_code = display_error_code(error);
+                            log::error!("[WELCOME-SELFTEST] visual pattern {} failed: {:?}", test_id, error);
+                        }
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
+                    log::warn!("[WELCOME-CONTROL] selftest reply failed: {:?}", reply_error);
+                }
+            }
+            _ => {
                 log::warn!("[WELCOME-CONTROL] unknown opcode {}", message.body.id());
                 reply_best_effort(message.sender, usize::MAX, 0 );
             }
