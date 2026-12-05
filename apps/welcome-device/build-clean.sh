@@ -129,15 +129,22 @@ cp "$XOUS_RELEASE_DIR/xous.uf2" "$CANDIDATE_DIR/xous.uf2"
 cp "$XOUS_RELEASE_DIR/apps.uf2" "$CANDIDATE_DIR/apps.uf2"
 
 echo "=== Verify both detached applications are in apps.uf2 ==="
-if ! strings "$CANDIDATE_DIR/apps.uf2" | grep -q "dabao-console"; then
+# Do not pipe strings directly into grep -q under set -o pipefail:
+# grep may exit early after a match, causing strings to receive SIGPIPE and
+# making a successful marker check look like a failure.
+MARKER_FILE="$(mktemp)"
+trap 'rm -f "$MARKER_FILE"' EXIT
+strings "$CANDIDATE_DIR/apps.uf2" > "$MARKER_FILE"
+
+if ! grep -F "dabao-console" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: dabao-console marker missing from combined apps.uf2" >&2
     exit 1
 fi
-if ! strings "$CANDIDATE_DIR/apps.uf2" | grep -q "baobab-welcome-device"; then
+if ! grep -F "baobab-welcome-device" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: baobab-welcome-device marker missing from combined apps.uf2" >&2
     exit 1
 fi
-strings "$CANDIDATE_DIR/apps.uf2" | grep -E "dabao-console|baobab-welcome-device" | sort -u
+grep -E "dabao-console|baobab-welcome-device" "$MARKER_FILE" | sort -u
 
 (
     cd "$APP_DIR"
