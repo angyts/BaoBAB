@@ -115,7 +115,7 @@ Build with Cargo feature `debug-boot` (enabled by `build-clean.sh` for Welcome a
 - [WELCOME-BOOT BIO 00..07] for BIO/IOX connection, resource grant, pin setup, BIO core, mapping, run state and FIFO handles.
 - [WELCOME-BOOT FAIL] for initialization or display failures.
 
-The application no longer panics merely because the BIO display transport cannot initialize. It logs the failure and remains resident, leaving the console available for inspection. The console itself is a separate process in the same detached image and continues to provide the USB serial REPL.
+The application no longer panics merely because the BIO display transport cannot initialize. It registers its control endpoint before attempting hardware setup, logs the failure, and remains resident. The console can still query status; an explicit `epaper retry` or `app start welcome` attempts to reacquire BIO/IOX resources and initialize the display again. The console itself is a separate process in the same detached image and continues to provide the USB serial REPL.
 
 The Xous log service is initialized before Welcome's structured boot messages. Use the console's USB serial connection to inspect the boot output. The console remains the recovery interface even when the e-paper is blank.
 
