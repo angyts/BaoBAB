@@ -65,8 +65,8 @@ pub fn run_animation_benchmark(
     log::info!("[WELCOME-FPS] frames={} total_ms={} average_fps_x100={} max_observed_fps_x100={}",
         completed, elapsed_total, average_x100, maximum_x100);
     render_fps_result(font, framebuffer, average_x100, maximum_x100);
-    let result = display.present(framebuffer, scratch)?;
-    log::info!("[WELCOME-FPS] result screen present={:?}; leaving panel awake for next test", result);
+    let result = display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-FPS] result screen D7 present={:?}; partial budget reset and panel left awake", result);
     Ok((average_x100, maximum_x100))
 }
 
@@ -303,8 +303,8 @@ pub fn run_button_test(
     }
     matrix.release();
     render_system_info(snapshot, page, font, framebuffer);
-    let outcome = display.present(framebuffer, scratch)?;
-    log::info!("[WELCOME-BUTTONS] test ended; information page restored: {:?}", outcome);
+    let outcome = display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-BUTTONS] test ended; information page restored with D7: {:?}", outcome);
     Ok(())
 }
 
@@ -381,6 +381,7 @@ pub fn run_fast_test(
     render_walking_bird(font, framebuffer, 90, 0);
     let started = timer.elapsed_ms();
     display.controller_mut().refresh_fast_partial(framebuffer.as_bytes()).map_err(DisplayServiceError::Controller)?;
+    display.commit_external_partial(framebuffer)?;
     log::info!("[WELCOME-FAST] C7 full-frame partial elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
     Ok(())
 }
