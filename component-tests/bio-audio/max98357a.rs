@@ -56,6 +56,17 @@ pub struct PlaybackConfig {
     pub channels: Channels,
 }
 
+/// Raw values received from a caller before converting to the driver's
+/// explicitly advertised capability set. This makes unsupported values
+/// representable and rejectable rather than relying on an enum that cannot
+/// express invalid input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawPlaybackConfig {
+    pub format_bits: u8,
+    pub sample_rate_hz: u32,
+    pub channels: u8,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
     Start,
@@ -107,16 +118,35 @@ impl<I: CodecIo> Max98357a<I> {
         Ok(Self { io, sdmode_delay_ms, sdmode_switch: false })
     }
 
-    /// Validate exactly the formats, discrete rates and channel counts
-    /// advertised by the supplied Linux DAI driver.
-    pub const fn supports(config: PlaybackConfig) -> bool {
-        match (config.format, config.rate, config.channels) {
-            (PcmFormat::S16 | PcmFormat::S24 | PcmFormat::S32,
-             SampleRate::Hz8000 | SampleRate::Hz16000 | SampleRate::Hz32000
-             | SampleRate::Hz44100 | SampleRate::Hz48000 | SampleRate::Hz88200
-             | SampleRate::Hz96000,
-             Channels::Mono | Channels::Stereo) => true,
-        }
+    /// Validate the typed configuration. Its enums already restrict values
+    /// to the exact capabilities advertised by the supplied Linux DAI driver.
+    pub const fn supports(_config: PlaybackConfig) -> bool { true }
+
+    /// Validate untrusted/raw caller values against the exact advertised sets.
+    /// Linux advertises S16/S24/S32, seven discrete rates, and 1–2 channels.
+    pub fn validate_raw(config: RawPlaybackConfig) -> Result<PlaybackConfig, CodecError<I::Error>> {
+        let format = match config.format_bits {
+            16 => PcmFormat::S16,
+            24 => PcmFormat::S24,
+            32 => PcmFormat::S32,
+            _ => return Err(CodecError::UnsupportedConfiguration),
+        };
+        let rate = match config.sample_rate_hz {
+            8_000 => SampleRate::Hz8000,
+            16_000 => SampleRate::Hz16000,
+            32_000 => SampleRate::Hz32000,
+            44_100 => SampleRate::Hz44100,
+            48_000 => SampleRate::Hz48000,
+            88_200 => SampleRate::Hz88200,
+            96_000 => SampleRate::Hz96000,
+            _ => return Err(CodecError::UnsupportedConfiguration),
+        };
+        let channels = match config.channels {
+            1 => Channels::Mono,
+            2 => Channels::Stereo,
+            _ => return Err(CodecError::UnsupportedConfiguration),
+        };
+        Ok(PlaybackConfig { format, rate, channels })
     }
 
     pub fn validate(config: PlaybackConfig) -> Result<(), CodecError<I::Error>> {
@@ -263,17 +293,34 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_advertised_rates_and_formats_and_channel_counts() {
-        let rates = [SampleRate::Hz8000, SampleRate::Hz16000, SampleRate::Hz32000,
-                     SampleRate::Hz44100, SampleRate::Hz48000, SampleRate::Hz88200,
-                     SampleRate::Hz96000];
-        for format in [PcmFormat::S16, PcmFormat::S24, PcmFormat::S32] {
-            for rate in rates {
-                for channels in [Channels::Mono, Channels::Stereo] {
-                    assert!(Max98357a::<MockIo>::supports(config(format, rate, channels)));
+    fn accepts_all_advertised_formats_rates_and_channel_counts() {
+        for format_bits in [16, 24, 32] {
+            for sample_rate_hz in [8_000, 16_000, 32_000, 44_100, 48_000, 88_200, 96_000] {
+                for channels in [1, 2] {
+                    assert!(Max98357a::<MockIo>::validate_raw(RawPlaybackConfig {
+                        format_bits, sample_rate_hz, channels
+                    }).is_ok());
                 }
             }
         }
-        assert_eq!(SampleRate::Hz48000.hz(), 48_000);
+    }
+
+    #[test]
+    fn rejects_unadvertised_rates_formats_and_channel_counts() {
+        for sample_rate_hz in [11_025, 12_000, 22_050, 24_000, 64_000] {
+            assert_eq!(Max98357a::<MockIo>::validate_raw(RawPlaybackConfig {
+                format_bits: 16, sample_rate_hz, channels: 2
+            }), Err(CodecError::UnsupportedConfiguration));
+        }
+        for format_bits in [8, 20, 24 + 1, 64] {
+            assert_eq!(Max98357a::<MockIo>::validate_raw(RawPlaybackConfig {
+                format_bits, sample_rate_hz: 48_000, channels: 2
+            }), Err(CodecError::UnsupportedConfiguration));
+        }
+        for channels in [0, 3, 8] {
+            assert_eq!(Max98357a::<MockIo>::validate_raw(RawPlaybackConfig {
+                format_bits: 16, sample_rate_hz: 48_000, channels
+            }), Err(CodecError::UnsupportedConfiguration));
+        }
     }
 }
