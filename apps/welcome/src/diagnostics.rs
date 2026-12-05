@@ -42,6 +42,7 @@ pub enum TestId {
     CpuControlFlow = 29,
     SramWalkingBits = 30,
     BioResourceRelease = 31,
+    EpaperRamReadback = 32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -391,10 +392,10 @@ mod tests {
             TestId::SecurityStatusReadOnly, TestId::FirmwareIdentity, TestId::Buttons,
             TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
             TestId::UsbRoundTrip, TestId::Rtc, TestId::CpuControlFlow,
-            TestId::SramWalkingBits, TestId::BioResourceRelease,
+            TestId::SramWalkingBits, TestId::BioResourceRelease, TestId::EpaperRamReadback,
         ];
         for id in ids { report.begin(id).unwrap(); }
         assert_eq!(report.len(), MAX_TEST_RECORDS);
-        assert_eq!(report.begin(TestId::Buttons), Err(ReportError::Full));
+        assert_eq!(report.begin(TestId::EpaperRamReadback), Err(ReportError::Full));
     }
 }
