@@ -9,13 +9,13 @@
 
 mod bio_spi;
 
-use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
+use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
 use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_system_info, GlyphBitmap, GlyphSource, TextStyle,
+    render_panel_smoke_pattern, render_system_info, GlyphBitmap, GlyphSource, TextStyle,
 };
 use baobab_welcome::system_info::SystemInfoPage;
 use bio_spi::BioSpiIo;
@@ -25,6 +25,7 @@ use ticktimer::Ticktimer;
 const WELCOME_CONTROL_SERVER: &str = "_BaoBaB Welcome Control_";
 const CONTROL_STATUS: usize = 1;
 const CONTROL_ACTIVATE: usize = 2;
+const CONTROL_SELFTEST: usize = 3;
 
 struct BlitstrGlyphs;
 
@@ -185,6 +186,9 @@ fn main() -> ! {
             }
             CONTROL_ACTIVATE => {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
+                // Restore the normal Welcome page when explicitly launched
+                // after a diagnostic pattern or a previous display fault.
+                render_system_info(&snapshot, SystemInfoPage::Device, &font, &mut framebuffer);
                 let result = if display.controller().state() == ControllerState::Fault {
                     display.recover(&framebuffer)
                 } else {
@@ -219,6 +223,65 @@ fn main() -> ! {
                             packed,
                         )
                         .expect("Could not return Welcome activation error");
+                    }
+                }
+            }
+            CONTROL_SELFTEST => {
+                let scalar = message.body.scalar_message().expect("e-paper selftest expects scalar arguments");
+                match scalar.arg1 {
+                    0 => {
+                        log::warn!("[WELCOME-SELFTEST] explicit full-white F7 test requested");
+                        framebuffer.clear(Color::White);
+                    }
+                    1 => {
+                        log::warn!("[WELCOME-SELFTEST] explicit full-black F7 test requested");
+                        framebuffer.clear(Color::Black);
+                    }
+                    2 => {
+                        log::warn!("[WELCOME-SELFTEST] explicit Hello World/rectangle/diagonal F7 test requested");
+                        render_panel_smoke_pattern(&font, &mut framebuffer);
+                    }
+                    _ => {
+                        xous::return_scalar2(message.sender, usize::MAX, 0)
+                            .expect("Could not return invalid selftest request");
+                        continue;
+                    }
+                }
+                display.invalidate();
+                let result = if display.controller().state() == ControllerState::Fault {
+                    display.recover(&framebuffer)
+                } else {
+                    display.present(&framebuffer, &mut scratch)
+                };
+                match result {
+                    Ok(outcome) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-SELFTEST] full-frame test refresh completed: {:?}", outcome);
+                        xous::return_scalar2(
+                            message.sender,
+                            controller_state_code(display.controller().state()),
+                            0,
+                        )
+                        .expect("Could not return e-paper selftest result");
+                    }
+                    Err(error) => {
+                        last_error_code = display_error_code(error);
+                        log::error!("[WELCOME-SELFTEST] full-frame test refresh failed: {:?}", error);
+                        let (busy_high, tx_level, rx_level) = display
+                            .controller()
+                            .transport()
+                            .io()
+                            .diagnostics();
+                        let packed = (busy_high as usize)
+                            | ((tx_level as usize) << 8)
+                            | ((rx_level as usize) << 16)
+                            | ((last_error_code & 0xff) << 24);
+                        xous::return_scalar2(
+                            message.sender,
+                            controller_state_code(display.controller().state()),
+                            packed,
+                        )
+                        .expect("Could not return e-paper selftest error");
                     }
                 }
             }
