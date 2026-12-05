@@ -18,6 +18,7 @@ XOUS = Path(sys.argv[1]).resolve()
 CONSOLE = XOUS / "apps-dabao/dabao-console"
 CMDS = CONSOLE / "src/cmds.rs"
 MAIN = CONSOLE / "src/main.rs"
+MANIFEST = CONSOLE / "Cargo.toml"
 
 OVERLAY_FILES = [
     ("cmds/app.rs", "src/cmds/app.rs"),
@@ -31,6 +32,7 @@ OVERLAY_FILES = [
 EXPECTED_STATUS = {
     "apps-dabao/dabao-console/src/cmds.rs",
     "apps-dabao/dabao-console/src/main.rs",
+    "apps-dabao/dabao-console/Cargo.toml",
     "apps-dabao/dabao-console/src/cmds/app.rs",
     "apps-dabao/dabao-console/src/cmds/epaper.rs",
     "apps-dabao/dabao-console/src/cmds/buttons.rs",
@@ -67,6 +69,8 @@ def verify_overlay():
         raise SystemExit("Console overlay marker is missing.")
     if "BAOBAB_CONSOLE_BOOT" not in MAIN.read_text():
         raise SystemExit("Console boot logging marker is missing.")
+    if 'debug-boot = []' not in MANIFEST.read_text():
+        raise SystemExit("Console debug-boot feature is missing.")
     for source, target in OVERLAY_FILES:
         expected = (HERE / source).read_bytes()
         actual = (CONSOLE / target).read_bytes()
@@ -186,8 +190,22 @@ def apply_overlay():
         "    // idle the main thread, all children are spawned",
         1,
     )
+    main = main.replace(
+        '    log::set_max_level(log::LevelFilter::Debug);',
+        '    #[cfg(feature = "debug-boot")]\n    log::set_max_level(log::LevelFilter::Debug);\n'
+        '    #[cfg(not(feature = "debug-boot"))]\n'
+        '    log::set_max_level(log::LevelFilter::Info);',
+        1,
+    )
     main = "// BAOBAB_CONSOLE_BOOT_V1\n" + main
     MAIN.write_text(main)
+
+    manifest = MANIFEST.read_text()
+    default_line = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
+    if default_line not in manifest:
+        raise SystemExit("Pinned console Cargo.toml feature table differs from expected upstream source.")
+    manifest = manifest.replace(default_line, default_line + '\\ndebug-boot = []', 1)
+    MANIFEST.write_text(manifest)
 
     verify_overlay()
     print("Applied BaoBAB console diagnostics overlay.")
