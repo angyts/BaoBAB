@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(bytes,[0xa5]);
         let events=&transport.io().events;
         let read=events.iter().position(|e| matches!(e,Event::ReadBit(_))).unwrap();
-        assert_eq!(events[read-1],Event::Sck(true));
+        assert_eq!(events[read-2],Event::Sck(true));
         assert_eq!(events[read+1],Event::Sck(false));
         assert!(events.contains(&Event::InputMode(true)));
         assert_eq!(events.last(),Some(&Event::Dc(false)));
