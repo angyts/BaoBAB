@@ -291,6 +291,26 @@ fn draw_hline(frame: &mut Framebuffer, y: i32, x0: i32, x1: i32, color: Color) {
 }
 
 
+/// Four alternating filled/outline patterns used to inspect partial-refresh
+/// ghosting. These are diagnostic images, not a claim of endurance qualification.
+pub fn render_ghost_pattern<F: GlyphSource>(font:&F,frame:&mut Framebuffer,index:u8) {
+    frame.clear(Color::White);
+    draw_text(frame,font,8,5,"GHOST TEST",TextStyle::Friendly,2);
+    let mut digits=[0u8;4];
+    draw_text(frame,font,214,5,decimal_u32(index as u32,&mut digits),TextStyle::Monospace,1);
+    for i in 0..6 {
+        let x=8+i*40;
+        if (i+index as i32)&1==0 {
+            frame.fill_rect(x,35,34,75,Color::Black);
+        } else {
+            frame.fill_rect(x,35,34,1,Color::Black);
+            frame.fill_rect(x,109,34,1,Color::Black);
+            frame.fill_rect(x,35,1,75,Color::Black);
+            frame.fill_rect(x+33,35,1,75,Color::Black);
+        }
+    }
+}
+
 /// Render the explicit nine-button matrix diagnostic. Bit order matches the
 /// qualified row-major scanner: Right, Down, Up, Select, Left, UL, UR, LL, LR.
 pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, pressed:u16, ambiguous:bool) {
