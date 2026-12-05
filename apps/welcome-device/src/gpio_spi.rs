@@ -62,7 +62,10 @@ impl SoftSpiIo for GpioSpiIo {
     fn set_data_output(&mut self,v:bool)->Result<(),TransportError>{self.put(IoxPort::PC,2,v);Ok(())}
     fn set_reset(&mut self,v:bool)->Result<(),TransportError>{self.put(IoxPort::PB,3,v);Ok(())}
     fn delay_us(&mut self,us:u32){
-        if us!=0 {let _=self.timer.sleep_ms(((us as usize)+999)/1000);}
+        // Xous Ticktimer has millisecond granularity. Sub-ms edge spacing is
+        // provided by synchronous IOX IPC latency; never round each SPI edge
+        // up to a 1ms sleep. Preserve explicit reset/settle/sleep delays.
+        if us>=1000 {let _=self.timer.sleep_ms((us as usize)/1000);}
     }
     fn wait_busy_level(&mut self,high:bool,timeout_us:u64)->Result<(),TransportError>{
         let start=self.timer.elapsed_ms();
