@@ -48,3 +48,34 @@ The physical e-paper panel is **landscape: 250 pixels wide × 122 pixels high** 
 - Use the Patrick Hand typeface for friendly labels and instructions; use a legible monospaced face for exact firmware hashes, addresses, cryptographic identifiers and other security-critical values.
 - Keep essential controls and status visible within the 250×122 bounds. Do not scale a portrait mockup onto the device.
 - Validate all typography, contrast, clipping and refresh behaviour on the actual e-paper panel. The host renderer is not physical qualification.
+
+
+
+## Device display orientation and layout (authoritative)
+
+The physical e-paper UI is **landscape / horizontal**, logical **250 × 122 pixels**. It must never be designed as a portrait 122 × 250 application screen.
+
+The controller's native RAM geometry is 122 × 250, stored as 16 bytes per native row (4000 bytes total). The rendering API deliberately maps the landscape 250 × 122 user coordinate system onto that native controller orientation using a 90-degree rotation. This is a storage/controller detail, not a reason to rotate the UI into portrait.
+
+Layout rules:
+- Device screen: landscape 250 × 122, monochrome 1-bit.
+- Companion client: portrait layout.
+- Use short horizontal compositions: mascot/illustration, concise heading, compact progress/status, and a clear bottom action area.
+- Keep labels and buttons readable at the actual 250 × 122 resolution; do not scale a desktop/mobile layout down blindly.
+- Patrick Hand is the friendly UI font; exact addresses, hashes, firmware identifiers and numeric diagnostic values use a legible monospaced face.
+- Use the display framebuffer's landscape coordinates and tested rotation mapping. Do not change the controller's native byte layout to force a landscape framebuffer.
+- Physical e-paper acceptance must separately verify orientation, clipping, edges and text legibility.
+
+## Silicon diagnostics — required, not optional
+
+The Welcome integrity/“Know your roots” stage includes the silicon inventory in [SILICON_SELF_TEST_PLAN.md](SILICON_SELF_TEST_PLAN.md), subject to APIs and resources actually exposed by the selected Xous build:
+
+- CPU arithmetic/control flow and scheduler/IPC smoke tests.
+- Bounded allocated-SRAM scratch tests and read-only RRAM/build evidence.
+- TRNG availability, documented health/status and bounded output handling. Statistical smoke tests are anomaly detection only, not entropy certification.
+- Cryptographic known-answer tests for supported hash, HMAC, AES, public-key/ECC and modular arithmetic operations, using public test vectors and disposable test keys only. Test only algorithms for which a supported driver exists.
+- Four BIO cores and four FIFO queues as separate resources, using the resource manager.
+- Peripheral uDMA, BIO BDMA and SCE DMA as distinct paths, only where supported.
+- Read-only security/firmware identity and peripheral presence.
+
+A test must report UNAVAILABLE when the hardware/API/driver is absent. Do not silently omit TRNG or crypto from the report, and never claim a test passed because a register block exists. Never export entropy state, seeds, private keys, production key slots or unrestricted memory. These tests are part of the intended MVP report, even if some are initially UNAVAILABLE.
