@@ -128,3 +128,6 @@ The console is mandatory in every development image. Welcome must not be package
 
 ## 10. Debug boot checkpoints
 The Welcome debug-boot Cargo feature enables verbose ordered log checkpoints for startup, BIO resource acquisition, IOX setup, BIO initialization, FIFO handles, framebuffer rendering and display refresh. On display transport initialization failure, Welcome logs the error and remains resident rather than crashing. The USB serial console is a separate detached process and remains available for diagnosis. The candidate build script enables this feature and checks the combined app image before producing a candidate.
+
+### Correction to multi-app detached packaging
+The pinned xtask Dabao builder does not currently pass BinaryFile cratespecs into create_detached_image, even though its parser recognizes them. The BaoBAB clean build script therefore builds dabao-console with cargo xtask dabao dabao-console, then uses the exact upstream xous-create-detached-app tool with two --inif ELF arguments (console and Welcome), and signs the combined detached image using xous-sign-image. This detail is documented in apps/welcome-device/README.md. Both app markers are mandatory before candidate acceptance.
