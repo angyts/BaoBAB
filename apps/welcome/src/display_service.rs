@@ -2,7 +2,7 @@
 //! mockable e-paper controller. This module contains no Xous hardware access.
 
 use crate::display::{FrameTracker, Framebuffer, FRAME_BYTES};
-use crate::epaper::{Controller, ControllerError, ControllerState, Transport};
+use crate::epaper::{Controller, ControllerError, ControllerState, Transport, MAX_CONSECUTIVE_PARTIAL_UPDATES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresentOutcome {
@@ -66,7 +66,9 @@ impl<T: Transport> DisplayService<T> {
             return Err(DisplayServiceError::ScratchTooSmall);
         }
 
-        if self.tracker.needs_full_refresh() {
+        if self.tracker.needs_full_refresh()
+            || self.controller.partial_updates_since_full() >= MAX_CONSECUTIVE_PARTIAL_UPDATES
+        {
             let result = match self.controller.state() {
                 ControllerState::Uninitialized | ControllerState::Sleeping => {
                     self.controller.initialize_and_refresh(frame.as_bytes())
