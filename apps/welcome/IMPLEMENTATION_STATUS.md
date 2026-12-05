@@ -151,7 +151,7 @@ The report inventory now has 47 distinct IDs, including TRNG availability, bound
 
 
 ### Duplicate diagnostic ID correction — 2026-12-05
-A host build caught a duplicate enum variant: `CryptoAesKat` was already ID 8 and had accidentally been appended again as ID 44. Removed the second declaration and retained ID 8 for compatibility. Audited all 47 remaining `TestId` names and discriminants: no duplicates. The capacity test inventory array still needs to be aligned with the enum (it must list each of the 47 IDs once) before the next run. Current count is 47 distinct variants, not 48.
+A host build caught a duplicate enum variant: `CryptoAesKat` was already ID 8 and had accidentally been appended again as ID 44. Removed the second declaration and retained ID 8 for compatibility. Audited all 47 remaining `TestId` names and discriminants: no duplicates. The capacity test inventory array was subsequently aligned with the enum and now checks all 47 IDs exactly once. Current count is 47 distinct variants, not 48.
 
 
 
