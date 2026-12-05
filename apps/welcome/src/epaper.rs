@@ -715,6 +715,19 @@ mod tests {
     }
 
     #[test]
+    fn full_screen_d7_resets_partial_update_budget() {
+        let frame=[0xff;crate::display::FRAME_BYTES];
+        let mut controller=Controller::new(MockTransport::default());
+        controller.mark_base_ready().unwrap();
+        for _ in 0..3 { controller.refresh_fast_partial(&frame).unwrap(); }
+        assert_eq!(controller.partial_updates_since_full(),3);
+        controller.refresh_fast_full_with_temperature_override(&frame).unwrap();
+        assert_eq!(controller.partial_updates_since_full(),0);
+        assert!(controller.transport().events.windows(2).any(|w|
+            w==[Event::Command(0x22),Event::Data(vec![0xd7])]));
+    }
+
+    #[test]
     fn ram_plane_verification_discards_dummy_byte_and_checks_all_bytes() {
         let pattern=vec![0xa5;crate::display::FRAME_BYTES];
         let mut controller=Controller::new(MockTransport::default());
