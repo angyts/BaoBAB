@@ -31,6 +31,7 @@ const CONTROL_PAGE: usize = 4;
 const CONTROL_BUTTON_TEST: usize = 5;
 const CONTROL_ANIMATION_TEST: usize = 6;
 const CONTROL_DISPLAY_TESTS: usize = 7;
+const CONTROL_RAM_TEST: usize = 8;
 
 struct BlitstrGlyphs;
 
@@ -434,6 +435,58 @@ fn main() -> ! {
                 log::info!("[WELCOME-TEST] display suite finished success={}",!failed);
                 xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
                     .expect("Could not return display-test result");
+            }
+            CONTROL_RAM_TEST => {
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return RAM-test transport error");
+                    continue;
+                }
+                log::warn!("[WELCOME-RAM] explicit RAM test requested; display will not refresh");
+                let active=display.as_mut().unwrap();
+                let mut readback=[0u8; FRAME_BYTES+1];
+                let mut passed=0usize;
+                let mut failed=false;
+                for plane in 0..2u8 {
+                    for pattern_id in 0..4u8 {
+                        for (index,byte) in scratch.iter_mut().enumerate() {
+                            *byte=match pattern_id {
+                                0=>0x00,
+                                1=>0xff,
+                                2=>if index&1==0 {0xaa}else{0x55},
+                                _=>index as u8,
+                            };
+                        }
+                        let started=ticktimer.elapsed_ms();
+                        match active.controller_mut().verify_ram_plane(plane,&scratch,&mut readback) {
+                            Ok(())=>{
+                                passed+=1;
+                                log::info!("[WELCOME-RAM] plane={} pattern={} PASS elapsed_ms={}",
+                                    plane,pattern_id,ticktimer.elapsed_ms().saturating_sub(started));
+                            }
+                            Err(error)=>{
+                                failed=true;
+                                log::error!("[WELCOME-RAM] plane={} pattern={} FAIL: {:?}",plane,pattern_id,error);
+                                break;
+                            }
+                        }
+                    }
+                    if failed {break;}
+                }
+                if !failed {
+                    for plane in 0..2u8 {
+                        if let Err(error)=active.controller_mut().verify_ram_plane(plane,framebuffer.as_bytes(),&mut readback) {
+                            failed=true;
+                            log::error!("[WELCOME-RAM] restore plane={} FAILED: {:?}",plane,error);
+                            break;
+                        }
+                    }
+                }
+                last_error_code=if failed {9}else{0};
+                log::info!("[WELCOME-RAM] result {}/8 patterns; framebuffer restored={}",passed,!failed);
+                xous::return_scalar2(message.sender,controller_state_code(active.controller().state()),last_error_code)
+                    .expect("Could not return RAM-test result");
             }
             CONTROL_SELFTEST => {
                 let scalar = message.body.scalar_message().expect("e-paper selftest expects scalar arguments");
