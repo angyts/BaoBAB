@@ -63,6 +63,25 @@ impl GlyphSource for BlitstrGlyphs {
     }
 }
 
+type WelcomeDisplay = DisplayService<SoftSpiTransport<BioSpiIo>>;
+
+/// Construct the display owner on demand. Keeping this retryable is important:
+/// if BIO resources are temporarily unavailable, the console must still be
+/// able to query Welcome and explicitly retry after the conflict is resolved.
+fn create_display() -> Result<WelcomeDisplay, TransportError> {
+    let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
+    let io = BioSpiIo::new(ticktimer)?;
+    Ok(DisplayService::new(SoftSpiTransport::new(io)))
+}
+
+fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
+    if display.is_none() {
+        log::info!("[WELCOME-CONTROL] creating BIO-backed display transport on explicit request");
+        *display = Some(create_display()?);
+    }
+    Ok(())
+}
+
 fn main() -> ! {
     // The console is a separate detached app in the same image. Welcome logs
     // go through the shared Xous log service and must never own the USB console.
@@ -103,24 +122,13 @@ fn main() -> ! {
     snapshot.silicon_revision = InfoField::unknown();
     snapshot.signature_status = InfoField::unavailable();
 
-    #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 03] requesting BIO/IOX display resources");
-    log::info!("[WELCOME] Initialising BIO-backed e-paper transport");
-    let io = match BioSpiIo::new(Ticktimer::new().expect("Ticktimer unavailable")) {
-        Ok(io) => io,
-        Err(error) => {
-            log::error!("[WELCOME-BOOT FAIL] e-paper transport initialisation failed: {:?}", error);
-            // Keep Welcome alive so the console can inspect logs and the user
-            // can recover without a crash/restart loop.
-            loop { ticktimer.sleep_ms(1_000).ok(); }
-        }
-    };
-    #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 04] BIO/IOX transport ready");
-    let transport = SoftSpiTransport::new(io);
-    let mut display = DisplayService::new(transport);
-    #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 05] display controller state machine created");
+    // Register the control endpoint before acquiring display hardware. If
+    // BIO/IOX setup fails, the console can still query status and retry.
+    let xns = xous_names::XousNames::new().expect("Xous names unavailable");
+    let control_sid = xns
+        .register_name(WELCOME_CONTROL_SERVER, None)
+        .expect("Could not register Welcome control server");
+    log::info!("[WELCOME] Control server registered: {}", WELCOME_CONTROL_SERVER);
 
     let mut framebuffer = Framebuffer::default();
     let font = BlitstrGlyphs;
@@ -133,30 +141,39 @@ fn main() -> ! {
         &mut framebuffer,
     );
     let mut scratch = [0u8; FRAME_BYTES];
+    let mut display: Option<WelcomeDisplay> = None;
+    let mut last_error_code = 0usize;
 
     #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 07] framebuffer ready; beginning initial full refresh");
-    let mut last_error_code = 0usize;
-    match display.present(&framebuffer, &mut scratch) {
-        Ok(outcome) => {
-            log::info!("[WELCOME] System Information render completed: {:?}, page {:?}", outcome, summary.page);
+    log::debug!("[WELCOME-BOOT 03] requesting BIO/IOX display resources");
+    log::info!("[WELCOME] Initialising BIO-backed e-paper transport");
+    match create_display() {
+        Ok(new_display) => {
+            display = Some(new_display);
             #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 08] initial display present returned success");
+            log::debug!("[WELCOME-BOOT 04] BIO/IOX transport ready");
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-BOOT 05] display controller state machine created");
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-BOOT 07] framebuffer ready; beginning initial full refresh");
+            match display.as_mut().unwrap().present(&framebuffer, &mut scratch) {
+                Ok(outcome) => {
+                    log::info!("[WELCOME] System Information render completed: {:?}, page {:?}", outcome, summary.page);
+                    #[cfg(feature = "debug-boot")]
+                    log::debug!("[WELCOME-BOOT 08] initial display present returned success");
+                }
+                Err(error) => {
+                    last_error_code = display_error_code(error);
+                    log::error!("[WELCOME-BOOT FAIL] initial e-paper present failed: {:?}", error);
+                }
+            }
         }
         Err(error) => {
-            last_error_code = display_error_code(error);
-            log::error!("[WELCOME-BOOT FAIL] initial e-paper present failed: {:?}", error);
+            last_error_code = transport_error_code(error);
+            log::error!("[WELCOME-BOOT FAIL] e-paper transport initialisation failed: {:?}", error);
+            log::warn!("[WELCOME] control endpoint remains available; use 'epaper retry' after resolving the resource conflict");
         }
     }
-
-    // A small control endpoint lets the retained console inspect the display
-    // and explicitly request a retry/activation. The console never drives
-    // display pins or BIO resources itself.
-    let xns = xous_names::XousNames::new().expect("Xous names unavailable");
-    let control_sid = xns
-        .register_name(WELCOME_CONTROL_SERVER, None)
-        .expect("Could not register Welcome control server");
-    log::info!("[WELCOME] Control server registered: {}", WELCOME_CONTROL_SERVER);
     log::info!("[WELCOME] Startup sequence finished; entering control loop");
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 09] application remains resident; console remains available");
@@ -167,19 +184,20 @@ fn main() -> ! {
         let message = xous::receive_message(control_sid).expect("Welcome control receive failed");
         match message.body.id() {
             CONTROL_STATUS => {
-                let state = controller_state_code(display.controller().state());
-                let (busy_high, tx_level, rx_level) = display
-                    .controller()
-                    .transport()
-                    .io()
-                    .diagnostics();
+                let (state, busy_high, tx_level, rx_level) = match display.as_ref() {
+                    Some(display) => {
+                        let (busy, tx, rx) = display.controller().transport().io().diagnostics();
+                        (controller_state_code(display.controller().state()), busy, tx, rx)
+                    }
+                    None => (0, false, 0, 0),
+                };
                 let packed = (busy_high as usize)
                     | ((tx_level as usize) << 8)
                     | ((rx_level as usize) << 16)
                     | ((last_error_code & 0xff) << 24);
                 log::info!(
-                    "[WELCOME-CONTROL] status state={} busy={} tx_fifo={} rx_fifo={} last_error={}",
-                    state, busy_high, tx_level, rx_level, last_error_code
+                    "[WELCOME-CONTROL] status state={} display_present={} busy={} tx_fifo={} rx_fifo={} last_error={}",
+                    state, display.is_some(), busy_high, tx_level, rx_level, last_error_code
                 );
                 xous::return_scalar2(message.sender, state, packed)
                     .expect("Could not return Welcome status");
@@ -189,10 +207,18 @@ fn main() -> ! {
                 // Restore the normal Welcome page when explicitly launched
                 // after a diagnostic pattern or a previous display fault.
                 render_system_info(&snapshot, SystemInfoPage::Device, &font, &mut framebuffer);
-                let result = if display.controller().state() == ControllerState::Fault {
-                    display.recover(&framebuffer)
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    log::error!("[WELCOME-CONTROL] display transport retry failed: {:?}", error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return Welcome transport retry error");
+                    continue;
+                }
+                let active = display.as_mut().unwrap();
+                let result = if active.controller().state() == ControllerState::Fault {
+                    active.recover(&framebuffer)
                 } else {
-                    display.present(&framebuffer, &mut scratch)
+                    active.present(&framebuffer, &mut scratch)
                 };
                 match result {
                     Ok(outcome) => {
@@ -200,7 +226,7 @@ fn main() -> ! {
                         log::info!("[WELCOME-CONTROL] activation completed: {:?}", outcome);
                         xous::return_scalar2(
                             message.sender,
-                            controller_state_code(display.controller().state()),
+                            controller_state_code(active.controller().state()),
                             0,
                         )
                         .expect("Could not return Welcome activation result");
@@ -208,18 +234,15 @@ fn main() -> ! {
                     Err(error) => {
                         last_error_code = display_error_code(error);
                         log::error!("[WELCOME-CONTROL] activation failed: {:?}", error);
-                        let (busy_high, tx_level, rx_level) = display
-                            .controller()
-                            .transport()
-                            .io()
-                            .diagnostics();
+                        let (busy_high, tx_level, rx_level) =
+                            active.controller().transport().io().diagnostics();
                         let packed = (busy_high as usize)
                             | ((tx_level as usize) << 8)
                             | ((rx_level as usize) << 16)
                             | ((last_error_code & 0xff) << 24);
                         xous::return_scalar2(
                             message.sender,
-                            controller_state_code(display.controller().state()),
+                            controller_state_code(active.controller().state()),
                             packed,
                         )
                         .expect("Could not return Welcome activation error");
@@ -247,11 +270,19 @@ fn main() -> ! {
                         continue;
                     }
                 }
-                display.invalidate();
-                let result = if display.controller().state() == ControllerState::Fault {
-                    display.recover(&framebuffer)
+                if let Err(error) = ensure_display(&mut display) {
+                    last_error_code = transport_error_code(error);
+                    log::error!("[WELCOME-SELFTEST] display transport retry failed: {:?}", error);
+                    xous::return_scalar2(message.sender, 0, last_error_code << 24)
+                        .expect("Could not return e-paper selftest transport error");
+                    continue;
+                }
+                let active = display.as_mut().unwrap();
+                active.invalidate();
+                let result = if active.controller().state() == ControllerState::Fault {
+                    active.recover(&framebuffer)
                 } else {
-                    display.present(&framebuffer, &mut scratch)
+                    active.present(&framebuffer, &mut scratch)
                 };
                 match result {
                     Ok(outcome) => {
@@ -259,7 +290,7 @@ fn main() -> ! {
                         log::info!("[WELCOME-SELFTEST] full-frame test refresh completed: {:?}", outcome);
                         xous::return_scalar2(
                             message.sender,
-                            controller_state_code(display.controller().state()),
+                            controller_state_code(active.controller().state()),
                             0,
                         )
                         .expect("Could not return e-paper selftest result");
@@ -267,18 +298,15 @@ fn main() -> ! {
                     Err(error) => {
                         last_error_code = display_error_code(error);
                         log::error!("[WELCOME-SELFTEST] full-frame test refresh failed: {:?}", error);
-                        let (busy_high, tx_level, rx_level) = display
-                            .controller()
-                            .transport()
-                            .io()
-                            .diagnostics();
+                        let (busy_high, tx_level, rx_level) =
+                            active.controller().transport().io().diagnostics();
                         let packed = (busy_high as usize)
                             | ((tx_level as usize) << 8)
                             | ((rx_level as usize) << 16)
                             | ((last_error_code & 0xff) << 24);
                         xous::return_scalar2(
                             message.sender,
-                            controller_state_code(display.controller().state()),
+                            controller_state_code(active.controller().state()),
                             packed,
                         )
                         .expect("Could not return e-paper selftest error");
@@ -301,6 +329,14 @@ fn controller_state_code(state: ControllerState) -> usize {
         ControllerState::Refreshing => 2,
         ControllerState::Sleeping => 3,
         ControllerState::Fault => 4,
+    }
+}
+
+fn transport_error_code(error: TransportError) -> usize {
+    match error {
+        TransportError::Io => 2,
+        TransportError::BusyTimeout => 3,
+        TransportError::ActivationNotObserved => 4,
     }
 }
 
