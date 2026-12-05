@@ -33,3 +33,5 @@ apps/welcome-device/candidate-SHA256SUMS.txt
 apps/welcome-device/candidate/
 
 apps/welcome-device/candidate-BUILD-INFO.txt
+
+apps/welcome-device/candidate-process-inventory.txt
