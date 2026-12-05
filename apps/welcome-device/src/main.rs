@@ -495,7 +495,7 @@ fn main() -> ! {
     }
 }
 
-fn reply_best_effort(sender: xous::CID, first: usize, second: usize) {
+fn reply_best_effort(sender: xous::MessageSender, first: usize, second: usize) {
     if let Err(error) = xous::return_scalar2(sender, first, second) {
         log::warn!("[WELCOME-CONTROL] console reply unavailable; request may have disconnected: {:?}", error);
     }
