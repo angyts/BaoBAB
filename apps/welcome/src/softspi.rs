@@ -146,6 +146,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
     fn read_register(&mut self, register: u8, bytes: &mut [u8]) -> Result<(), TransportError> {
         self.io.set_sck(false)?;
         self.io.set_data_output(false)?;
+        self.io.set_data_input(false)?;
         self.io.set_dc(false)?;
         self.io.set_cs(false)?;
         let result = (|| {
@@ -168,7 +169,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         })();
         let release_cs = self.io.set_cs(true);
         let release_clock = self.io.set_sck(false);
-        let release_data = self.io.set_data_input(false).and_then(|_| self.io.set_data_output(false));
+        let release_data = self.io.set_data_output(false).and_then(|_| self.io.set_data_input(false));
         let release_dc = self.io.set_dc(false);
         result?;
         release_cs?;
