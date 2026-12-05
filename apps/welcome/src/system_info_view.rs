@@ -144,6 +144,27 @@ pub fn render_system_info<F: GlyphSource>(
     }
 }
 
+/// Render the explicit physical smoke-test pattern used to qualify the
+/// MicroPython screen path: readable "Hello World" text, a rectangle and a
+/// diagonal line, all in the 250x122 landscape coordinate system.
+pub fn render_panel_smoke_pattern<F: GlyphSource>(font: &F, frame: &mut Framebuffer) -> u16 {
+    frame.clear(Color::White);
+    let mut glyphs = draw_text(frame, font, 5, 5, "BaoBaB V1.5", TextStyle::Friendly, 1);
+    glyphs += draw_text(frame, font, 5, 22, "Hello World", TextStyle::Friendly, 1);
+
+    // Rectangle outline, intentionally kept away from the panel edges.
+    frame.fill_rect(5, 43, 64, 1, Color::Black);
+    frame.fill_rect(5, 43, 1, 34, Color::Black);
+    frame.fill_rect(5, 76, 64, 1, Color::Black);
+    frame.fill_rect(68, 43, 1, 34, Color::Black);
+
+    // Simple 45-degree diagonal for orientation/geometry confirmation.
+    for step in 0..40 {
+        frame.set_pixel(85 + step, 43 + step, Color::Black);
+    }
+    glyphs
+}
+
 #[derive(Clone, Copy)]
 enum MemoryField {
     Total,
@@ -311,6 +332,18 @@ mod tests {
             assert_eq!(frame.as_bytes().len(), FRAME_BYTES);
             assert_eq!(frame.pixel(249, 121), Some(Color::White));
         }
+    }
+
+    #[test]
+    fn panel_smoke_pattern_contains_text_rectangle_and_diagonal_in_landscape() {
+        let mut frame = Framebuffer::default();
+        let glyphs = render_panel_smoke_pattern(&TestFont, &mut frame);
+        assert!(glyphs > 0);
+        assert_eq!(frame.pixel(5, 43), Some(Color::Black));
+        assert_eq!(frame.pixel(68, 76), Some(Color::Black));
+        assert_eq!(frame.pixel(85, 43), Some(Color::Black));
+        assert_eq!(frame.pixel(124, 82), Some(Color::Black));
+        assert_eq!(frame.pixel(249, 121), Some(Color::White));
     }
 
     #[test]
