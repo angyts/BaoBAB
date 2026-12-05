@@ -271,8 +271,8 @@ mod tests {
         transport.command(0xa5).unwrap();
         let events = &transport.io().events;
         assert_eq!(events.first(), Some(&Event::Sck(false)));
-        assert_eq!(events[1], Event::Cs(false));
-        assert_eq!(events[2], Event::Dc(false));
+        assert_eq!(events[1], Event::Dc(false));
+        assert_eq!(events[2], Event::Cs(false));
         let bits: Vec<bool> = events.iter().filter_map(|event| {
             if let Event::Data(bit) = event { Some(*bit) } else { None }
         }).collect();
@@ -285,6 +285,9 @@ mod tests {
         let mut transport = SoftSpiTransport::new(MockIo::default());
         transport.data(&[0x80, 0x01]).unwrap();
         assert!(transport.io().events.contains(&Event::Dc(true)));
+        let dc = transport.io().events.iter().position(|event| *event == Event::Dc(true)).unwrap();
+        let cs = transport.io().events.iter().position(|event| *event == Event::Cs(false)).unwrap();
+        assert!(dc < cs, "DC must be stable before CS falls");
         assert_eq!(transport.io().events.iter().filter(|e| matches!(e, Event::Data(_))).count(), 16);
     }
 
