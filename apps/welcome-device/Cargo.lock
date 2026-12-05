@@ -64,6 +64,9 @@ dependencies = [
 [[package]]
 name = "baobab-welcome"
 version = "0.1.0"
+dependencies = [
+ "log",
+]
 
 [[package]]
 name = "baobab-welcome-device"
