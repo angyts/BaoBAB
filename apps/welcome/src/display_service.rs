@@ -66,13 +66,33 @@ impl<T: Transport> DisplayService<T> {
         frame: &Framebuffer,
         scratch: &mut [u8],
     ) -> Result<PresentOutcome, DisplayServiceError> {
+        self.present_with_budget(frame, scratch, MAX_CONSECUTIVE_PARTIAL_UPDATES)
+    }
+
+    /// Lab-only FC endurance benchmark. Requires a valid base and stops at
+    /// 100 partial updates; never silently performs an F7 refresh.
+    pub fn present_experimental_fc(
+        &mut self, frame: &Framebuffer, scratch: &mut [u8],
+    ) -> Result<PresentOutcome, DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
+        if self.tracker.needs_full_refresh()
+            || self.controller.state() != ControllerState::Ready
+            || self.controller.partial_updates_since_full() >= 100 {
+            return Err(DisplayServiceError::Controller(ControllerError::InvalidState));
+        }
+        self.present_with_budget(frame, scratch, 100)
+    }
+
+    fn present_with_budget(
+        &mut self, frame: &Framebuffer, scratch: &mut [u8], budget: u8,
+    ) -> Result<PresentOutcome, DisplayServiceError> {
         if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
         if scratch.len() < FRAME_BYTES {
             return Err(DisplayServiceError::ScratchTooSmall);
         }
 
         if self.tracker.needs_full_refresh()
-            || self.controller.partial_updates_since_full() >= MAX_CONSECUTIVE_PARTIAL_UPDATES
+            || self.controller.partial_updates_since_full() >= budget
         {
             let result = match self.controller.state() {
                 ControllerState::Uninitialized | ControllerState::Sleeping => {
@@ -289,6 +309,21 @@ mod tests {
             bytes[1..].fill(0xff);
             Ok(())
         }
+    }
+
+    #[test]
+    fn experimental_fc_is_bounded_and_normal_policy_remains() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let mut frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        assert!(service.present_experimental_fc(&frame, &mut scratch).is_err());
+        service.present(&frame, &mut scratch).unwrap();
+        for i in 0..100 {
+            frame.set_pixel(i, 20, Color::Black);
+            assert_eq!(service.present_experimental_fc(&frame, &mut scratch), Ok(PresentOutcome::PartialRefresh));
+        }
+        assert!(service.present_experimental_fc(&frame, &mut scratch).is_err());
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
     }
 
     #[test]
