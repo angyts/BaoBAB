@@ -1,6 +1,6 @@
 # BaoBaB Welcome
 
-Native device diagnostics core. **This is not yet a runnable Xous application.** See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the honest feature inventory and remaining completion gates.
+Portable Welcome core plus a separate runnable Xous target in [`../welcome-device`](../welcome-device/README.md). The device target presents the passive landscape System Information page once at boot using the GPIO display backend; hardware tests remain explicit user actions. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the feature inventory and remaining completion gates.
 
 ## Host tests
 
@@ -66,4 +66,4 @@ GitHub `angyts/BaoBAB` `main` is the canonical source for Welcome. The Xous depe
 
 ## Standalone Xous device candidate
 
-The portable core remains in this crate. A separate target-specific executable now lives in [`../welcome-device`](../welcome-device/README.md). It is pinned to Xous Core `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`, uses the existing blitstr2 fonts, and implements an MVP BIO-backed PC0/PC2/PC3 SoftSPI transport with PB2/PB3/PB4 control via IOX HAL. It renders the Device page in landscape 250×122 and requests one full initial refresh. It is a source candidate only: target compilation, generated ELF/UF2, BIO timing and physical panel operation have not yet been verified. Follow the clean build instructions in the device README; do not flash until all target-build and compatibility gates pass.
+The portable core remains in this crate. The target-specific executable in [`../welcome-device`](../welcome-device/README.md) is pinned to Xous Core `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9` and uses the existing blitstr2 fonts. Its default GPIO/IOX PC2 SoftSPI backend is the physically qualified fallback; the BIO FIFO backend remains explicitly opt-in. The app renders the Device page in landscape 250×122 and attempts one passive full F7 presentation at boot. This boot display is not a diagnostic and does not run hardware tests. If transport or presentation fails, Welcome remains resident for console status/retry. Target builds and BIO write-path benchmarks have passed; the new boot-time System Information presentation still requires physical confirmation on the board.
