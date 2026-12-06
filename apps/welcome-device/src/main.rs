@@ -231,12 +231,39 @@ fn main() -> ! {
         &mut framebuffer,
     );
     let mut scratch = [0u8; FRAME_BYTES];
-    let mut display: Option<WelcomeDisplay> = None;
-    let mut last_error_code = 0usize;
 
-    // Explicit console activation only: leave panel untouched at boot so
-    // status and diagnostics are available before the first refresh.
-    log::info!("[WELCOME] GPIO baseline ready for explicit epaper retry; no automatic refresh");
+    // Passive System Information is the one intentional boot-time display
+    // operation. It performs no diagnostics or security tests. Use the
+    // physically qualified GPIO/IOX backend; BIO remains an explicit lab
+    // selection until its complete readback/lifecycle gates are qualified.
+    #[cfg(feature = "debug-boot")]
+    log::debug!("[WELCOME-BOOT 07] acquiring qualified GPIO display transport");
+    let mut display: Option<WelcomeDisplay> = match create_display() {
+        Ok(mut owner) => {
+            #[cfg(feature = "debug-boot")]
+            log::debug!("[WELCOME-BOOT 08] presenting passive System Information page");
+            match owner.present(&framebuffer, &mut scratch) {
+                Ok(outcome) => {
+                    log::info!("[WELCOME-BOOT] System Information screen presented: {:?}", outcome);
+                    Some(owner)
+                }
+                Err(error) => {
+                    log::error!("[WELCOME-BOOT FAIL] initial System Information presentation failed: {:?}", error);
+                    Some(owner)
+                }
+            }
+        }
+        Err(error) => {
+            log::error!("[WELCOME-BOOT FAIL] GPIO display transport unavailable: {:?}", error);
+            None
+        }
+    };
+    let mut last_error_code = match display.as_ref() {
+        Some(owner) if owner.controller().state() == ControllerState::Ready => 0,
+        Some(owner) if owner.controller().state() == ControllerState::Fault => 5,
+        Some(_) => 0,
+        None => 2,
+    };
     let _ = summary;
     log::info!("[WELCOME] Startup sequence finished; entering control loop");
     #[cfg(feature = "debug-boot")]
