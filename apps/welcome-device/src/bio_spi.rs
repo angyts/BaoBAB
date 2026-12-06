@@ -569,9 +569,9 @@ impl SoftSpiIo for BioSpiIo {
             sequence, if high { "HIGH" } else { "LOW" }, timeout_ms, initial
         );
         if initial == high {
-            log::info!("[WELCOME-BIO-BUSY] target={} elapsed_ms=0", if high { "assert" } else { "release" });
+            log::trace!("[WELCOME-BIO-BUSY] target={} elapsed_ms=0", if high { "assert" } else { "release" });
             #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BUSY {}] satisfied immediately", sequence);
+            log::trace!("[WELCOME-BUSY {}] satisfied immediately", sequence);
             return Ok(());
         }
         loop {
@@ -581,7 +581,7 @@ impl SoftSpiIo for BioSpiIo {
                 log::trace!("[WELCOME-BIO-BUSY] target={} elapsed_ms={}",
                     if high { "assert" } else { "release" }, elapsed);
                 #[cfg(feature = "debug-boot")]
-                log::debug!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
+                log::trace!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
                 return Ok(());
             }
             let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
