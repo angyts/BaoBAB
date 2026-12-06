@@ -545,6 +545,7 @@ impl SoftSpiIo for BioSpiIo {
             sequence, if high { "HIGH" } else { "LOW" }, timeout_ms, initial
         );
         if initial == high {
+            log::info!("[WELCOME-BIO-BUSY] target={} elapsed_ms=0", if high { "assert" } else { "release" });
             #[cfg(feature = "debug-boot")]
             log::debug!("[WELCOME-BUSY {}] satisfied immediately", sequence);
             return Ok(());
@@ -553,6 +554,8 @@ impl SoftSpiIo for BioSpiIo {
             let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
             if is_high == high {
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+                log::info!("[WELCOME-BIO-BUSY] target={} elapsed_ms={}",
+                    if high { "assert" } else { "release" }, elapsed);
                 #[cfg(feature = "debug-boot")]
                 log::debug!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
                 return Ok(());
@@ -589,8 +592,7 @@ impl SoftSpiIo for BioSpiIo {
             // the CS control words 0 and 1 consumed by the BIO program.
             self.push_fifo1(0x100 | byte as u32)?;
         }
-        #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-BIO-SPI] queued {} bytes in {}ms",
+        log::info!("[WELCOME-BIO-SPI] queued {} bytes in {}ms",
             bytes.len(), self.ticktimer.elapsed_ms().saturating_sub(start));
         Ok(())
     }
