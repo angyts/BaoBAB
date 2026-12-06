@@ -1,0 +1,76 @@
+//! Portable input delivery model. No hardware or IPC authority is implied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputEvent { pub mask: u16, pub down: bool }
+
+pub struct InputQueue<const N: usize> {
+    entries: [Option<InputEvent>; N],
+    head: usize,
+    len: usize,
+    previous: u16,
+    armed: bool,
+    overflow: bool,
+}
+impl<const N: usize> InputQueue<N> {
+    pub const fn new() -> Self {
+        Self { entries: [None; N], head: 0, len: 0, previous: 0, armed: false, overflow: false }
+    }
+    /// On focus change or ambiguous input discard pending events and require neutral.
+    pub fn reset(&mut self) {
+        self.entries = [None; N]; self.head = 0; self.len = 0;
+        self.previous = 0; self.armed = false;
+    }
+    pub fn take_overflow(&mut self) -> bool {
+        core::mem::replace(&mut self.overflow, false)
+    }
+    pub fn sample(&mut self, mask: u16, ambiguous: bool) {
+        if ambiguous || mask & !0x1ff != 0 || mask.count_ones() > 1 {
+            self.reset(); return;
+        }
+        if !self.armed {
+            if mask == 0 { self.armed = true; }
+            return;
+        }
+        if mask == self.previous { return; }
+        if mask != 0 && self.previous != 0 { self.reset(); return; }
+        let event = InputEvent { mask: if mask == 0 { self.previous } else { mask }, down: mask != 0 };
+        if self.len == N {
+            self.reset(); self.overflow = true; return;
+        }
+        self.entries[(self.head + self.len) % N] = Some(event);
+        self.len += 1; self.previous = mask;
+    }
+    pub fn pop(&mut self) -> Option<InputEvent> {
+        if self.len == 0 { return None; }
+        let event = self.entries[self.head].take();
+        self.head = (self.head + 1) % N; self.len -= 1; event
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn ordered_press_release() {
+        let mut q = InputQueue::<4>::new();
+        q.sample(0,false); q.sample(4,false); q.sample(4,false); q.sample(0,false);
+        assert_eq!(q.pop(),Some(InputEvent{mask:4,down:true}));
+        assert_eq!(q.pop(),Some(InputEvent{mask:4,down:false}));
+        assert_eq!(q.pop(),None);
+    }
+    #[test] fn overflow_discards_pending_and_requires_neutral() {
+        let mut q = InputQueue::<1>::new();
+        q.sample(0,false); q.sample(4,false); q.sample(0,false);
+        assert!(q.take_overflow()); assert_eq!(q.pop(),None);
+        q.sample(8,false); assert_eq!(q.pop(),None);
+        q.sample(0,false); q.sample(8,false); assert!(q.pop().is_some());
+    }
+    #[test] fn focus_reset_drops_old_events_and_held_key() {
+        let mut q = InputQueue::<4>::new();
+        q.sample(0,false); q.sample(8,false); q.reset();
+        q.sample(8,false); assert_eq!(q.pop(),None);
+        q.sample(0,false); q.sample(8,false); assert!(q.pop().is_some());
+    }
+    #[test] fn zero_capacity_is_safe() {
+        let mut q = InputQueue::<0>::new();
+        q.sample(0,false); q.sample(1,false); assert!(q.take_overflow());
+        assert_eq!(q.pop(),None);
+    }
+}
