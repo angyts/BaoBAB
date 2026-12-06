@@ -102,6 +102,11 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
     let cooldown = display.as_ref()
         .and_then(|old| old.controller().transport().io().normal_refresh_timestamp());
     if let Some(mut old) = display.take() {
+        if old.controller().state() == ControllerState::Fault {
+            log::error!("[WELCOME] transport switch refused in Fault state; reboot required");
+            *display = Some(old);
+            return Err(TransportError::Io);
+        }
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
                 log::warn!("[WELCOME-BIO] previous GPIO display power-off failed before transport switch: {:?}", error);
@@ -138,6 +143,11 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
     let cooldown = display.as_ref()
         .and_then(|old| old.controller().transport().io().normal_refresh_timestamp());
     if let Some(mut old) = display.take() {
+        if old.controller().state() == ControllerState::Fault {
+            log::error!("[WELCOME] transport switch refused in Fault state; reboot required");
+            *display = Some(old);
+            return Err(TransportError::Io);
+        }
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
                 log::warn!("[WELCOME-GPIO] previous BIO display power-off failed before fallback: {:?}", error);
