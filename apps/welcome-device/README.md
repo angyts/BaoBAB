@@ -1,28 +1,28 @@
 # BaoBaB Welcome — standalone Dabao device application
 
-**Status:** first Xous executable candidate; target compilation and physical panel qualification are still required.
+**Status:** runnable Xous detached application; clean pinned target build and combined console+Welcome packaging have passed. The GPIO/IOX display path is the physically qualified default. The BIO write path has passed an opt-in physical animation benchmark (2.46 FPS) but remains experimental. The new one-time boot presentation of the System Information page is committed and target-build verification is required; its physical boot-screen result is still pending.
 
 This package is deliberately separate from the host-test workspace. It is an out-of-tree Xous application pinned to Xous Core commit `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`.
 
-## What this first executable does
+## What this executable does
 
-- Starts as a standalone Xous application.
-- Connects to the existing Xous Ticktimer and logging services.
-- Reads the Xous build version from Ticktimer.
-- Uses the existing `blitstr2` small and monospace fonts.
+- Starts as a standalone Xous application alongside the upstream USB `dabao-console`.
+- Connects to the existing Xous Ticktimer, logging, names and IOX/BIO services.
+- Reads the Xous build version from Ticktimer and renders the existing `blitstr2` small and monospace fonts.
 - Renders the Device page of the portable landscape 250×122 System Information view.
-- Uses the portable framebuffer, e-paper controller and transactional display orchestration.
-- Claims one available BIO core, FIFO1, FIFO2 and BIO pins 16/18/19 through the existing BIO resource manager.
-- Uses BIO for the high-rate PC0/SCK, PC2/DIN and PC3/CS signals; PB2/DC, PB3/RESET and PB4/BUSY use the existing IOX HAL API.
-- Runs the existing full F7 initialization/refresh path. It does not run diagnostics or partial refreshes automatically.
+- Uses the portable framebuffer, e-paper controller, transactional display orchestration and shared GPIO/BIO transport abstraction.
+- Uses the physically qualified GPIO/IOX PC2 SoftSPI transport by default; BIO PC0/PC2/PC3 is selected only by the explicit lab command `app test bio`.
+- Attempts exactly one normal F7 presentation of the passive System Information page during boot. This is ordinary read-only UI, not a diagnostic. If transport setup or presentation fails, Welcome remains resident and the USB console can query status or explicitly retry. No automatic retry loop runs.
+- Keeps all RAM, button, ghosting, animation and BIO qualification tests behind explicit console commands or physical confirmation. No tests run automatically at boot.
 
 ## Explicit MVP limitations
 
-This is the first hardware integration candidate, not the final trusted display architecture.
+This is a working Xous application and physically qualified GPIO display integration, but not the final trusted multi-client display architecture.
 
-- The BIO resource manager leases PC0/PC2/PC3. The inspected Xous revision has no general IOX pin lease for PB2/PB3/PB4. This MVP therefore assumes no competing app or service reconfigures those three control pins while Welcome is running.
-- The e-paper transport is BIO-backed and write-only for this first display test. PC2 RAM readback is not implemented in this app.
-- The app displays the Device information page only. Physical button navigation is not connected yet.
+- The BIO resource manager leases PC0/PC2/PC3. PB2/PB3/PB4 remain IOX GPIO and do not yet have a general HAL-enforced display pin lease. The minimal image assumes no competing app or service reconfigures these pins while Welcome is running.
+- GPIO PC2 bidirectional controller RAM readback has passed the eight-pattern/two-plane physical test. The BIO hybrid readback path exists in source but is not yet qualified as part of the BIO backend.
+- The BIO write-only FC animation path has been physically confirmed at 2.46 FPS. BIO remains opt-in; its benchmark does not qualify all RAM readback, teardown, failure cleanup or production ownership paths.
+- The app currently displays the Device information page at boot. Three pages and console-driven next/previous controls exist; continuous physical-button page navigation is not integrated into the normal event loop.
 - Board identity is build metadata. Silicon stepping, board revision, Boot1 version, memory totals, firmware hash and signature status remain Unknown/Unavailable unless a supported runtime source is added.
 - Patrick Hand is not included. The renderer uses the existing Xous blitstr2 small and monospace fonts.
 - No separate resident HAL display service exists yet. This app is the sole display client/owner in the minimal Dabao app image. A future HAL-resident worker and comprehensive PB/PC pin lease are required before multiple applications can share the panel safely.
