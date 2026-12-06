@@ -3,8 +3,8 @@
 
 //! First runnable BaoBaB Welcome device application.
 //!
-//! This first target is intentionally narrow: one landscape System Information
-//! page, rendered through the portable framebuffer/controller and a GPIO-backed
+//! The device starts in a landscape bird playground, then exposes System
+//! Information and explicitly confirmed diagnostics through the GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
 mod gpio_spi;
@@ -224,7 +224,7 @@ fn main() -> ! {
     let mut framebuffer = Framebuffer::default();
     let font = BlitstrGlyphs;
     #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 06] rendering landscape Device information framebuffer");
+    log::debug!("[WELCOME-BOOT 06] rendering landscape BaoBaB bird playground");
     let mut current_page = SystemInfoPage::Device;
     // First screen is the passive bird playground; gestures drive poses.
     let mut screen_index = 0u8;
@@ -241,7 +241,7 @@ fn main() -> ! {
     let mut display: Option<WelcomeDisplay> = match create_display() {
         Ok(mut owner) => {
             #[cfg(feature = "debug-boot")]
-            log::debug!("[WELCOME-BOOT 08] presenting passive System Information page");
+            log::debug!("[WELCOME-BOOT 08] presenting passive Welcome bird playground");
             match owner.present(&framebuffer, &mut scratch) {
                 Ok(outcome) => {
                     log::info!("[WELCOME-BOOT] Welcome screen presented: {:?}", outcome);
