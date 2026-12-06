@@ -322,7 +322,7 @@ pub fn run_button_test(
     font: &BlitstrGlyphs,
     snapshot: &SystemInfoSnapshot<'_>,
     page: SystemInfoPage,
-    matrix: &ButtonMatrix,
+    matrix: &crate::input_worker::InputWorker,
     timer: &Ticktimer,
 ) -> Result<(), DisplayServiceError> {
     ensure_ready(display, framebuffer, scratch)?;
