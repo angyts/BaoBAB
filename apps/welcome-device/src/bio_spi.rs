@@ -33,6 +33,7 @@ const DATA_MASK: u32 = 1 << BIO_DATA;
 const CS_MASK: u32 = 1 << BIO_CS;
 const SPI_QUANTUM_HZ: u32 = 1_000_000; // two quanta per bit => 500kHz, matching MicroPython SoftSPI
 const FIFO_TIMEOUT_MS: u64 = 2_000;
+const CONTROL_FLUSH: u32 = 2;
 const BIO_UNMAP_MASK: u32 = !BIO_PIN_MASK;
 
 bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
@@ -52,9 +53,14 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "srli x12, x8, 8",  // nonzero high byte means data byte
     "bne x12, x0, 30f",
     "beq x8, x0, 20f",  // control 0: assert CS
+    "addi x13, x0, 2",
+    "beq x8, x13, 25f", // control 2: drain queued bytes, keep CS asserted
     // control 1: release CS and return a completion token
     "mv x22, x7",
     "mv x18, x31",
+    "j 10b",
+    "25:",
+    "mv x18, x31",      // transfer-complete token; CS remains low
     "j 10b",
     "20:",
     "mv x23, x7",       // CS low
@@ -419,6 +425,11 @@ impl BioSpiIo {
         Ok(())
     }
 
+    fn flush_transfer(&mut self) -> Result<(), TransportError> {
+        self.push_fifo1(CONTROL_FLUSH)?;
+        self.wait_bio_completion()
+    }
+
     fn send_control(&mut self, control: u32) -> Result<(), TransportError> {
         self.push_fifo1(control)?;
         if control == 0 {
@@ -494,6 +505,11 @@ impl SoftSpiIo for BioSpiIo {
             self.iox.set_gpio_pin_value(IoxPort::PC, 2, if high { IoxValue::High } else { IoxValue::Low });
         }
         Ok(())
+    }
+
+    fn wait_transfer_complete(&mut self) -> Result<(), TransportError> {
+        if self.gpio_mode { return Err(TransportError::Io); }
+        self.flush_transfer()
     }
 
     fn set_data_input(&mut self, input: bool) -> Result<(), TransportError> {
