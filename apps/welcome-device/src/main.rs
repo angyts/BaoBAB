@@ -286,12 +286,7 @@ fn main() -> ! {
 
     // Welcome remains resident. The console can query status or explicitly
     // activate/retry it; no hardware self-tests run automatically.
-    // Idle shutdown is intentionally conservative: keep the partial base
-    // during interaction, then use the qualified power-off/sleep sequence.
-    // Align automatic deep sleep with the conservative 180s normal F7 interval.
-    // This avoids a short idle sleep followed by a long cooldown-blocked wake.
-    const DISPLAY_IDLE_MS: u64 = 180_000;
-    let mut last_activity_ms = ticktimer.elapsed_ms();
+    // Development UI stays awake; explicit console sleep remains available.
     let mut observed_buttons = 0u16;
     let mut released_buttons = 0u16;
     let mut pending_button_press = 0u16;
@@ -380,7 +375,7 @@ fn main() -> ! {
                         button_matrix.reset();
                         let mut trace = String::new();
                         let started = ticktimer.elapsed_ms();
-                        let result = haptic_api::Haptic::new().pulse(32, 100, &mut trace);
+                        let result = haptic_api::Haptic::new().pulse(127, 200, &mut trace);
                         let mut status = if result.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail };
                         let mut evidence = EvidenceKind::SoftwareReported;
                         if result.is_ok() {
@@ -466,7 +461,6 @@ fn main() -> ! {
                     }
                     log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
 
-                    last_activity_ms = ticktimer.elapsed_ms();
                 }
                 if pending_public_frame {
                     if let Some(active) = display.as_mut() {
@@ -490,20 +484,6 @@ fn main() -> ! {
                         }
                     }
                 }
-                if ticktimer.elapsed_ms().saturating_sub(last_activity_ms) >= DISPLAY_IDLE_MS {
-                    if let Some(active) = display.as_mut() {
-                        if active.controller().state() == ControllerState::Ready {
-                            match active.sleep_idle() {
-                                Ok(()) => log::info!("[WELCOME-IDLE] display powered off and sleeping"),
-                                Err(error) => {
-                                    last_error_code = display_error_code(error);
-                                    log::error!("[WELCOME-IDLE] shutdown failed: {:?}", error);
-                                }
-                            }
-                        }
-                    }
-                    last_activity_ms = ticktimer.elapsed_ms();
-                }
                 // 10ms poll + 20ms debounce keeps input latency bounded;
                 // the e-paper's measured BUSY cycle remains the dominant
                 // visible update time and is not bypassed.
@@ -517,7 +497,7 @@ fn main() -> ! {
             }
         };
         if message.body.id() != CONTROL_STATUS {
-            last_activity_ms = ticktimer.elapsed_ms();
+
             if message.body.id() != CONTROL_BUTTON_RAW {
                 button_matrix.reset();
                 if pending_public_frame { screen_index = visible_screen_index; current_page = visible_page; }
@@ -950,7 +930,7 @@ fn main() -> ! {
             }
         }
         if message.body.id() != CONTROL_STATUS {
-            last_activity_ms = ticktimer.elapsed_ms();
+
         }
     }
 }
