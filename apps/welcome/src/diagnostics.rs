@@ -189,6 +189,27 @@ impl DiagnosticReport {
         self.records().find(|record| record.id == id)
     }
 
+    /// Populate the complete inventory without implying that any test ran.
+    pub fn with_inventory(started_at_ms: u64) -> Self {
+        let mut report = Self::new(started_at_ms);
+        for id in TEST_INVENTORY {
+            report.records[report.len] = Some(TestRecord::new(id));
+            report.len += 1;
+        }
+        report
+    }
+
+    /// Begin a first attempt or rerun an existing terminal result.
+    pub fn start_attempt(&mut self, id: TestId) -> Result<(), ReportError> {
+        if self.get(id).is_none() { return self.begin(id); }
+        if self.get(id).map(|r| r.status) == Some(TestStatus::NotRun) {
+            let record = self.records[..self.len].iter_mut().flatten().find(|r| r.id == id).ok_or(ReportError::UnknownTest)?;
+            record.status = TestStatus::Pending;
+            return Ok(());
+        }
+        self.rerun(id)
+    }
+
     /// Register a test before executing it. Re-registering an existing test
     /// is rejected; a rerun should explicitly replace its record.
     pub fn begin(&mut self, id: TestId) -> Result<(), ReportError> {
@@ -324,6 +345,18 @@ mod tests {
         assert!(!report.is_complete());
         assert_eq!(report.schema_version, 1);
         assert_eq!(report.started_at_ms, 123);
+    }
+
+    #[test]
+    fn inventory_preserves_unattempted_tests_and_reruns() {
+        let mut report = DiagnosticReport::with_inventory(0);
+        assert_eq!(report.counts().not_run, 47);
+        report.start_attempt(TestId::Haptic).unwrap();
+        report.finish(TestId::Haptic, TestStatus::Inconclusive, EvidenceKind::HardwareReadback, 100, 0).unwrap();
+        assert_eq!(report.counts().not_run, 46);
+        report.start_attempt(TestId::Haptic).unwrap();
+        report.finish(TestId::Haptic, TestStatus::Pass, EvidenceKind::HumanConfirmed, 100, 0).unwrap();
+        assert_eq!(report.get(TestId::Haptic).unwrap().attempts, 2);
     }
 
     #[test]
