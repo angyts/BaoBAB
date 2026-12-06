@@ -126,6 +126,11 @@ The test IDs are an inventory, not implemented tests. Missing drivers must retur
 
 ## Current checkpoint
 
+### Boot-time passive System Information screen — 2026-12-06
+
+The target Xous application now renders the existing landscape Device System Information page and attempts one initial presentation during startup using the physically qualified GPIO/IOX transport. This is the sole boot-time display exception: it performs no diagnostics, RAM patterns, TRNG/cryptographic tests, BIO selection or button scans. The Welcome control endpoint is registered before display acquisition; on transport or presentation failure the process remains resident, records a stable error code and leaves the USB console available for explicit status/retry. There is no automatic retry loop. BIO remains an opt-in performance backend. Host tests and a clean pinned Xous target build are required before flashing; physical boot-screen visibility is not yet confirmed by this source change.
+
+
 The portable Welcome library has a host-test suite and a structured diagnostic report model. The next correct work is to test this new report/input logic, then implement a real Xous application and device-side adapters in the separate Xous checkout. Do not describe the MVP as complete until Phases 2–5 are accepted.
 
 
