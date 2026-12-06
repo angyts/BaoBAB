@@ -17,8 +17,34 @@ pub const CMD_MASTER_ACTIVATION: u8 = 0x20;
 pub const PARTIAL_UPDATE_CONTROL: u8 = 0xfc;
 pub const FULL_UPDATE_CONTROL: u8 = 0xf7;
 pub const FAST_FULL_UPDATE_CONTROL: u8 = 0xd7;
-/// Development firmware: owner explicitly accepts panel wear risk.
-/// Historical conservative interval was 180_000 ms; restore for qualified production policy.
+/// TODO(display-policy): Revisit and qualify the normal F7 refresh interval
+/// before production release. This zero interval is an intentional temporary
+/// development override, approved by the device owner on 2026-12-06.
+///
+/// The historical conservative interval was 180_000 ms. Combined with the
+/// automatic full-refresh budget and sleep/wake behavior, it made ordinary
+/// Welcome navigation appear frozen for up to three minutes. Responsiveness
+/// currently takes priority over potential panel wear on this development unit.
+///
+/// The exact panel identity and applicable manufacturer waveform guidance
+/// remain unconfirmed. Zero delay is NOT evidence of safe continuous refresh,
+/// acceptable lifetime, thermal behavior, or long-term optical quality.
+/// The override applies globally to normal F7 operations, including recovery
+/// and secure cleanup; it does not qualify secure erasure or production use.
+///
+/// Before production:
+/// - Confirm panel/controller revision and manufacturer refresh guidance.
+/// - Measure repeated refresh endurance, ghosting, contrast, temperature,
+///   current consumption and recovery on the actual assembly.
+/// - Separate interactive, maintenance and trusted cleanup refresh policies.
+/// - Restore a qualified interval where required, without blocking navigation.
+/// - Add regression tests for scheduling, recovery and cleanup behavior.
+///
+/// Preserve strict BUSY assertion/release checks, bounded transport timeouts,
+/// fault handling and transactional framebuffer synchronization. Removing the
+/// interval must never be confused with bypassing controller readiness checks.
+/// Historical physical baseline: d0ad8d358611dff68e66db9b25aeb031530a38cf.
+/// See docs/design/WELCOME_PHYSICAL_CHECKPOINT_2026-12-06.md.
 pub const MIN_NORMAL_REFRESH_INTERVAL_MS: u64 = 0;
 /// Force a normal F7 full refresh after this many consecutive FC/fast updates.
 pub const MAX_CONSECUTIVE_PARTIAL_UPDATES: u8 = 5;
