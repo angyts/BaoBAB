@@ -215,3 +215,10 @@ At the pinned Xous revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9, libs/bio-l
 
 ### First physical BIO write qualification (2026-12-06)
 Candidate 596fb9c0827e41ed890c6dd0b76ed3a7918d91f5 was built locally with pinned Xous bcfdca404, both detached applications verified, and deployed apps-only. User confirmed walking bird and FPS screen visually correct. Reported average 1.45 FPS, maximum 1.53 FPS versus historical GPIO 0.62/1.33; starting conditions may differ. Hybrid RAM readback and cleanup remain unqualified. Preserve this checkpoint before optimizing. Do not increase clock or change waveform based on this result.
+
+
+## BIO DC acceleration gate and BUSY polling optimization (2026-12-06)
+
+The 2.37 FPS 100-frame FC benchmark was visually confirmed by the user. Do not move PB2/DC into BIO as a speculative optimization: `docs/design/XOUS_DISPLAY_TRANSPORT.md` records contradictory PB mapping helpers in pinned Xous `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`; `docs/design/TRUSTED_DISPLAY_SERVICE_ARCHITECTURE.md` independently says to keep PB2/PB3/PB4 on IOX until resolved against RTL and verified. The current safe mapping remains BIO16/18/19 for PC0/PC2/PC3 only, with PB2/DC, PB3/RESET, PB4/BUSY on IOX.
+
+Instead, a low-risk experiment reduces Ticktimer IPC in the PB4 BUSY wait loop. PB4 is still sampled every 1ms; elapsed-time deadline IPC is checked every eight polls, bounding additional timeout overshoot to seven 1ms polling intervals. Physical BUSY assertion and release checks remain mandatory; no electrical timing, pin mapping, waveform or refresh policy changed. Commit `8b56f345` is source-only until the target build and physical timing are requalified. Do not claim an FPS gain before the next board run.
