@@ -285,6 +285,29 @@ impl DiagnosticReport {
         Ok(())
     }
 
+    /// Encode allowlisted result fields only. No raw memory, entropy or keys.
+    /// Header: magic, schema LE, count. Each record is 12 bytes.
+    /// Caller must enforce device consent before exporting this buffer.
+    pub fn encode_results(&self, out: &mut [u8]) -> Option<usize> {
+        let size = 7 + self.len * 12;
+        if out.len() < size { return None; }
+        out[..4].copy_from_slice(b"BBRP");
+        out[4..6].copy_from_slice(&self.schema_version.to_le_bytes());
+        out[6] = self.len as u8;
+        for (i, r) in self.records().enumerate() {
+            let offset = 7 + i * 12;
+            let b = &mut out[offset..offset+12];
+            b[0] = r.id as u8;
+            b[1] = r.status as u8;
+            b[2] = r.evidence as u8;
+            b[3] = r.attempts;
+            b[4..6].copy_from_slice(&r.test_version.to_le_bytes());
+            b[6..10].copy_from_slice(&r.duration_ms.to_le_bytes());
+            b[10..12].copy_from_slice(&r.error_code.to_le_bytes());
+        }
+        Some(size)
+    }
+
     /// Store a firmware artifact digest only when it was computed by a
     /// trusted adapter over a known artifact. This is not device attestation.
     pub fn set_firmware_hash(&mut self, hash: [u8; 32]) {
@@ -357,6 +380,18 @@ mod tests {
         report.start_attempt(TestId::Haptic).unwrap();
         report.finish(TestId::Haptic, TestStatus::Pass, EvidenceKind::HumanConfirmed, 100, 0).unwrap();
         assert_eq!(report.get(TestId::Haptic).unwrap().attempts, 2);
+    }
+
+    #[test]
+    fn report_encoding_is_bounded_and_explicit() {
+        let report = DiagnosticReport::with_inventory(0);
+        let mut short = [0xa5; 8];
+        assert_eq!(report.encode_results(&mut short), None);
+        assert_eq!(short, [0xa5; 8]);
+        let mut buf = [0u8; 7 + MAX_TEST_RECORDS * 12];
+        assert_eq!(report.encode_results(&mut buf), Some(7 + 47 * 12));
+        assert_eq!(&buf[..7], b"BBRP\x01\x00\x2f");
+        assert_eq!(buf[8], TestStatus::NotRun as u8);
     }
 
     #[test]
