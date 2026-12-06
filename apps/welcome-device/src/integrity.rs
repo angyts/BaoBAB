@@ -75,6 +75,12 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 log::info!("[WELCOME-IDENTITY] Xous={} Welcome={} source=local-version-API; not attestation", version, env!("CARGO_PKG_VERSION"));
                 Some(!version.to_string().trim().is_empty())
             }
+            TestId::BioCore0 | TestId::BioCore1 | TestId::BioCore2 | TestId::BioCore3 => {
+                let core = bao1x_api::bio::BioCore::from((id as u8 - TestId::BioCore0 as u8) as usize);
+                let result = crate::bio_diagnostic::round_trip(core, timer);
+                log::info!("[WELCOME-BIO] core={:?} backend=BIO FIFO1->FIFO2 result={:?}", core, result);
+                result
+            }
             TestId::BioResourceRelease => {
                 use bao1x_api::bio_resources::{BioResources, ResourceSpec};
                 use bao1x_api::bio::BioCore;
