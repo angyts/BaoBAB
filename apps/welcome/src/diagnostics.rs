@@ -6,6 +6,24 @@
 
 pub const MAX_TEST_RECORDS: usize = 48;
 pub const REPORT_SCHEMA_VERSION: u16 = 1;
+pub const TEST_INVENTORY: [TestId; 47] = [
+            TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
+            TestId::RramReadOnly, TestId::TrngAvailability, TestId::TrngHealthStatus,
+            TestId::CryptoHashKat, TestId::CryptoHmacKat, TestId::CryptoAesKat,
+            TestId::CryptoPublicKeyKat, TestId::BioCore0, TestId::BioCore1,
+            TestId::BioCore2, TestId::BioCore3, TestId::BioFifo0, TestId::BioFifo1,
+            TestId::BioFifo2, TestId::BioFifo3, TestId::PeripheralUdma, TestId::BioBdma,
+            TestId::SecurityStatusReadOnly, TestId::FirmwareIdentity, TestId::Buttons,
+            TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
+            TestId::UsbRoundTrip, TestId::Rtc, TestId::CpuControlFlow,
+            TestId::SramWalkingBits, TestId::BioResourceRelease, TestId::EpaperRamReadback,
+            TestId::IoxLeaseEnforcement, TestId::I2cBusHealth, TestId::UartLoopback,
+            TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
+            TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
+            TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
+            TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
+            TestId::SceDma,
+        ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -401,24 +419,7 @@ mod tests {
     #[test]
     fn complete_inventory_fits_fixed_report_capacity() {
         let mut report = DiagnosticReport::new(0);
-        let ids = [
-            TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
-            TestId::RramReadOnly, TestId::TrngAvailability, TestId::TrngHealthStatus,
-            TestId::CryptoHashKat, TestId::CryptoHmacKat, TestId::CryptoAesKat,
-            TestId::CryptoPublicKeyKat, TestId::BioCore0, TestId::BioCore1,
-            TestId::BioCore2, TestId::BioCore3, TestId::BioFifo0, TestId::BioFifo1,
-            TestId::BioFifo2, TestId::BioFifo3, TestId::PeripheralUdma, TestId::BioBdma,
-            TestId::SecurityStatusReadOnly, TestId::FirmwareIdentity, TestId::Buttons,
-            TestId::Haptic, TestId::Epaper, TestId::MotionSensor, TestId::Audio,
-            TestId::UsbRoundTrip, TestId::Rtc, TestId::CpuControlFlow,
-            TestId::SramWalkingBits, TestId::BioResourceRelease, TestId::EpaperRamReadback,
-            TestId::IoxLeaseEnforcement, TestId::I2cBusHealth, TestId::UartLoopback,
-            TestId::UartConsoleStatus, TestId::DisplayBusySignal, TestId::DisplayControllerRam,
-            TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
-            TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
-            TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
-            TestId::SceDma,
-        ];
+        let ids = TEST_INVENTORY;
 
         // Keep the explicit inventory count and ensure no identifier is
         // accidentally registered twice. The fixed report has one spare slot.
