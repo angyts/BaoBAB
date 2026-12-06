@@ -7,8 +7,11 @@
 //! Information and explicitly confirmed diagnostics through the GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
+#[path = "../../../drivers/gpio_spi.rs"]
 mod gpio_spi;
+#[path = "../../../drivers/bio_spi.rs"]
 mod bio_spi;
+#[path = "../../../drivers/display_io.rs"]
 mod display_io;
 #[path = "../../../drivers/button_matrix.rs"]
 mod button_matrix;
