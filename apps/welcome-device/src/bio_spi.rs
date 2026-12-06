@@ -578,7 +578,7 @@ impl SoftSpiIo for BioSpiIo {
             let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
             if is_high == high {
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
-                log::info!("[WELCOME-BIO-BUSY] target={} elapsed_ms={}",
+                log::trace!("[WELCOME-BIO-BUSY] target={} elapsed_ms={}",
                     if high { "assert" } else { "release" }, elapsed);
                 #[cfg(feature = "debug-boot")]
                 log::debug!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
@@ -604,9 +604,8 @@ impl SoftSpiIo for BioSpiIo {
 
     fn transfer_bytes(&mut self, bytes: &[u8], _half_period_us: u32) -> Result<(), TransportError> {
         if self.gpio_mode { return Err(TransportError::Io); }
-        let start = self.ticktimer.elapsed_ms();
         #[cfg(feature = "debug-boot")]
-        log::debug!(
+        log::trace!(
             "[WELCOME-SPI] BIO transfer {} bytes mode={} first={:02X}",
             bytes.len(), if self.current_dc_data { "DATA" } else { "COMMAND" },
             bytes.first().copied().unwrap_or(0)
@@ -616,8 +615,7 @@ impl SoftSpiIo for BioSpiIo {
             // the CS control words 0 and 1 consumed by the BIO program.
             self.push_fifo1(0x100 | byte as u32)?;
         }
-        log::trace!("[WELCOME-BIO-SPI] queued {} bytes in {}ms",
-            bytes.len(), self.ticktimer.elapsed_ms().saturating_sub(start));
+        log::trace!("[WELCOME-BIO-SPI] queued {} bytes", bytes.len());
         Ok(())
     }
 }
