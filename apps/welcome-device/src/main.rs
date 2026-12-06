@@ -368,11 +368,30 @@ fn main() -> ! {
                         let mut trace = String::new();
                         let started = ticktimer.elapsed_ms();
                         let result = haptic_api::Haptic::new().pulse(32, 100, &mut trace);
+                        let mut status = if result.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail };
+                        let mut evidence = EvidenceKind::SoftwareReported;
+                        if result.is_ok() {
+                            if let Some(active) = display.as_mut() {
+                                baobab_welcome::system_info_view::render_output_confirmation(&font, &mut framebuffer, "Did you feel vibration?");
+                                if active.present(&framebuffer, &mut scratch).is_ok() {
+                                    match test_runner::confirm_output(&button_matrix, &ticktimer) {
+                                        Some(yes) => {
+                                            status = if yes { TestStatus::Pass } else { TestStatus::Fail };
+                                            evidence = EvidenceKind::HumanConfirmed;
+                                        }
+                                        None => {}
+                                    }
+                                }
+                            }
+                        }
                         if report.start_attempt(TestId::Haptic).is_ok() {
-                            let _ = report.finish(TestId::Haptic, if result.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail }, EvidenceKind::SoftwareReported, ticktimer.elapsed_ms().saturating_sub(started) as u32, if result.is_ok() { 0 } else { 1 });
+                            let _ = report.finish(TestId::Haptic, status, evidence, ticktimer.elapsed_ms().saturating_sub(started) as u32, if status == TestStatus::Fail { 1 } else { 0 });
                         }
                         report_counts = report.counts();
-                        log::info!("[WELCOME-HAPTIC] bounded pulse result={:?}; human confirmation still required", result);
+                        log::info!("[WELCOME-HAPTIC] result={:?} evidence={:?}", status, evidence);
+                        baobab_welcome::system_info_view::render_diagnostic_stage(&font, &mut framebuffer, 4);
+                        pending_public_frame = true;
+                        visible_known = false;
                         button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
                         button_matrix.reset();
