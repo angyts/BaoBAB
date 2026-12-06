@@ -111,16 +111,13 @@ pub struct BioSpiIo {
 }
 
 fn unmap_our_bio_pins() -> IoConfig {
-    // ClearOnly applies bitwise !config to the current inversion/bypass
-    // registers. Set these masks to all ones to preserve global settings while
-    // clearing only our three PIOSEL mappings (the complemented pin mask).
+    // ClearOnly computes !config & current for inversion/bypass registers.
+    // Zero-valued defaults therefore preserve those shared global settings.
+    // The pin mapping mask is inverted by IOX itself, so use !BIO_PIN_MASK to
+    // clear only PC0/PC2/PC3 and leave every other BIO mapping untouched.
     IoConfig {
         mode: IoConfigMode::ClearOnly,
         mapped: BIO_UNMAP_MASK,
-        i_inv: u32::MAX,
-        o_inv: u32::MAX,
-        oe_inv: u32::MAX,
-        sync_bypass: u32::MAX,
         ..IoConfig::default()
     }
 }
