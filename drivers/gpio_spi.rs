@@ -94,23 +94,19 @@ impl SoftSpiIo for GpioSpiIo {
         Ok(self.io.get_gpio_pin_value(IoxPort::PC,2)==IoxValue::High)
     }
     fn transfer_bytes(&mut self,bytes:&[u8],_half_period_us:u32)->Result<(),TransportError>{
-        // Keep SDA (PC2) and SCK (PC0) as separate signals. The previous
-        // bank write used mask 0b0101 and therefore changed PC0 at the same
-        // time as PC2, creating an unintended clock edge while setting data.
-        // Match MicroPython: set SDA while SCK is low, then pulse SCK high/low.
-        // IOX call latency determines the actual clock rate; this is a
-        // correctness baseline, not a claimed 100 kHz implementation.
-        self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
+        // Restore the exact PC2/PC0 IOX bank-write sequence from the
+        // physically exercised Xous vendor V4 adapter (v5, 2026-12-04).
+        // The combined masked write updates MOSI and holds SCK low atomically;
+        // the following writes generate the high/low clock pulse.
+        // PC2 is MOSI/DIN; PC0 is SCK. This is the known-good baseline,
+        // not a new waveform or speed optimization.
+        const MOSI_MASK: u32 = 1 << 2;
         for &byte in bytes {
             for bit in (0..8).rev() {
-                let data = if byte & (1 << bit) != 0 {
-                    IoxValue::High
-                } else {
-                    IoxValue::Low
-                };
-                self.io.set_gpio_pin_value(IoxPort::PC, 2, data);
-                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::High);
-                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
+                let data = if byte & (1 << bit) != 0 { MOSI_MASK } else { 0 };
+                self.io.set_gpio_bank_value(IoxPort::PC, data, MOSI_MASK | 1);
+                self.io.set_gpio_bank_value(IoxPort::PC, 1, 1);
+                self.io.set_gpio_bank_value(IoxPort::PC, 0, 1);
             }
         }
         Ok(())
