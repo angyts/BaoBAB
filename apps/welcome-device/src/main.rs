@@ -102,7 +102,7 @@ pub(crate) type WelcomeDisplay = DisplayService<SoftSpiTransport<DisplayIo>>;
 /// Construct the display owner on demand. Keeping this retryable is important:
 /// if BIO resources are temporarily unavailable, the console must still be
 /// able to query Welcome and explicitly retry after the conflict is resolved.
-fn create_gpio_display() -> Result<WelcomeDisplay, TransportError> {
+fn create_display() -> Result<WelcomeDisplay, TransportError> {
     let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
     let io = DisplayIo::gpio(ticktimer)?;
     log::info!("[WELCOME] selected GPIO fallback transport");
@@ -116,18 +116,7 @@ fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
     Ok(DisplayService::new(SoftSpiTransport::new(io)))
 }
 
-/// The project owner selected the physically demonstrated BIO V1.5 path as
-/// the development boot default (100-frame FC run, candidate e1da675).
-/// GPIO remains an explicit fallback; BIO RAM readback is still unqualified.
-fn create_display() -> Result<WelcomeDisplay, TransportError> {
-    match create_bio_display() {
-        Ok(display) => Ok(display),
-        Err(bio_error) => {
-            log::warn!("[WELCOME] BIO transport unavailable; trying GPIO fallback: {:?}", bio_error);
-            create_gpio_display()
-        }
-    }
-}
+
 
 
 
@@ -157,7 +146,7 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
         }
         Err(error) => {
             log::error!("[WELCOME-BIO] BIO transport creation failed; restoring GPIO fallback: {:?}", error);
-            match create_gpio_display() {
+            match create_display() {
                 Ok(mut fallback) => {
                     fallback.controller_mut()
                         .transport_mut()
@@ -198,7 +187,7 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
 
 fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
     if display.is_none() {
-        log::info!("[WELCOME-CONTROL] creating default BIO display transport on explicit request");
+        log::info!("[WELCOME-CONTROL] creating GPIO display transport on explicit request");
         *display = Some(create_display()?);
     }
     Ok(())
@@ -264,11 +253,11 @@ fn main() -> ! {
 
     // Passive System Information is the one intentional boot-time display
     // operation. It performs no diagnostics or security tests. Use the
-    // owner-approved BIO development backend; GPIO remains the explicit
-    // fallback while BIO readback/lifecycle qualification remains outstanding.
+    // physically qualified GPIO/IOX backend; BIO remains an explicit lab
+    // selection until its complete readback/lifecycle gates are qualified.
     let mut last_error_code = 0usize;
     #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 07] acquiring BIO display transport");
+    log::debug!("[WELCOME-BOOT 07] acquiring qualified GPIO display transport");
     let mut display: Option<WelcomeDisplay> = match create_display() {
         Ok(mut owner) => {
             #[cfg(feature = "debug-boot")]
@@ -287,7 +276,7 @@ fn main() -> ! {
         }
         Err(error) => {
             last_error_code = transport_error_code(error);
-            log::error!("[WELCOME-BOOT FAIL] display transport unavailable: {:?}", error);
+            log::error!("[WELCOME-BOOT FAIL] GPIO display transport unavailable: {:?}", error);
             None
         }
     };
