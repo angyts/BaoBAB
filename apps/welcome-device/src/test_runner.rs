@@ -61,7 +61,7 @@ pub fn run_bio_performance_test(
     let mut total_ms = 0u64;
     let mut fastest_ms = u64::MAX;
     for frame_no in 0..100u8 {
-        render_walking_bird(font, framebuffer, 12 + (frame_no % 4) as i32 * 48, frame_no % 4);
+        render_walking_bird(font, framebuffer, 5 + (frame_no as i32 * 2), frame_no);
         let started = timer.elapsed_ms();
         let outcome = display.present_experimental_fc(framebuffer, scratch)?;
         let elapsed = timer.elapsed_ms().saturating_sub(started).max(1);
