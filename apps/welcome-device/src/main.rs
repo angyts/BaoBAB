@@ -353,7 +353,16 @@ fn main() -> ! {
                         if !active.requires_full_refresh() || cooldown_ready {
                             pending_public_frame = false;
                             match active.present(&framebuffer, &mut scratch) {
-                                Ok(outcome) => { visible_screen_index = screen_index; visible_page = current_page; visible_known = true; last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
+                                Ok(outcome) => {
+                                    visible_screen_index = screen_index;
+                                    visible_page = current_page;
+                                    visible_known = true;
+                                    // Entering a confirmation screen establishes a new
+                                    // input epoch. Discard presses queued before presentation.
+                                    if screen_index == 4 { button_matrix.reset(); }
+                                    last_error_code = 0;
+                                    log::info!("[WELCOME-PRESENT] {:?}", outcome);
+                                }
                                 Err(error) => { screen_index = visible_screen_index; current_page = visible_page; visible_known = false; last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
                             }
                         }
