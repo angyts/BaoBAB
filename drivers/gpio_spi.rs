@@ -100,7 +100,7 @@ impl SoftSpiIo for GpioSpiIo {
         // the following writes generate the high/low clock pulse.
         // PC2 is MOSI/DIN; PC0 is SCK. This is the known-good baseline,
         // not a new waveform or speed optimization.
-        const MOSI_MASK: u32 = 1 << 2;
+        const MOSI_MASK: u16 = 1 << 2;
         for &byte in bytes {
             for bit in (0..8).rev() {
                 let data = if byte & (1 << bit) != 0 { MOSI_MASK } else { 0 };
