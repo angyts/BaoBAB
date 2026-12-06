@@ -317,13 +317,26 @@ pub fn render_ghost_pattern<F: GlyphSource>(font:&F,frame:&mut Framebuffer,index
 
 /// Render the explicit nine-button matrix diagnostic. Bit order matches the
 /// qualified row-major scanner: Right, Down, Up, Select, Left, UL, UR, LL, LR.
-pub fn render_button_offer<F: GlyphSource>(font: &F, frame: &mut Framebuffer) {
+pub fn render_bird_play<F: GlyphSource>(font: &F, frame: &mut Framebuffer, pose: u16) {
     frame.clear(Color::White);
-    draw_text(frame, font, 5, 5, "BaoBaB / Fly the bird", TextStyle::Friendly, 1);
-    draw_hline(frame, 22, 5, 245, Color::Black);
-    draw_text(frame, font, 5, 37, "Test all nine buttons", TextStyle::Friendly, 1);
-    draw_text(frame, font, 5, 59, "SELECT: START TEST", TextStyle::Monospace, 1);
-    draw_text(frame, font, 5, 81, "RIGHT: SKIP TO INFO", TextStyle::Monospace, 1);
+    draw_text(frame, font, 5, 3, "BaoBaB", TextStyle::Friendly, 1);
+    draw_text(frame, font, 5, 108, "< Pages >", TextStyle::Friendly, 1);
+    let y = if pose == 4 { 25 } else if pose == 2 { 64 } else { 48 };
+    // Original placeholder pixel bird; final artwork can replace this renderer.
+    frame.fill_rect(104, y, 32, 24, Color::Black);
+    frame.fill_rect(128, y-9, 19, 19, Color::Black);
+    frame.fill_rect(139, y-5, 3, 3, Color::White);
+    frame.fill_rect(147, y+2, if pose == 8 { 14 } else { 8 }, 4, Color::Black);
+    frame.fill_rect(96, if pose == 32 || pose == 4 { y-12 } else { y+8 }, 16, 6, Color::Black);
+    frame.fill_rect(132, if pose == 64 || pose == 4 { y-12 } else { y+12 }, 13, 6, Color::Black);
+    frame.fill_rect(if pose == 128 { 106 } else { 113 }, y+24, 4, 8, Color::Black);
+    frame.fill_rect(if pose == 256 { 135 } else { 125 }, y+24, 4, 8, Color::Black);
+    if pose != 8 { frame.fill_rect(163, 79, 4, 4, Color::Black); }
+    draw_hline(frame, 96, 20, 230, Color::Black);
+}
+
+pub fn render_button_offer<F: GlyphSource>(font: &F, frame: &mut Framebuffer) {
+    render_bird_play(font, frame, 0);
 }
 
 pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, pressed:u16, ambiguous:bool) {
