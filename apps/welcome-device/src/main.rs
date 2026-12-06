@@ -42,6 +42,7 @@ const CONTROL_SECURE_CLEAN: usize = 12;
 const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
+const CONTROL_BUTTON_RAW: usize = 16;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -303,6 +304,13 @@ fn main() -> ! {
             last_activity_ms = ticktimer.elapsed_ms();
         }
         match message.body.id() {
+            CONTROL_BUTTON_RAW => {
+                // The Welcome event loop is the only matrix owner in this image.
+                let matrix = button_matrix::ButtonMatrix::new();
+                let raw = matrix.scan_raw(&ticktimer);
+                drop(matrix);
+                reply_best_effort(message.sender, raw as usize, button_matrix::ButtonMatrix::ambiguous(raw) as usize);
+            }
             CONTROL_STATUS => {
                 let (state, busy_high, tx_level, rx_level) = match display.as_ref() {
                     Some(display) => {
