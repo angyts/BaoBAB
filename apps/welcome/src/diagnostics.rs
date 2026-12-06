@@ -4,9 +4,9 @@
 //! adapter runs each test and records only evidence it actually obtained.
 //! Host/companion messages must never be accepted as a source of PASS results.
 
-pub const MAX_TEST_RECORDS: usize = 48;
+pub const MAX_TEST_RECORDS: usize = 56;
 pub const REPORT_SCHEMA_VERSION: u16 = 1;
-pub const TEST_INVENTORY: [TestId; 47] = [
+pub const TEST_INVENTORY: [TestId; 52] = [
             TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
             TestId::RramReadOnly, TestId::TrngAvailability, TestId::TrngHealthStatus,
             TestId::CryptoHashKat, TestId::CryptoHmacKat, TestId::CryptoAesKat,
@@ -22,7 +22,7 @@ pub const TEST_INVENTORY: [TestId; 47] = [
             TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
             TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
             TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
-            TestId::SceDma,
+            TestId::SceDma, TestId::SoftwareSha256, TestId::SoftwareHmac, TestId::SoftwareAes, TestId::SoftwareKeccak, TestId::SoftwareSecp256k1,
         ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +76,11 @@ pub enum TestId {
     CryptoEd25519Kat = 45,
     CryptoModularArithmeticKat = 46,
     SceDma = 47,
+    SoftwareSha256 = 48,
+    SoftwareHmac = 49,
+    SoftwareAes = 50,
+    SoftwareKeccak = 51,
+    SoftwareSecp256k1 = 52,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,7 +378,7 @@ mod tests {
     #[test]
     fn inventory_preserves_unattempted_tests_and_reruns() {
         let mut report = DiagnosticReport::with_inventory(0);
-        assert_eq!(report.counts().not_run, 47);
+        assert_eq!(report.counts().not_run, 52);
         report.start_attempt(TestId::Haptic).unwrap();
         report.finish(TestId::Haptic, TestStatus::Inconclusive, EvidenceKind::HardwareReadback, 100, 0).unwrap();
         assert_eq!(report.counts().not_run, 46);
@@ -389,8 +394,8 @@ mod tests {
         assert_eq!(report.encode_results(&mut short), None);
         assert_eq!(short, [0xa5; 8]);
         let mut buf = [0u8; 7 + MAX_TEST_RECORDS * 12];
-        assert_eq!(report.encode_results(&mut buf), Some(7 + 47 * 12));
-        assert_eq!(&buf[..7], b"BBRP\x01\x00\x2f");
+        assert_eq!(report.encode_results(&mut buf), Some(7 + 52 * 12));
+        assert_eq!(&buf[..7], b"BBRP\x01\x00\x34");
         assert_eq!(buf[8], TestStatus::NotRun as u8);
     }
 
@@ -490,8 +495,8 @@ mod tests {
         let ids = TEST_INVENTORY;
 
         // Keep the explicit inventory count and ensure no identifier is
-        // accidentally registered twice. The fixed report has one spare slot.
-        assert_eq!(ids.len(), 47);
+        // accidentally registered twice. The fixed report has four spare slots.
+        assert_eq!(ids.len(), 52);
         for i in 0..ids.len() {
             for j in (i + 1)..ids.len() {
                 assert_ne!(ids[i] as u8, ids[j] as u8, "duplicate TestId in inventory");
@@ -503,6 +508,6 @@ mod tests {
         }
         assert_eq!(report.len(), ids.len());
         assert_eq!(report.remaining_capacity(), MAX_TEST_RECORDS - ids.len());
-        assert_eq!(report.remaining_capacity(), 1);
+        assert_eq!(report.remaining_capacity(), 4);
     }
 }
