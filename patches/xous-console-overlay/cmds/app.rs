@@ -21,6 +21,7 @@ const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
+const CONTROL_INTEGRITY: usize = 18;
 
 pub struct AppCmd;
 
@@ -62,6 +63,10 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
                     (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
+            }
+            ("test", "integrity") => {
+                let (pass, packed) = Self::request(CONTROL_INTEGRITY, 0)?;
+                write!(ret, "integrity: pass={} fail={} unavailable={}", pass, packed & 0xff, (packed >> 8) & 0xff).unwrap();
             }
             ("sleep", "display") => {
                 let (state, result) = Self::request(CONTROL_DISPLAY_SLEEP, 0)?;
