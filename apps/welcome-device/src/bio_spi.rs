@@ -574,6 +574,7 @@ impl SoftSpiIo for BioSpiIo {
             log::trace!("[WELCOME-BUSY {}] satisfied immediately", sequence);
             return Ok(());
         }
+        let mut poll_count = 0u8;
         loop {
             let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
             if is_high == high {
@@ -584,11 +585,17 @@ impl SoftSpiIo for BioSpiIo {
                 log::trace!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
                 return Ok(());
             }
-            let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
-            if elapsed >= timeout_ms {
-                #[cfg(feature = "debug-boot")]
-                log::error!("[WELCOME-BUSY {}] TIMEOUT waiting {}; last PB4={}; elapsed={}ms", sequence, if high { "HIGH" } else { "LOW" }, is_high, elapsed);
-                return Err(TransportError::BusyTimeout);
+            // PB4 sampling remains at 1ms cadence, but Ticktimer IPC is only
+            // needed periodically for the deadline. The maximum timeout
+            // overshoot is therefore bounded by seven polling intervals.
+            poll_count = poll_count.wrapping_add(1);
+            if poll_count & 0x07 == 0 {
+                let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
+                if elapsed >= timeout_ms {
+                    #[cfg(feature = "debug-boot")]
+                    log::error!("[WELCOME-BUSY {}] TIMEOUT waiting {}; last PB4={}; elapsed={}ms", sequence, if high { "HIGH" } else { "LOW" }, is_high, elapsed);
+                    return Err(TransportError::BusyTimeout);
+                }
             }
             self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
         }
