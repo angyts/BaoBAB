@@ -62,6 +62,16 @@ impl<T: Transport> DisplayService<T> {
         self.controller.power_off_and_sleep().map_err(DisplayServiceError::Controller)
     }
 
+    /// Predict whether ordinary presentation needs a full refresh without
+    /// touching hardware. Scheduling callers can defer cooldown-blocked work.
+    /// This is advisory: present() remains the authoritative policy check.
+    pub fn requires_full_refresh(&self) -> bool {
+        self.tracker.needs_full_refresh()
+            || self.controller.partial_updates_since_full() >= MAX_CONSECUTIVE_PARTIAL_UPDATES
+            || self.controller.state() == ControllerState::Sleeping
+            || self.controller.state() == ControllerState::Uninitialized
+    }
+
     /// Present a candidate frame.
     ///
     /// The caller supplies scratch space of at least FRAME_BYTES. Initial,
@@ -483,6 +493,18 @@ mod tests {
         let mut scratch = [0u8; 8];
         assert_eq!(service.present(&frame, &mut scratch), Err(DisplayServiceError::ScratchTooSmall));
         assert!(service.controller().transport().events.is_empty());
+    }
+
+    #[test]
+    fn scheduling_prediction_tracks_sleep_and_initial_base() {
+        let mut service = DisplayService::new(MockTransport::default());
+        let frame = Framebuffer::default();
+        let mut scratch = [0u8; FRAME_BYTES];
+        assert!(service.requires_full_refresh());
+        service.present(&frame, &mut scratch).unwrap();
+        assert!(!service.requires_full_refresh());
+        service.sleep_idle().unwrap();
+        assert!(service.requires_full_refresh());
     }
 
     #[test]
