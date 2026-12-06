@@ -18,9 +18,9 @@ const HARDWARE: [MenuAction; 5] = [
     MenuAction::RunMotion, MenuAction::RunAudio,
 ];
 
-pub struct MenuModel { page: MenuPage, selected: usize, parent: MenuPage }
+pub struct MenuModel { page: MenuPage, selected: usize, parent: MenuPage, parent_selected: usize, pending_action: MenuAction }
 impl MenuModel {
-    pub const fn new() -> Self { Self { page: MenuPage::Home, selected: 0, parent: MenuPage::Home } }
+    pub const fn new() -> Self { Self { page: MenuPage::Home, selected: 0, parent: MenuPage::Home, parent_selected: 0, pending_action: MenuAction::None } }
     pub const fn page(&self) -> MenuPage { self.page }
     pub const fn selected(&self) -> usize { self.selected }
     pub fn entries(&self) -> &'static [&'static str] {
@@ -40,7 +40,7 @@ impl MenuModel {
         self.page = match self.page {
             MenuPage::Home => MenuPage::Home,
             MenuPage::HardwareTests | MenuPage::SystemInfo | MenuPage::BirdPlayground | MenuPage::Integrity | MenuPage::Results => MenuPage::Home,
-            MenuPage::TestInstructions => self.parent,
+            MenuPage::TestInstructions => { self.selected=self.parent_selected; self.parent },
         };
         self.selected=0; MenuAction::Open(self.page)
     }
@@ -51,11 +51,11 @@ impl MenuModel {
             MenuPage::SystemInfo => MenuAction::Open(MenuPage::SystemInfo),
             MenuPage::BirdPlayground | MenuPage::Results => return self.back(),
             MenuPage::Integrity => if self.selected==0 { MenuAction::RunIntegrity } else { return self.back(); },
-            MenuPage::TestInstructions => return MenuAction::None,
+            MenuPage::TestInstructions => { if self.selected==0 { return self.pending_action; } else { return self.back(); } },
         };
         if let MenuAction::Open(page)=action { self.page=page; self.selected=0; }
         else if matches!(action, MenuAction::RunButtons|MenuAction::RunHaptic|MenuAction::RunDisplay|MenuAction::RunMotion|MenuAction::RunAudio) {
-            self.parent=self.page; self.page=MenuPage::TestInstructions; self.selected=0;
+            self.parent=self.page; self.parent_selected=self.selected; self.pending_action=action; self.page=MenuPage::TestInstructions; self.selected=0;
         }
         action
     }
@@ -73,6 +73,7 @@ mod tests {
         assert_eq!(m.page(),MenuPage::HardwareTests);
         assert_eq!(m.select(),MenuAction::RunButtons);
         assert_eq!(m.page(),MenuPage::TestInstructions);
+        assert_eq!(m.select(),MenuAction::RunButtons);
         assert_eq!(m.back(),MenuAction::Open(MenuPage::HardwareTests));
     }
     #[test] fn wraps_selection_and_back_returns_home() {
