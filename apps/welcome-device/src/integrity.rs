@@ -81,6 +81,15 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 log::info!("[WELCOME-CRYPTO] software modular arithmetic backend=CPU elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), value == 445);
                 None
             }
+            TestId::RramReadOnly => {
+                log::info!("[WELCOME-RRAM] live readback unavailable: pinned Reram::new changes controller configuration and claims IRQ; no approved read-only region adapter");
+                log::info!("[WELCOME-RRAM] host candidate-SHA256SUMS.txt provides build artifact evidence only");
+                None
+            }
+            TestId::SecurityStatusReadOnly => {
+                log::info!("[WELCOME-SECURITY] live security status unavailable; development firmware is not production attestation");
+                None
+            }
             TestId::FirmwareIdentity => {
                 let version = timer.get_version();
                 log::info!("[WELCOME-IDENTITY] Xous={} Welcome={} source=local-version-API; not attestation", version, env!("CARGO_PKG_VERSION"));
