@@ -1,4 +1,4 @@
-import {createApp, ref} from 'vue';
+import {createApp, ref} from 'vue/dist/vue.esm-bundler.js';
 createApp({
  setup(){
  const connected=ref(false), log=ref(''), command=ref(''), busy=ref(false), output=ref('browser'), audioUrl=ref('');
