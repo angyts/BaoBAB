@@ -18,6 +18,8 @@ mod button_matrix;
 mod test_runner;
 mod input_worker;
 mod integrity;
+#[path = "../../../drivers/bio_diagnostic.rs"]
+mod bio_diagnostic;
 #[path = "../../../drivers/motion.rs"]
 mod motion;
 #[path = "../../../patches/xous-console-overlay/cmds/haptic_api.rs"]
