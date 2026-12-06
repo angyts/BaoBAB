@@ -2,6 +2,12 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InputEvent { pub mask: u16, pub down: bool }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputDelivery {
+    Cancelled { overflow: bool },
+    Button(InputEvent),
+}
+
 pub struct InputQueue<const N: usize> {
     entries: [Option<InputEvent>; N],
     head: usize,
@@ -44,6 +50,14 @@ impl<const N: usize> InputQueue<N> {
         self.entries[(self.head + self.len) % N] = Some(event);
         self.len += 1; self.previous = mask;
     }
+    /// Deliver discontinuities before any subsequent button event.
+    /// A consumer must discard its pending confirmation on Cancelled.
+    pub fn next_delivery(&mut self) -> Option<InputDelivery> {
+        if self.take_cancelled() {
+            return Some(InputDelivery::Cancelled { overflow: self.take_overflow() });
+        }
+        self.pop().map(InputDelivery::Button)
+    }
     pub fn pop(&mut self) -> Option<InputEvent> {
         if self.len == 0 { return None; }
         let event = self.entries[self.head].take();
@@ -83,6 +97,14 @@ mod tests {
         assert_eq!(q.pop(),None);
         q.sample(8,false); q.sample(0,false);
         assert_eq!(q.pop(),None);
+    }
+    #[test] fn cancellation_precedes_new_events() {
+        let mut q = InputQueue::<4>::new();
+        q.sample(0,false); q.sample(8,false);
+        q.reset();
+        q.sample(0,false); q.sample(4,false);
+        assert_eq!(q.next_delivery(), Some(InputDelivery::Cancelled { overflow: false }));
+        assert_eq!(q.next_delivery(), Some(InputDelivery::Button(InputEvent { mask:4, down:true })));
     }
     #[test] fn zero_capacity_is_safe() {
         let mut q = InputQueue::<0>::new();
