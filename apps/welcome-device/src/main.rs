@@ -279,6 +279,9 @@ fn main() -> ! {
     let mut last_activity_ms = ticktimer.elapsed_ms();
     let mut observed_buttons = 0u16;
     let button_matrix = input_worker::InputWorker::start();
+    // Public navigation may be deferred while the normal F7 cooldown runs.
+    // Diagnostics remain explicit and synchronous.
+    let mut pending_public_frame = false;
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
@@ -316,20 +319,16 @@ fn main() -> ! {
                                 4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
                                 _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
                             }
-                            match active.present(&framebuffer, &mut scratch) {
-                                Ok(_) => { screen_index = next_index; current_page = next_page; last_error_code = 0; }
-                                Err(error) => { last_error_code = display_error_code(error); }
-                            }
+                            screen_index = next_index;
+                            current_page = next_page;
+                            pending_public_frame = true;
                         }
                     } else if screen_index == 0 {
                         if let Some(active) = display.as_mut() {
                             baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
-                            match active.present(&framebuffer, &mut scratch) {
-                                Ok(_) => { last_error_code = 0; }
-                                Err(error) => { last_error_code = display_error_code(error); }
-                            }
+                            pending_public_frame = true;
                         }
-                    } else if mask == Button::Select as u16 && screen_index == 4 {
+                    } else if mask == Button::Select as u16 && screen_index == 4 && !pending_public_frame {
                         if let Some(active) = display.as_mut() {
                             button_matrix.reset();
                             match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
@@ -342,6 +341,19 @@ fn main() -> ! {
                     log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
 
                     last_activity_ms = ticktimer.elapsed_ms();
+                }
+                if pending_public_frame {
+                    if let Some(active) = display.as_mut() {
+                        let cooldown_ready = active.controller().transport().io().normal_refresh_timestamp()
+                            .map_or(true, |last| ticktimer.elapsed_ms().saturating_sub(last) >= baobab_welcome::epaper::MIN_NORMAL_REFRESH_INTERVAL_MS);
+                        if !active.requires_full_refresh() || cooldown_ready {
+                            pending_public_frame = false;
+                            match active.present(&framebuffer, &mut scratch) {
+                                Ok(outcome) => { last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
+                                Err(error) => { last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
+                            }
+                        }
+                    }
                 }
                 if ticktimer.elapsed_ms().saturating_sub(last_activity_ms) >= DISPLAY_IDLE_MS {
                     if let Some(active) = display.as_mut() {
@@ -371,7 +383,7 @@ fn main() -> ! {
         };
         if message.body.id() != CONTROL_STATUS {
             last_activity_ms = ticktimer.elapsed_ms();
-            if message.body.id() != CONTROL_BUTTON_RAW { button_matrix.reset(); }
+            if message.body.id() != CONTROL_BUTTON_RAW { button_matrix.reset(); pending_public_frame = false; }
         }
         match message.body.id() {
             CONTROL_DISPLAY_SLEEP => {
