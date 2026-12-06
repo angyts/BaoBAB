@@ -43,6 +43,7 @@ const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_BUTTON_RAW: usize = 16;
+const CONTROL_DISPLAY_SLEEP: usize = 17;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -367,6 +368,24 @@ fn main() -> ! {
             debounce.cancel(last_activity_ms);
         }
         match message.body.id() {
+            CONTROL_DISPLAY_SLEEP => {
+                let result = match display.as_mut() {
+                    Some(active) => active.sleep_idle().map_err(display_error_code),
+                    None => Err(last_error_code.max(2)),
+                };
+                match result {
+                    Ok(()) => {
+                        last_error_code = 0;
+                        log::info!("[WELCOME-POWER] explicit display power-off and deep sleep completed");
+                    }
+                    Err(code) => {
+                        last_error_code = code;
+                        log::error!("[WELCOME-POWER] explicit display sleep failed; error={}", code);
+                    }
+                }
+                let state = display.as_ref().map(|d| controller_state_code(d.controller().state())).unwrap_or(0);
+                reply_best_effort(message.sender, state, last_error_code);
+            }
             CONTROL_BUTTON_RAW => {
                 // The Welcome event loop is the only matrix owner in this image.
                 let matrix = button_matrix::ButtonMatrix::new();
