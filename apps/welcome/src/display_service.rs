@@ -52,6 +52,16 @@ impl<T: Transport> DisplayService<T> {
         self.tracker.invalidate();
     }
 
+    /// Ordinary UI idle shutdown. Preserve the optical image, but invalidate
+    /// the controller RAM base even if shutdown fails. The transport retains
+    /// its normal refresh timestamp across sleep.
+    pub fn sleep_idle(&mut self) -> Result<(), DisplayServiceError> {
+        if self.security_fault { return Err(DisplayServiceError::SecurityFault); }
+        if self.controller.state() == ControllerState::Sleeping { return Ok(()); }
+        self.tracker.invalidate();
+        self.controller.power_off_and_sleep().map_err(DisplayServiceError::Controller)
+    }
+
     /// Present a candidate frame.
     ///
     /// The caller supplies scratch space of at least FRAME_BYTES. Initial,
@@ -481,8 +491,9 @@ mod tests {
         let frame = Framebuffer::default();
         let mut scratch = [0u8; FRAME_BYTES];
         service.present(&frame, &mut scratch).unwrap();
-        service.controller_mut().power_off_and_sleep().unwrap();
-        service.invalidate();
+        service.sleep_idle().unwrap();
+        assert!(!service.tracker_is_valid());
+        assert_eq!(service.sleep_idle(), Ok(()));
         assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
         assert_eq!(service.controller().state(), ControllerState::Ready);
     }
