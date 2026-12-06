@@ -224,7 +224,7 @@ The first full suite log showed all display operations and all 8/8 RAM patterns 
 
 ## Experimental BIO performance backend
 
-The default backend remains the physically proven GPIO transport. Use `app test bio` to switch explicitly to the BIO FIFO-backed SPI experiment; use `app test gpio` to return to the known-good GPIO backend. BIO initialization or test failure automatically attempts to restore GPIO.
+The default backend remains the physically proven GPIO transport. Welcome presents the passive Device System Information page once during boot through this GPIO backend; this is ordinary read-only UI, not an automatic diagnostic. If creation or presentation fails, Welcome remains resident and the USB console can query status and explicitly retry. No automatic retry loop runs. Use `app test bio` to switch explicitly to the BIO FIFO-backed SPI experiment; use `app test gpio` to return to the known-good GPIO backend. BIO initialization or test failure automatically attempts to restore GPIO.
 
 BIO maps PC0/SCK to bit 16, PC2/SDA to bit 18, and PC3/CS to bit 19. PB2/DC, PB3/RESET and PB4/BUSY remain IOX GPIO. The BIO core shifts bytes MSB-first locally at a 1MHz output quantum (two quanta per bit, target 500kHz SCK), matching the latest MicroPython SoftSPI baseline. FIFO1 is host-to-BIO, FIFO2 is completion; FIFO depth is eight and the host applies explicit backpressure.
 
