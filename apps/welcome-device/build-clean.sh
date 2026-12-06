@@ -24,24 +24,6 @@ if [[ "$ACTUAL_XOUS_REV" != "$EXPECTED_XOUS_REV" ]]; then
     exit 1
 fi
 
-OVERLAY_SCRIPT="$ROOT/patches/xous-console-overlay/apply.py"
-if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
-    echo "Missing source-controlled console overlay: $OVERLAY_SCRIPT" >&2
-    exit 1
-fi
-
-if [[ -n "$(git -C "$XOUS_CORE_DIR" status --porcelain)" ]]; then
-    # The only permitted Xous worktree modifications are the exact BaoBAB
-    # console overlay. Its verifier rejects all unrelated dirty files.
-    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
-else
-    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
-fi
-
-echo "=== Source revisions ==="
-echo "BaoBAB: $(git -C "$ROOT" rev-parse HEAD)"
-echo "Xous:   $ACTUAL_XOUS_REV"
-
 # A failed build must never leave an older apps.uf2 looking like the current
 # candidate. Preserve one timestamped copy outside candidate/, then invalidate
 # all app-image outputs before starting compilation.
@@ -60,6 +42,24 @@ rm -f "$CANDIDATE_DIR/apps.uf2" \
     "$XOUS_RELEASE_DIR/app-presign.img"
 printf 'Build started for BaoBAB %s; no flashable apps.uf2 until successful completion.\\n' \
     "$(git -C "$ROOT" rev-parse HEAD)" > "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
+
+OVERLAY_SCRIPT="$ROOT/patches/xous-console-overlay/apply.py"
+if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
+    echo "Missing source-controlled console overlay: $OVERLAY_SCRIPT" >&2
+    exit 1
+fi
+
+if [[ -n "$(git -C "$XOUS_CORE_DIR" status --porcelain)" ]]; then
+    # The only permitted Xous worktree modifications are the exact BaoBAB
+    # console overlay. Its verifier rejects all unrelated dirty files.
+    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
+else
+    python3 "$OVERLAY_SCRIPT" "$XOUS_CORE_DIR"
+fi
+
+echo "=== Source revisions ==="
+echo "BaoBAB: $(git -C "$ROOT" rev-parse HEAD)"
+echo "Xous:   $ACTUAL_XOUS_REV"
 
 echo "=== Run portable Welcome host tests ==="
 (
@@ -179,6 +179,10 @@ if ! grep -F "dabao-console" "$MARKER_FILE" >/dev/null; then
 fi
 if ! grep -F "baobab-welcome-device" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: baobab-welcome-device marker missing from combined apps.uf2" >&2
+    exit 1
+fi
+if ! grep -F "[WELCOME-INPUT]" "$MARKER_FILE" >/dev/null; then
+    echo "ERROR: current Welcome input implementation marker missing from combined apps.uf2" >&2
     exit 1
 fi
 grep -E "dabao-console|baobab-welcome-device" "$MARKER_FILE" | sort -u
