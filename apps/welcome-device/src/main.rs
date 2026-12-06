@@ -13,7 +13,7 @@ mod display_io;
 mod button_matrix;
 mod test_runner;
 
-use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES};
+use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
 use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
 use baobab_welcome::softspi::SoftSpiTransport;
