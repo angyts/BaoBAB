@@ -381,7 +381,7 @@ mod tests {
         assert_eq!(report.counts().not_run, 52);
         report.start_attempt(TestId::Haptic).unwrap();
         report.finish(TestId::Haptic, TestStatus::Inconclusive, EvidenceKind::HardwareReadback, 100, 0).unwrap();
-        assert_eq!(report.counts().not_run, 46);
+        assert_eq!(report.counts().not_run, TEST_INVENTORY.len() as u8 - 1);
         report.start_attempt(TestId::Haptic).unwrap();
         report.finish(TestId::Haptic, TestStatus::Pass, EvidenceKind::HumanConfirmed, 100, 0).unwrap();
         assert_eq!(report.get(TestId::Haptic).unwrap().attempts, 2);
