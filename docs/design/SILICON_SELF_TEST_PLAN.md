@@ -166,3 +166,7 @@ Keep hardware-specific test drivers and low-level experiments in component-tests
 - Existing BaoBAB e-paper and BIO audio test records: https://github.com/angyts/BaoBAB/tree/main/component-tests
 
 This is a test plan, not a claim that all listed blocks are currently supported by Xous or have passed on the user's board. Driver availability and exact APIs remain to be verified before implementation.
+
+## Memory isolation acceptance
+
+Use two disposable unprivileged processes and a supervisor. Test only synthetic canaries in dedicated test pages. Verify private mappings remain isolated, authorized lending works and access after return is denied. A fault is evidence only if the supervisor observes the expected fault and the owner confirms its canary is unchanged. Never probe live kernel, wallet or arbitrary physical memory. Protected mapping denial tests require a documented reserved test region and verified kernel permission semantics. Record unsupported cases as UNAVAILABLE. Do not run fault probes in Welcome itself.
