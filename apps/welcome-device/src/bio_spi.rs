@@ -630,6 +630,8 @@ impl Drop for BioSpiIo {
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::High);
+        self.tx = unsafe { core::mem::zeroed() };
+        self.rx = unsafe { core::mem::zeroed() };
         // Drop FIFO mappings while the BIO connection and resource grant are
         // still alive, then release the shared lease.
         drop(self._tx_handle.take());
