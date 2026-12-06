@@ -220,3 +220,16 @@ The 180-second F7 cooldown is preserved for normal refreshes and secure_clean. D
 All display, RAM, button, ghosting and animation routines are implemented in `src/test_runner.rs`; the Xous main loop only dispatches a command, invokes one routine, updates status and replies. The physical Select confirmation path runs the suite synchronously in the original request. Never queue a self-message and disconnect its CID before the receiving branch replies: the 2026-12-05 test panicked with `DoubleFree` because it attempted to reply to that already-disconnected sender. Replies to a console that has disconnected are best-effort and must not panic Welcome.
 
 The first full suite log showed all display operations and all 8/8 RAM patterns passing, followed by the reply-path panic. Treat the hardware tests as successful and the control-flow bug as separate. The bottom-edge marker now explicitly touches logical row 121 and preserves the existing physically qualified native x=121 bit/padding convention; the reported one-row visual issue still requires visual confirmation on the next flash.
+
+
+## Experimental BIO performance backend
+
+The default backend remains the physically proven GPIO transport. Use `app test bio` to switch explicitly to the BIO FIFO-backed SPI experiment; use `app test gpio` to return to the known-good GPIO backend. BIO initialization or test failure automatically attempts to restore GPIO.
+
+BIO maps PC0/SCK to bit 16, PC2/SDA to bit 18, and PC3/CS to bit 19. PB2/DC, PB3/RESET and PB4/BUSY remain IOX GPIO. The BIO core shifts bytes MSB-first locally at a 1MHz output quantum (two quanta per bit, target 500kHz SCK), matching the latest MicroPython SoftSPI baseline. FIFO1 is host-to-BIO, FIFO2 is completion; FIFO depth is eight and the host applies explicit backpressure.
+
+The BIO path has an explicit flush marker for register reads: after the register command is queued, it waits for the BIO completion token while CS remains low, then deinitializes BIO, temporarily maps PC0/PC2/PC3 to GPIO for SDA input sampling, and restores the BIO program and pin mux. This is required for controller RAM readback; switching SDA direction before the command has shifted is a protocol error.
+
+The BIO performance qualification runs B1/91 fast initialization, a full-frame C7 activation, all eight RAM patterns across both planes with framebuffer restoration, then the walking-bird benchmark. It reports FIFO transfer, CS transaction, BUSY and end-to-end frame timings. The GPIO backend remains the fallback if anything fails.
+
+The 500kHz clock is intentionally conservative. The measured MicroPython baseline transfers a 4,000-byte plane in about 103ms and the FC BUSY interval is about 361.5ms. A 144-byte region transfers in about 5ms plus BUSY (~367ms total). Thus 300ms end-to-end is below the observed FC panel activation floor; the practical target is approximately 365ms for a small region and 465ms for a full 4,000-byte plane. No faster waveform or clock should be assumed safe without physical qualification.
