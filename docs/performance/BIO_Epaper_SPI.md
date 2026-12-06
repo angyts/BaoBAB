@@ -30,7 +30,7 @@ BIO core -- FIFO2 completion token --> Rust / Xous
 PB2/DC, PB3/RESET, PB4/BUSY remain IOX GPIO.
 ```
 
-The default backend remains the physically proven GPIO driver. BIO is selected explicitly with `app test bio`; `app test gpio` restores the fallback. BIO construction or qualification failure attempts to restore GPIO automatically.
+The development Welcome boot default is now the BIO backend by explicit project-owner decision, based on the user-confirmed 100-frame FC run at candidate `e1da675` (2.46 FPS, visible output, final status PASS). GPIO remains available through `app test gpio` and as a constructor-failure fallback. This does not make BIO production-qualified: controller RAM readback, complete lifecycle/failure cleanup, HAL-enforced pin lease and long-duration electrical/endurance qualification remain outstanding.
 
 ## FIFO protocol
 
