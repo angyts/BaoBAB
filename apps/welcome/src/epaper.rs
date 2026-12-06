@@ -550,7 +550,7 @@ impl<T: Transport> Controller<T> {
         // Match the MicroPython qualification: wait for idle before touching
         // the controller window, and again immediately before activation.
         #[cfg(feature = "debug-boot")]
-        log::debug!(
+        log::trace!(
             "[WELCOME-EPD] FC region xbytes={}..{} y={}..{} payload={} bytes",
             region.x_start_byte, region.x_end_byte, region.y_start, region.y_end, payload.len()
         );
@@ -561,10 +561,10 @@ impl<T: Transport> Controller<T> {
         self.send_data(&[PARTIAL_UPDATE_CONTROL])?;
         self.send_command(CMD_MASTER_ACTIVATION)?;
         #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-EPD] FC activation sent; requiring BUSY assert then release");
+        log::trace!("[WELCOME-EPD] FC activation sent; requiring BUSY assert then release");
         self.wait_busy()?;
         #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-EPD] FC BUSY cycle complete; performing required post-activation 0x24 rewrite");
+        log::trace!("[WELCOME-EPD] FC BUSY cycle complete; performing required post-activation 0x24 rewrite");
 
         // Hardware-qualified post-activation rewrite.
         self.write_region(region, payload)?;
