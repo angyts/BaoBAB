@@ -25,6 +25,7 @@ const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
 
 pub struct AppCmd;
+static PCM: std::sync::Mutex<([i16;4000], usize, usize)> = std::sync::Mutex::new(([0;4000],0,0));
 
 impl AppCmd {
     fn request(opcode: usize, arg1: usize) -> Result<(usize, usize), xous::Error> {
@@ -64,6 +65,38 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
                     (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
+            }
+            ("pcm", action) => {
+                let mut state = PCM.lock().map_err(|_| xous::Error::InternalError)?;
+                match action {
+                    "begin" => {
+                        state.0.fill(0); state.1=0; state.2=0;
+                        if let Some(n)=tokens.next().and_then(|s| s.parse::<usize>().ok()).filter(|n| *n>0 && *n<=4000) {
+                            state.1=n; write!(ret,"BBPCM BEGIN OK").unwrap();
+                        } else { write!(ret,"BBPCM ERROR length").unwrap(); }
+                    }
+                    "data" => {
+                        let offset=tokens.next().and_then(|s| s.parse::<usize>().ok());
+                        let hex=tokens.next().unwrap_or("").as_bytes();
+                        let mut values=[0i16;16];
+                        let n=hex.len()/4;
+                        let valid=offset==Some(state.2) && n>0 && n<=16 && hex.len()==n*4 && state.2+n<=state.1 &&
+                            hex.chunks_exact(4).zip(values.iter_mut()).all(|(b,v)| {
+                                if let Some(x)=core::str::from_utf8(b).ok().and_then(|s|u16::from_str_radix(s,16).ok()) {
+                                    *v=x as i16; i32::from(*v).abs()<=512
+                                } else { false }
+                            });
+                        if valid { let start=state.2; state.0[start..start+n].copy_from_slice(&values[..n]); state.2+=n; write!(ret,"BBPCM DATA OK {}",start).unwrap(); }
+                        else { state.0.fill(0); state.1=0; state.2=0; write!(ret,"BBPCM ERROR data").unwrap(); }
+                    }
+                    "end" => {
+                        if state.1>0 && state.1==state.2 { write!(ret,"BBPCM END OK samples={} playback=disabled",state.2).unwrap(); }
+                        else { write!(ret,"BBPCM ERROR incomplete").unwrap(); }
+                        state.0.fill(0); state.1=0; state.2=0;
+                    }
+                    "abort" => { state.0.fill(0); state.1=0; state.2=0; write!(ret,"BBPCM ABORT OK").unwrap(); }
+                    _ => { write!(ret,"BBPCM ERROR command").unwrap(); }
+                }
             }
             ("test", "usb") => {
                 let challenge = tokens.next().and_then(|s| u32::from_str_radix(s, 16).ok());
