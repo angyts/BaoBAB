@@ -282,6 +282,7 @@ fn main() -> ! {
     // Public navigation may be deferred while the normal F7 cooldown runs.
     // Diagnostics remain explicit and synchronous.
     let mut pending_public_frame = false;
+    let mut visible_screen_index = screen_index;
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
@@ -328,7 +329,7 @@ fn main() -> ! {
                             baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
                             pending_public_frame = true;
                         }
-                    } else if mask == Button::Select as u16 && screen_index == 4 && !pending_public_frame {
+                    } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && !pending_public_frame {
                         if let Some(active) = display.as_mut() {
                             button_matrix.reset();
                             match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
@@ -349,8 +350,8 @@ fn main() -> ! {
                         if !active.requires_full_refresh() || cooldown_ready {
                             pending_public_frame = false;
                             match active.present(&framebuffer, &mut scratch) {
-                                Ok(outcome) => { last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
-                                Err(error) => { last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
+                                Ok(outcome) => { visible_screen_index = screen_index; last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
+                                Err(error) => { screen_index = visible_screen_index; last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
                             }
                         }
                     }
@@ -508,6 +509,7 @@ fn main() -> ! {
                 match active.present(&framebuffer, &mut scratch) {
                     Ok(outcome) => {
                         screen_index = next_index;
+                        visible_screen_index = next_index;
                         current_page = next_page;
                         last_error_code = 0;
                         log::info!("[WELCOME-CONTROL] screen {} page {:?} refresh completed: {:?}", screen_index, current_page, outcome);
