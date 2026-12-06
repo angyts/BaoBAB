@@ -185,15 +185,6 @@ impl BioSpiIo {
                 if pin == 3 { IoxValue::High } else { IoxValue::Low });
             iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Output), None, None, None, None, None);
         }
-        // Preload the GPIO latches for PC0/PC2/PC3 before BIO takes their mux.
-        for pin in [0, 2, 3] {
-            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Input), Some(IoxFunction::Gpio),
-                Some(IoxEnable::Enable), Some(IoxEnable::Disable), None,
-                Some(IoxDriveStrength::Drive2mA));
-            iox.set_gpio_pin_value(IoxPort::PC, pin,
-                if pin == 3 { IoxValue::High } else { IoxValue::Low });
-            iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Output), None, None, None, None, None);
-        }
         #[cfg(feature = "debug-boot")]
         log::debug!("[WELCOME-BOOT BIO 03] PB2/DC, PB3/RESET, PB4/BUSY configured");
 
