@@ -50,8 +50,18 @@ impl InputWorker {
             s.sampled_at.filter(|at| timer.elapsed_ms().saturating_sub(*at) <= 100).map(|_| s.raw)
         }).unwrap_or(0x200)
     }
-    pub fn next(&self) -> Option<InputDelivery> {
-        self.state.lock().ok()?.queue.next_delivery()
+    pub fn next(&self, timer: &Ticktimer) -> Option<InputDelivery> {
+        let now = timer.elapsed_ms();
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(_) => return Some(InputDelivery::Cancelled { overflow: false }),
+        };
+        if state.sampled_at.map_or(true, |at| now.saturating_sub(at) > 100) {
+            state.queue.reset();
+            state.reset_requested = true;
+            return state.queue.next_delivery();
+        }
+        state.queue.next_delivery()
     }
     pub fn reset(&self) {
         if let Ok(mut state) = self.state.lock() {
