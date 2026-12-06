@@ -20,51 +20,53 @@ pub mod system_info_view;
 #[derive(Default)]
 pub struct NavigationGesture {
     armed: bool,
-    pressed: u16,
 }
 impl NavigationGesture {
+    /// Emit once on a debounced single-button press. A neutral matrix sample
+    /// rearms the gesture; held keys cannot repeat and chords are rejected.
     pub fn stable(&mut self, mask: u16) -> Option<u16> {
         if mask == 0 {
-            let action = if self.armed { Some(self.pressed).filter(|v| *v != 0) } else { None };
             self.armed = true;
-            self.pressed = 0;
-            return action;
+            return None;
         }
-        if !self.armed || mask.count_ones() != 1 || mask & !0x1ff != 0
-            || (self.pressed != 0 && self.pressed != mask) {
-            self.cancel();
-        } else {
-            self.pressed = mask;
+        if !self.armed || mask.count_ones() != 1 || mask & !0x1ff != 0 {
+            self.armed = false;
+            return None;
         }
-        None
+        self.armed = false;
+        Some(mask)
     }
     pub fn cancel(&mut self) {
         self.armed = false;
-        self.pressed = 0;
     }
 }
 #[cfg(test)]
 mod navigation_tests {
     use super::NavigationGesture;
     #[test]
-    fn requires_neutral_and_single_press_release() {
+    fn emits_on_press_and_never_repeats_while_held() {
         let mut g = NavigationGesture::default();
+        assert_eq!(g.stable(0), None);
+        assert_eq!(g.stable(8), Some(8));
+        assert_eq!(g.stable(8), None);
         assert_eq!(g.stable(8), None);
         assert_eq!(g.stable(0), None);
-        assert_eq!(g.stable(8), None);
-        assert_eq!(g.stable(8), None);
-        assert_eq!(g.stable(0), Some(8));
-        assert_eq!(g.stable(0), None);
+        assert_eq!(g.stable(8), Some(8));
     }
     #[test]
-    fn ambiguous_or_changed_contact_cancels() {
+    fn ambiguous_or_changing_chords_cancel_until_neutral() {
         let mut g = NavigationGesture::default();
-        g.stable(0); g.stable(1); g.stable(3);
         assert_eq!(g.stable(0), None);
-        g.stable(1); g.stable(16);
+        assert_eq!(g.stable(1), Some(1));
+        assert_eq!(g.stable(3), None);
+        assert_eq!(g.stable(1), None);
         assert_eq!(g.stable(0), None);
-        g.stable(8); g.cancel();
+        assert_eq!(g.stable(16), Some(16));
+        g.cancel();
         assert_eq!(g.stable(0), None);
+        assert_eq!(g.stable(8), None);
+        assert_eq!(g.stable(0), None);
+        assert_eq!(g.stable(8), Some(8));
     }
 }
 
