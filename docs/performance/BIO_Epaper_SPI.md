@@ -55,13 +55,14 @@ The IOX mux is shared. In this pinned HAL, `IoConfigMode::ClearOnly` complements
 
 ## Explicit qualification
 
-`app test bio`:
-1. Powers down and drops the GPIO transport.
+`app test bio` currently runs the write-only laboratory path:
+1. Replaces the GPIO transport with BIO, retaining the prior normal-refresh timestamp.
 2. Claims one BIO core, FIFO1/FIFO2 and BIO pins 16/18/19.
-3. Runs the MicroPython-derived B1/91 fast initialization.
-4. Runs a full-frame C7 activation and commits the matching framebuffer snapshot.
-5. Runs all eight RAM patterns across both planes, including bidirectional PC2 readback and framebuffer restoration.
-6. Runs the bounded walking-bird benchmark and leaves the FPS result visible.
+3. Initializes the controller and presents a D7 full-frame base.
+4. Runs 100 FC regional partial updates with a bounded experimental budget; normal applications retain the five-update policy.
+5. Reports wall-clock sustained FPS and maximum individual presentation FPS, then leaves a D7 FPS result screen visible.
+
+Hybrid RAM readback is deliberately excluded from this first BIO write qualification. The BIO-to-GPIO SDA direction transition and CS continuity still need a separate hardware test. Do not describe RAM readback as qualified by this benchmark.
 
 `app test gpio` switches back to the known-good GPIO backend.
 
@@ -77,3 +78,8 @@ The BIO backend is not the default until the pinned Xous target build succeeds a
 - RAM readback time separately from write/refresh timing.
 
 Do not report theoretical bit-clock FPS as panel FPS. The walking-bird benchmark measures end-to-end display presentation latency.
+
+
+## First 100-frame FC laboratory run (2026-12-06)
+
+On the pinned Baochip candidate, the user visually confirmed the BIO bird benchmark and result screen. The 100-frame FC laboratory run reported `present_ms=47099`, `wall_ms=47119`, sustained `2.12 FPS`, and maximum presentation `2.14 FPS`. The first 100-frame renderer reused a four-pose/four-position pattern every four frames, so repeated-looking cycles were expected; the subsequent main-branch change makes all 100 frames distinct and adds a host regression test. The next hardware run must verify this new visual sequence. This is a software-measured rate and human-confirmed display output, not a 3 FPS qualification. The measured FC BUSY interval remains about 361 ms, which alone exceeds the 333 ms budget required for 3 FPS.
