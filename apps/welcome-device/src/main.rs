@@ -16,6 +16,7 @@ mod display_io;
 #[path = "../../../drivers/button_matrix.rs"]
 mod button_matrix;
 mod test_runner;
+mod input_worker;
 
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
@@ -276,27 +277,19 @@ fn main() -> ! {
     // This avoids a short idle sleep followed by a long cooldown-blocked wake.
     const DISPLAY_IDLE_MS: u64 = 180_000;
     let mut last_activity_ms = ticktimer.elapsed_ms();
-    let mut gesture = baobab_welcome::NavigationGesture::default();
     let mut observed_buttons = 0u16;
-    let mut debounce = button_matrix::Debouncer::new();
-    debounce.cancel(ticktimer.elapsed_ms());
-    // One long-lived matrix instance owns the GPIO configuration. Recreating
-    // it on every poll caused needless IOX setup/release traffic.
-    let button_matrix = button_matrix::ButtonMatrix::new();
+    let button_matrix = input_worker::InputWorker::start();
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
             Ok(None) => {
-                // Scan through the one persistent Welcome-owned matrix.
-                // Test routines use this same instance synchronously.
-                let raw = button_matrix.scan_raw(&ticktimer);
-                let now = ticktimer.elapsed_ms();
-                let action = if button_matrix::ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
-                    gesture.cancel();
-                    debounce.cancel(now);
-                    None
-                } else {
-                    debounce.update(raw, now).and_then(|stable| gesture.stable(stable))
+                let action = match button_matrix.next() {
+                    Some(baobab_welcome::input_events::InputDelivery::Button(event)) if event.down => Some(event.mask),
+                    Some(baobab_welcome::input_events::InputDelivery::Cancelled { overflow }) => {
+                        log::warn!("[WELCOME-INPUT] cancelled; overflow={}", overflow);
+                        None
+                    }
+                    _ => None,
                 };
                 if let Some(mask) = action {
                     let action_started_ms = ticktimer.elapsed_ms();
@@ -338,15 +331,16 @@ fn main() -> ! {
                         }
                     } else if mask == Button::Select as u16 && screen_index == 4 {
                         if let Some(active) = display.as_mut() {
+                            button_matrix.reset();
                             match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
                                 Ok(_) => { last_error_code = 0; }
                                 Err(error) => { last_error_code = display_error_code(error); }
                             }
+                            button_matrix.reset();
                         }
                     }
                     log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
-                    gesture.cancel();
-                    debounce.cancel(ticktimer.elapsed_ms());
+
                     last_activity_ms = ticktimer.elapsed_ms();
                 }
                 if ticktimer.elapsed_ms().saturating_sub(last_activity_ms) >= DISPLAY_IDLE_MS {
@@ -377,8 +371,7 @@ fn main() -> ! {
         };
         if message.body.id() != CONTROL_STATUS {
             last_activity_ms = ticktimer.elapsed_ms();
-            gesture.cancel();
-            debounce.cancel(last_activity_ms);
+            if message.body.id() != CONTROL_BUTTON_RAW { button_matrix.reset(); }
         }
         match message.body.id() {
             CONTROL_DISPLAY_SLEEP => {
