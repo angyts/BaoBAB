@@ -104,6 +104,21 @@ pub struct BioSpiIo {
     transaction_started_ms: Option<u64>,
 }
 
+fn unmap_our_bio_pins() -> IoConfig {
+    // ClearOnly applies bitwise !config to the current inversion/bypass
+    // registers. Set these masks to all ones to preserve global settings while
+    // clearing only our three PIOSEL mappings (the complemented pin mask).
+    IoConfig {
+        mode: IoConfigMode::ClearOnly,
+        mapped: BIO_UNMAP_MASK,
+        i_inv: u32::MAX,
+        o_inv: u32::MAX,
+        oe_inv: u32::MAX,
+        sync_bypass: u32::MAX,
+        ..IoConfig::default()
+    }
+}
+
 impl BioSpiIo {
     pub fn new(ticktimer: Ticktimer) -> Result<Self, TransportError> {
         #[cfg(feature = "debug-boot")]
@@ -361,10 +376,7 @@ impl BioSpiIo {
             // mask is zero, hence the complement here. Do not disturb other
             // BIO pin mappings owned by other services.
             self.bio.setup_io_config(IoConfig {
-                mode: IoConfigMode::ClearOnly,
-                mapped: BIO_UNMAP_MASK,
-                ..IoConfig::default()
-            }).map_err(|_| TransportError::Io)?;
+            unmap_our_bio_pins()).map_err(|_| TransportError::Io)?;
             self.pins_mapped = false;
         }
         // Preload GPIO latches before selecting GPIO mux: CS remains asserted
