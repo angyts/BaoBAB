@@ -212,9 +212,9 @@ impl BioSpiIo {
             epaper_spi_kernel(),
             CoreConfig { clock_mode: ClockMode::TargetFreqInt(SPI_QUANTUM_HZ) },
         ) {
-            Ok(_) => {
-                #[cfg(feature = "debug-boot")]
-                log::debug!("[WELCOME-BOOT BIO 04] BIO core initialised at quantum {} Hz", SPI_QUANTUM_HZ);
+            Ok(actual_quantum_hz) => {
+                log::info!("[WELCOME-BIO-SPI] requested BIO quantum={}Hz actual={:?}Hz; target SCK~{}kHz",
+                    SPI_QUANTUM_HZ, actual_quantum_hz, SPI_QUANTUM_HZ / 2_000);
             }
             Err(error) => {
                 #[cfg(feature = "debug-boot")]
@@ -234,6 +234,7 @@ impl BioSpiIo {
             #[cfg(feature = "debug-boot")]
             log::error!("[WELCOME-BOOT BIO FAIL] BIO pin mapping failed: {:?}", error);
             let _ = bio.de_init_core(core);
+            let _ = bio.setup_io_config(unmap_our_bio_pins());
             let _ = bio.release_resources(grant.grant_id);
             return Err(TransportError::Io);
         }
