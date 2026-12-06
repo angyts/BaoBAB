@@ -23,6 +23,7 @@ const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
+const CONTROL_MMU: usize = 20;
 
 pub struct AppCmd;
 static PCM: std::sync::Mutex<([i16;4000], usize, usize)> = std::sync::Mutex::new(([0;4000],0,0));
@@ -97,6 +98,19 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                     "abort" => { state.0.fill(0); state.1=0; state.2=0; write!(ret,"BBPCM ABORT OK").unwrap(); }
                     _ => { write!(ret,"BBPCM ERROR command").unwrap(); }
                 }
+            }
+            ("test", "mmu") => {
+                let page = xous::map_memory(None, None, 4096, xous::MemoryFlags::R | xous::MemoryFlags::W)?;
+                let ptr = page.as_mut_ptr() as *mut u32;
+                // SAFETY: exclusively owned anonymous test page.
+                unsafe { ptr.write_volatile(0x12345678); }
+                let address = page.as_ptr() as usize;
+                let response = Self::request(CONTROL_MMU, address);
+                let intact = unsafe { ptr.read_volatile() == 0x12345678 };
+                xous::unmap_memory(page)?;
+                let (matched, returned) = response?;
+                let status = if !intact { "FAIL" } else if matched == 1 && returned == address { "PASS" } else { "INCONCLUSIVE" };
+                write!(ret, "MMU same virtual address {:08x}: {}", address, status).unwrap();
             }
             ("test", "usb") => {
                 let challenge = tokens.next().and_then(|s| u32::from_str_radix(s, 16).ok());
