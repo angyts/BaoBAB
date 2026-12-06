@@ -469,8 +469,14 @@ impl SoftSpiIo for BioSpiIo {
 
     fn record_normal_refresh_completed(&mut self) {
         self.last_normal_refresh_completed_ms = Some(self.ticktimer.elapsed_ms());
-        #[cfg(feature = "debug-boot")]
-        log::info!("[WELCOME-REFRESH] normal F7 completion recorded");
+    }
+
+    fn normal_refresh_timestamp(&self) -> Option<u64> {
+        self.last_normal_refresh_completed_ms
+    }
+
+    fn set_normal_refresh_timestamp(&mut self, timestamp: Option<u64>) {
+        self.last_normal_refresh_completed_ms = timestamp;
     }
 
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError> {
