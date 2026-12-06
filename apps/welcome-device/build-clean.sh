@@ -185,6 +185,10 @@ if ! grep -F "[WELCOME-INPUT]" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: current Welcome input implementation marker missing from combined apps.uf2" >&2
     exit 1
 fi
+if ! grep -F "sleep display" "$MARKER_FILE" >/dev/null; then
+    echo "ERROR: current console display-sleep command missing from combined apps.uf2" >&2
+    exit 1
+fi
 grep -E "dabao-console|baobab-welcome-device" "$MARKER_FILE" | sort -u
 
 (
