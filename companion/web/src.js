@@ -1,7 +1,7 @@
 import {createApp, ref} from 'vue';
 createApp({
  setup(){
- const connected=ref(false), log=ref(''), command=ref(''), busy=ref(false);
+ const connected=ref(false), log=ref(''), command=ref(''), busy=ref(false), output=ref('browser'), audioUrl=ref('');
  let port, reader, writer, reading, waiter;
  function append(s){log.value=(log.value+s).slice(-100000);}
  async function connect(){
@@ -15,7 +15,9 @@ createApp({
  async function send(s){if(!connected.value)throw Error('Not connected');await writer.write(new TextEncoder().encode(s+'\r'));}
  async function request(s,token){let timeout;try{const ack=new Promise((resolve,reject)=>{waiter={token,resolve,reject};timeout=setTimeout(()=>reject(Error('ACK timeout')),3000);});await Promise.all([send(s),ack]);}finally{clearTimeout(timeout);waiter=null;}}
  async function upload(event){
- const file=event.target.files[0];if(!file||busy.value||!connected.value)return;
+ const file=event.target.files[0];if(!file||busy.value)return;
+ if(output.value==='browser'){if(audioUrl.value)URL.revokeObjectURL(audioUrl.value);audioUrl.value=URL.createObjectURL(file);append('\nBrowser audio selected; device speaker not tested.\n');return;}
+ if(!connected.value){append('\nConnect device first.\n');return;}
  busy.value=true;let ctx;
  try{if(file.size>2_000_000)throw Error('File too large');ctx=new AudioContext();const decoded=await ctx.decodeAudioData(await file.arrayBuffer());const count=Math.min(4000,Math.floor(decoded.duration*16000));if(!count)throw Error('Empty audio');
  const offline=new OfflineAudioContext(1,count,16000);const source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start();const pcm=(await offline.startRendering()).getChannelData(0);
@@ -25,7 +27,7 @@ createApp({
  }catch(e){append('\n'+e+'\n');if(connected.value)await send('app pcm abort').catch(()=>{});}finally{await ctx?.close();busy.value=false;event.target.value='';}}
  function save(){const url=URL.createObjectURL(new Blob([log.value],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='baobab.log';a.click();URL.revokeObjectURL(url);}
  async function safe(fn){try{await fn();}catch(e){append('\n'+e+'\n');}}
- return {connected,log,command,busy,connect:()=>safe(connect),disconnect:()=>safe(disconnect),submit:()=>safe(async()=>{if(!busy.value)await send(command.value);}),upload,save};
+ return {connected,log,command,busy,output,audioUrl,connect:()=>safe(connect),disconnect:()=>safe(disconnect),submit:()=>safe(async()=>{if(!busy.value)await send(command.value);}),upload,save};
  },
- template:`<main style="max-width:800px;margin:2rem auto;font:16px system-ui"><h1>BaoBAB lab</h1><button @click="connect" :disabled="connected">Connect</button> <button @click="disconnect" :disabled="!connected">Disconnect</button><p>{{connected?'Connected':'Disconnected'}}</p><h2>Debug</h2><pre style="height:300px;overflow:auto;background:#eee;padding:12px;white-space:pre-wrap">{{log}}</pre><form @submit.prevent="submit"><input v-model="command" :disabled="busy"><button :disabled="!connected||busy">Send</button></form><button @click="save">Export logs</button><h2>Audio transfer</h2><p>First 250 ms, mono 16 kHz, conservative amplitude. Transfer only.</p><input type="file" accept="audio/*" @change="upload" :disabled="!connected||busy"></main>`
+ template:`<main style="max-width:800px;margin:2rem auto;font:16px system-ui"><h1>BaoBAB lab</h1><button @click="connect" :disabled="connected">Connect</button> <button @click="disconnect" :disabled="!connected">Disconnect</button><p>{{connected?'Connected':'Disconnected'}}</p><h2>Debug</h2><pre style="height:300px;overflow:auto;background:#eee;padding:12px;white-space:pre-wrap">{{log}}</pre><form @submit.prevent="submit"><input v-model="command" :disabled="busy"><button :disabled="!connected||busy">Send</button></form><button @click="save">Export logs</button><h2>Audio</h2><label>Output <select v-model="output" :disabled="busy"><option value="browser">Browser (fallback)</option><option value="device">BaoBAB (experimental transfer only)</option></select></label><p v-if="output===\'device\'">First 250 ms, mono 16 kHz, conservative amplitude. Transfer only.</p><input type="file" accept="audio/*" @change="upload" :disabled="busy||(output===\'device\'&&!connected)"><audio v-if="output===\'browser\'&&audioUrl" :src="audioUrl" controls></audio></main>`
 }).mount('#app');
