@@ -225,7 +225,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 06] rendering landscape Device information framebuffer");
     let mut current_page = SystemInfoPage::Device;
-    // First screen offers the button test without starting it automatically.
+    // First screen is the passive bird playground; gestures drive poses.
     let mut screen_index = 0u8;
     baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer);
     let mut scratch = [0u8; FRAME_BYTES];
@@ -243,7 +243,7 @@ fn main() -> ! {
             log::debug!("[WELCOME-BOOT 08] presenting passive System Information page");
             match owner.present(&framebuffer, &mut scratch) {
                 Ok(outcome) => {
-                    log::info!("[WELCOME-BOOT] System Information screen presented: {:?}", outcome);
+                    log::info!("[WELCOME-BOOT] Welcome screen presented: {:?}", outcome);
                     Some(owner)
                 }
                 Err(error) => {
@@ -270,6 +270,7 @@ fn main() -> ! {
     const DISPLAY_IDLE_MS: u64 = 60_000;
     let mut last_activity_ms = ticktimer.elapsed_ms();
     let mut gesture = baobab_welcome::NavigationGesture::default();
+    let mut observed_buttons = 0u16;
     let mut debounce = button_matrix::Debouncer::new();
     debounce.cancel(ticktimer.elapsed_ms());
     loop {
@@ -290,6 +291,8 @@ fn main() -> ! {
                     debounce.update(raw, now).and_then(|stable| gesture.stable(stable))
                 };
                 if let Some(mask) = action {
+                    observed_buttons |= mask;
+                    log::info!("[WELCOME-INPUT] press/release mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, observed_buttons == 0x1ff);
                     use button_matrix::Button;
                     if mask == Button::Left as u16 || mask == Button::Right as u16 {
                         let next_index = if mask == Button::Left as u16 {
@@ -312,18 +315,19 @@ fn main() -> ! {
                                 Err(error) => { last_error_code = display_error_code(error); }
                             }
                         }
-                    } else if mask == Button::Select as u16 {
+                    } else if screen_index == 0 {
                         if let Some(active) = display.as_mut() {
-                            if screen_index == 0 {
-                                match test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, SystemInfoPage::Device, &ticktimer) {
-                                    Ok(_) => { screen_index = 1; current_page = SystemInfoPage::Device; last_error_code = 0; }
-                                    Err(error) => { last_error_code = display_error_code(error); }
-                                }
-                            } else if screen_index == 4 {
-                                match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
-                                    Ok(_) => { screen_index = 1; current_page = SystemInfoPage::Device; last_error_code = 0; }
-                                    Err(error) => { last_error_code = display_error_code(error); }
-                                }
+                            baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
+                            match active.present(&framebuffer, &mut scratch) {
+                                Ok(_) => { last_error_code = 0; }
+                                Err(error) => { last_error_code = display_error_code(error); }
+                            }
+                        }
+                    } else if mask == Button::Select as u16 && screen_index == 4 {
+                        if let Some(active) = display.as_mut() {
+                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
+                                Ok(_) => { last_error_code = 0; }
+                                Err(error) => { last_error_code = display_error_code(error); }
                             }
                         }
                     }
