@@ -268,8 +268,40 @@ fn main() -> ! {
 
     // Welcome remains resident. The console can query status or explicitly
     // activate/retry it; no hardware self-tests run automatically.
+    // Idle shutdown is intentionally conservative: keep the partial base
+    // during interaction, then use the qualified power-off/sleep sequence.
+    const DISPLAY_IDLE_MS: u64 = 60_000;
+    let mut last_activity_ms = ticktimer.elapsed_ms();
     loop {
-        let message = xous::receive_message(control_sid).expect("Welcome control receive failed");
+        let message = match xous::try_receive_message(control_sid) {
+            Ok(Some(message)) => message,
+            Ok(None) => {
+                if ticktimer.elapsed_ms().saturating_sub(last_activity_ms) >= DISPLAY_IDLE_MS {
+                    if let Some(active) = display.as_mut() {
+                        if active.controller().state() == ControllerState::Ready {
+                            match active.sleep_idle() {
+                                Ok(()) => log::info!("[WELCOME-IDLE] display powered off and sleeping"),
+                                Err(error) => {
+                                    last_error_code = display_error_code(error);
+                                    log::error!("[WELCOME-IDLE] shutdown failed: {:?}", error);
+                                }
+                            }
+                        }
+                    }
+                    last_activity_ms = ticktimer.elapsed_ms();
+                }
+                let _ = ticktimer.sleep_ms(50);
+                continue;
+            }
+            Err(error) => {
+                log::warn!("[WELCOME-CONTROL] receive failed: {:?}", error);
+                let _ = ticktimer.sleep_ms(100);
+                continue;
+            }
+        };
+        if message.body.id() != CONTROL_STATUS {
+            last_activity_ms = ticktimer.elapsed_ms();
+        }
         match message.body.id() {
             CONTROL_STATUS => {
                 let (state, busy_high, tx_level, rx_level) = match display.as_ref() {
@@ -334,7 +366,10 @@ fn main() -> ! {
                 }
             }
             CONTROL_PAGE => {
-                let scalar = message.body.scalar_message().expect("page command expects scalar arguments");
+                let Some(scalar) = message.body.scalar_message() else {
+                    reply_best_effort(message.sender, usize::MAX, 0);
+                    continue;
+                };
                 current_page = match scalar.arg1 {
                     0 => current_page.next(),
                     1 => current_page.previous(),
@@ -631,6 +666,9 @@ fn main() -> ! {
                 log::warn!("[WELCOME-CONTROL] unknown opcode {}", message.body.id());
                 reply_best_effort(message.sender, usize::MAX, 0 );
             }
+        }
+        if message.body.id() != CONTROL_STATUS {
+            last_activity_ms = ticktimer.elapsed_ms();
         }
     }
 }
