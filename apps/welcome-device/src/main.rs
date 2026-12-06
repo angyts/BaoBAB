@@ -179,7 +179,7 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
         }
         drop(old);
     }
-    let mut next = create_gpio_display()?;
+    let mut next = create_display()?;
     next.controller_mut().transport_mut().io_mut().set_normal_refresh_timestamp(cooldown);
     *display = Some(next);
     Ok(())
