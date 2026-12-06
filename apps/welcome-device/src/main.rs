@@ -105,6 +105,8 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
                 log::warn!("[WELCOME-BIO] previous GPIO display power-off failed before transport switch: {:?}", error);
+                *display = Some(old);
+                return Err(TransportError::Io);
             }
         }
         drop(old);
@@ -139,6 +141,8 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
                 log::warn!("[WELCOME-GPIO] previous BIO display power-off failed before fallback: {:?}", error);
+                *display = Some(old);
+                return Err(TransportError::Io);
             }
         }
         drop(old);
@@ -534,10 +538,8 @@ fn main() -> ! {
                                 }
                                 Err(error) => {
                                     last_error_code = display_error_code(error);
-                                    log::error!("[WELCOME-BIO-TEST] BIO qualification failed: {:?}; restoring GPIO fallback", error);
-                                    if let Err(fallback_error) = replace_with_gpio(&mut display) {
-                                        log::error!("[WELCOME-BIO-TEST] GPIO fallback failed: {:?}", fallback_error);
-                                    }
+                                    log::error!("[WELCOME-BIO-TEST] BIO qualification failed: {:?}", error);
+                                    log::error!("[WELCOME-BIO-TEST] Retaining transport ownership after fault; reboot before GPIO recovery");
                                 }
                             }
                         } else {
