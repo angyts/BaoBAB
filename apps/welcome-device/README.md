@@ -236,3 +236,10 @@ The 500kHz clock is intentionally conservative. The measured MicroPython baselin
 
 
 BIO backend qualification is experimental; the known-good GPIO path remains the default until the target build and physical speed/readback tests pass. This line is a release gate, not a claim of physical qualification.
+
+
+## Overlay upgrades and stale-candidate protection
+
+The clean build script runs `patches/xous-console-overlay/apply.py` on every build. If the pinned Xous checkout already contains the BaoBAB overlay, the installer verifies the complete expected dirty-file set before updating any file. It upgrades only previously known BaoBAB overlay blobs whose exact Git blob hash is allowlisted; any unknown local modification causes a hard stop and is never overwritten.
+
+Before compiling, the build script archives an older `candidate/apps.uf2` outside the flashable candidate directory, removes stale application images/manifests and writes `candidate/BUILD-INCOMPLETE.txt`. It runs `cargo test -p baobab-welcome` and, after packaging, checks that the combined signed image contains both resident applications and the current Welcome input marker. The incomplete sentinel is removed only after all candidate hashes verify. If the script exits early, do not flash anything from `candidate/`.
