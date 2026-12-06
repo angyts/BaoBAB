@@ -29,14 +29,20 @@ pub fn movement(timer: &Ticktimer) -> Result<bool, ()> {
     if !matches!(bus.i2c_read(ADDRESS, 0x1c, &mut config, false), Ok(I2cResult::Ack(1))) || config[0] & 0x18 != 0 { return Err(()); }
     let first = sample(timer)?;
     let mut gravity_seen = false;
-    let mut movement_seen = false;
-    for _ in 0..20 {
+    let mut accel_axes = 0u8;
+    let mut gyro_axes = 0u8;
+    let mut gyro_config = [0u8;1];
+    if !matches!(bus.i2c_read(ADDRESS, 0x1b, &mut gyro_config, false), Ok(I2cResult::Ack(1))) || gyro_config[0] & 0x18 != 0 { return Err(()); }
+    for _ in 0..40 {
         let values = sample(timer)?;
         let norm: i64 = values[..3].iter().map(|&v| i64::from(v)*i64::from(v)).sum();
         gravity_seen |= norm >= 11468i64.pow(2) && norm <= 21299i64.pow(2);
-        movement_seen |= (0..3).any(|i| (i32::from(values[i])-i32::from(first[i])).abs() >= 4096);
+        for i in 0..3 {
+            if (i32::from(values[i])-i32::from(first[i])).abs() >= 4096 { accel_axes |= 1 << i; }
+            if (i32::from(values[i+4])-i32::from(first[i+4])).abs() >= 2620 { gyro_axes |= 1 << i; }
+        }
         timer.sleep_ms(100).map_err(|_| ())?;
     }
-    log::info!("[WELCOME-MOTION] gravity_range_seen={} movement_seen={}", gravity_seen, movement_seen);
-    Ok(gravity_seen && movement_seen)
+    log::info!("[WELCOME-MOTION] gravity_range_seen={} accel_axes={:03b} gyro_axes={:03b}", gravity_seen, accel_axes, gyro_axes);
+    Ok(gravity_seen && accel_axes == 7 && gyro_axes == 7)
 }
