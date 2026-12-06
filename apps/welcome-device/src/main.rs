@@ -341,6 +341,19 @@ fn main() -> ! {
                             baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
                             pending_public_frame = true;
                         }
+                    } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && visible_known && !pending_public_frame {
+                        button_matrix.reset();
+                        let mut trace = String::new();
+                        let result = haptic_api::Haptic::new().pulse(32, 100, &mut trace);
+                        log::info!("[WELCOME-HAPTIC] bounded pulse result={:?}; human confirmation still required", result);
+                        button_matrix.reset();
+                    } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
+                        button_matrix.reset();
+                        match motion::sample(&ticktimer) {
+                            Ok(values) => log::info!("[WELCOME-MOTION] accel={:?} gyro={:?}; axis qualification pending", &values[..3], &values[4..]),
+                            Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
+                        }
+                        button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 8 && visible_screen_index == 8 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         report_counts = integrity::run(&ticktimer).counts();
