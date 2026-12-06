@@ -34,7 +34,7 @@ OVERLAY_FILES = [
 # BaoBAB-managed buttons command. The blob hash is checked before replacement,
 # so unrelated local edits in the pinned Xous checkout are never overwritten.
 UPGRADEABLE_OVERLAY_BLOBS = {
-    "src/cmds/buttons.rs": {"70da54c3617783475bd1786750aebef8229f28c0"},
+    "src/cmds/buttons.rs": {"59482419340018a6dd992efe6de7701a2c7ae1ab", "70da54c3617783475bd1786750aebef8229f28c0"},
     "src/cmds/app.rs": {"65bb41252c93635ca4ccd8c6d2f84b030ed42eea"},
 }
 
