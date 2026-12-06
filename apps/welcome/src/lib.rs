@@ -11,6 +11,7 @@ pub mod epaper;
 pub mod display_service;
 pub mod softspi;
 pub mod pin_lease;
+pub mod input_events;
 pub mod diagnostics;
 pub mod system_info;
 pub mod system_info_view;
