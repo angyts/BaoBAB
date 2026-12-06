@@ -15,6 +15,60 @@ pub mod diagnostics;
 pub mod system_info;
 pub mod system_info_view;
 
+/// Single-contact press/release recognizer for ordinary navigation.
+/// Ambiguous or multi-contact samples cancel the gesture until neutral.
+#[derive(Default)]
+pub struct NavigationGesture {
+    armed: bool,
+    pressed: u16,
+}
+impl NavigationGesture {
+    pub fn stable(&mut self, mask: u16) -> Option<u16> {
+        if mask == 0 {
+            let action = if self.armed { Some(self.pressed).filter(|v| *v != 0) } else { None };
+            self.armed = true;
+            self.pressed = 0;
+            return action;
+        }
+        if !self.armed || mask.count_ones() != 1 || mask & !0x1ff != 0
+            || (self.pressed != 0 && self.pressed != mask) {
+            self.cancel();
+        } else {
+            self.pressed = mask;
+        }
+        None
+    }
+    pub fn cancel(&mut self) {
+        self.armed = false;
+        self.pressed = 0;
+    }
+}
+#[cfg(test)]
+mod navigation_tests {
+    use super::NavigationGesture;
+    #[test]
+    fn requires_neutral_and_single_press_release() {
+        let mut g = NavigationGesture::default();
+        assert_eq!(g.stable(8), None);
+        assert_eq!(g.stable(0), None);
+        assert_eq!(g.stable(8), None);
+        assert_eq!(g.stable(8), None);
+        assert_eq!(g.stable(0), Some(8));
+        assert_eq!(g.stable(0), None);
+    }
+    #[test]
+    fn ambiguous_or_changed_contact_cancels() {
+        let mut g = NavigationGesture::default();
+        g.stable(0); g.stable(1); g.stable(3);
+        assert_eq!(g.stable(0), None);
+        g.stable(1); g.stable(16);
+        assert_eq!(g.stable(0), None);
+        g.stable(8); g.cancel();
+        assert_eq!(g.stable(0), None);
+    }
+}
+
+
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
