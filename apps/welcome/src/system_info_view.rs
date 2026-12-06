@@ -373,7 +373,7 @@ pub fn render_diagnostic_stage<F: GlyphSource>(font: &F, frame: &mut Framebuffer
     frame.clear(Color::White);
     let (title, detail) = match stage {
         4 => ("Shake the tree", "Test vibration"),
-        6 => ("Balance the bird", "Read motion sensor"),
+        6 => ("Balance the bird", "Select then tilt bird"),
         7 => ("Birdsong", "Audio not qualified"),
         8 => ("Know your roots", "Run integrity checks"),
         _ => ("Results", "Run tests for evidence"),
