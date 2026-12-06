@@ -143,6 +143,7 @@ pub fn run_confirmed_test_menu(
     font: &BlitstrGlyphs,
     snapshot: &SystemInfoSnapshot<'_>,
     page: SystemInfoPage,
+    matrix: &ButtonMatrix,
     timer: &Ticktimer,
 ) -> Result<TestMenuOutcome, DisplayServiceError> {
     ensure_ready(display, framebuffer, scratch)?;
@@ -150,7 +151,6 @@ pub fn run_confirmed_test_menu(
     display.present_diagnostic_d7(framebuffer)?;
     log::info!("[WELCOME-TEST] confirmation menu displayed with explicit D7 diagnostic refresh");
     log::warn!("[WELCOME-TEST] waiting up to 30 seconds for debounced Select press and release");
-    let matrix = ButtonMatrix::new();
     let mut debouncer = Debouncer::new();
     let started = timer.elapsed_ms();
     debouncer.cancel(timer.elapsed_ms());
@@ -174,7 +174,6 @@ pub fn run_confirmed_test_menu(
         }
         let _ = timer.sleep_ms(3);
     }
-    matrix.release();
     if !confirmed {
         log::info!("[WELCOME-TEST] no Select confirmation; restoring information page");
         render_system_info(snapshot, page, font, framebuffer);
@@ -323,6 +322,7 @@ pub fn run_button_test(
     font: &BlitstrGlyphs,
     snapshot: &SystemInfoSnapshot<'_>,
     page: SystemInfoPage,
+    matrix: &ButtonMatrix,
     timer: &Ticktimer,
 ) -> Result<(), DisplayServiceError> {
     ensure_ready(display, framebuffer, scratch)?;
