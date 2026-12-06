@@ -89,6 +89,20 @@ impl<T: Transport> DisplayService<T> {
         self.present_with_budget(frame, scratch, MAX_CONSECUTIVE_PARTIAL_UPDATES)
     }
 
+    /// Development Welcome UI only: use the bounded, bench-tested FC budget.
+    /// Keep the normal and secure presentation policies unchanged.
+    pub fn requires_interactive_full_refresh(&self) -> bool {
+        self.tracker.needs_full_refresh()
+            || self.controller.partial_updates_since_full() >= 100
+            || self.controller.state() != ControllerState::Ready
+    }
+
+    pub fn present_interactive(
+        &mut self, frame: &Framebuffer, scratch: &mut [u8],
+    ) -> Result<PresentOutcome, DisplayServiceError> {
+        self.present_with_budget(frame, scratch, 100)
+    }
+
     /// Lab-only FC endurance benchmark. Requires a valid base and stops at
     /// 100 partial updates; never silently performs an F7 refresh.
     pub fn present_experimental_fc(
