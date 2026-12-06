@@ -369,6 +369,34 @@ pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, press
 
 /// Explicit physical confirmation screen. The test suite starts only after a
 /// debounced Select press followed by release.
+pub fn render_diagnostic_stage<F: GlyphSource>(font: &F, frame: &mut Framebuffer, stage: u8) {
+    frame.clear(Color::White);
+    let (title, detail) = match stage {
+        4 => ("Shake the tree", "Test vibration"),
+        6 => ("Balance the bird", "Read motion sensor"),
+        7 => ("Birdsong", "Audio not qualified"),
+        8 => ("Know your roots", "Run integrity checks"),
+        _ => ("Results", "Run tests for evidence"),
+    };
+    draw_text(frame,font,5,5,title,TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,40,detail,TextStyle::Friendly,1);
+    draw_text(frame,font,5,81,"SELECT: TEST",TextStyle::Monospace,1);
+    draw_text(frame,font,5,108,"LEFT / RIGHT: PAGES",TextStyle::Monospace,1);
+}
+
+pub fn render_diagnostic_results<F: GlyphSource>(font: &F, frame: &mut Framebuffer, counts: crate::diagnostics::StatusCounts) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"BaoBaB / Results",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    let mut digits=[0u8;10];
+    for (i,(label,value)) in [("PASS",counts.pass),("FAIL",counts.fail),("UNAVAILABLE",counts.unavailable),("INCONCLUSIVE",counts.inconclusive),("NOT RUN",counts.not_run)].iter().enumerate() {
+        let y=28+i as i32*15;
+        draw_text(frame,font,5,y,label,TextStyle::Monospace,1);
+        draw_text(frame,font,165,y,decimal_u32(*value as u32,&mut digits),TextStyle::Monospace,1);
+    }
+}
+
 pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
     frame.clear(Color::White);
     draw_text(frame,font,5,5,"DISPLAY HARDWARE LAB",TextStyle::Friendly,1);
