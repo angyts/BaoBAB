@@ -293,8 +293,9 @@ fn main() -> ! {
                     debounce.update(raw, now).and_then(|stable| gesture.stable(stable))
                 };
                 if let Some(mask) = action {
+                    let action_started_ms = ticktimer.elapsed_ms();
                     observed_buttons |= mask;
-                    log::info!("[WELCOME-INPUT] press/release mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, observed_buttons == 0x1ff);
+                    log::info!("[WELCOME-INPUT] debounced press mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, observed_buttons == 0x1ff);
                     use button_matrix::Button;
                     if mask == Button::Left as u16 || mask == Button::Right as u16 {
                         let next_index = if mask == Button::Left as u16 {
@@ -333,6 +334,7 @@ fn main() -> ! {
                             }
                         }
                     }
+                    log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
                     gesture.cancel();
                     debounce.cancel(ticktimer.elapsed_ms());
                     last_activity_ms = ticktimer.elapsed_ms();
