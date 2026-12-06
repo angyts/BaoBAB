@@ -325,6 +325,10 @@ impl BioSpiIo {
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
                 #[cfg(feature = "debug-boot")]
                 log::debug!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
+                if token != 0x00a5 && token != 0x0b10 {
+                    log::error!("[WELCOME-BIO-FIFO {}] unexpected token {:#x}", sequence, token);
+                    return Err(TransportError::Io);
+                }
                 return Ok(());
             }
             let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
