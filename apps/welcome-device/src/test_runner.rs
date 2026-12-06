@@ -52,12 +52,9 @@ pub fn run_bio_performance_test(
     log::info!("[WELCOME-BIO-TEST] D7 full-frame base refresh elapsed_ms={}",
         timer.elapsed_ms().saturating_sub(started));
 
-    // Exercise PC2 bidirectional readback and verify both 4,000-byte planes.
-    // This is intentionally outside the timed write/refresh FPS measurement.
-    let ram_started = timer.elapsed_ms();
-    let passed = run_ram_test(display, framebuffer, scratch, timer)?;
-    log::info!("[WELCOME-BIO-TEST] RAM readback {}/8 patterns elapsed_ms={}",
-        passed, timer.elapsed_ms().saturating_sub(ram_started));
+    // First hardware gate isolates BIO writes. Hybrid readback requires a
+    // separate qualification of CS continuity and SDA direction changes.
+    log::warn!("[WELCOME-BIO-TEST] RAM readback not qualified; write-only benchmark");
 
     run_animation_benchmark(display, framebuffer, scratch, font, timer)
 }
