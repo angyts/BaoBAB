@@ -25,6 +25,10 @@ Engineering qualification is separate from the short user-facing Welcome display
 ## Graphics architecture after qualification
 Inspect existing Xous graphics facilities before selecting embedded-graphics or another dependency. Prefer reusable no_std primitives and thin BaoBaB UI layer, not a new full graphics engine. Convert Patrick Hand and artwork offline into packed monochrome assets; retain font licensing notices. Keep editable originals separate from generated assets. No runtime PNG/WebP/SVG/TTF decoding on chip. A 250x122 row-aligned 1-bit buffer is 3904 bytes (logical landscape assumption; confirm native controller stride). Measure actual memory and code size. Event-driven rendering, no continuous frame loop; partial updates only when qualified. Trusted display service owns hardware. Preserve device-first permissions.
 
+## Passive System Information boot screen — 2026-12-06
+
+The agreed MVP behavior is to present the passive Device System Information page once during Welcome startup. This is the only automatic display action; it is not a diagnostic. Use the existing physically qualified GPIO/IOX transport as the default. Keep BIO opt-in until its remaining readback, lifecycle and ownership gates are qualified. Register the Welcome control endpoint before touching display hardware. On initial transport or F7 presentation failure, keep the Welcome process resident, preserve the error/status for the console, and do not retry automatically. No RAM tests, TRNG/crypto tests, peripheral tests or button-matrix scans run at boot. Explicit console activation remains the recovery path.
+
 ## Resume checklist
 1. Review bench results and update canonical display driver/API.
 2. Select graphics dependency after inspecting Xous and measure resource use.
