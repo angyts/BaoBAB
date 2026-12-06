@@ -77,8 +77,18 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
             }
             TestId::BioCore0 | TestId::BioCore1 | TestId::BioCore2 | TestId::BioCore3 => {
                 let core = bao1x_api::bio::BioCore::from((id as u8 - TestId::BioCore0 as u8) as usize);
-                let result = crate::bio_diagnostic::round_trip(core, timer);
+                let result = crate::bio_diagnostic::round_trip(core, timer, false);
                 log::info!("[WELCOME-BIO] core={:?} backend=BIO FIFO1->FIFO2 result={:?}", core, result);
+                result
+            }
+            TestId::BioFifo0 | TestId::BioFifo1 | TestId::BioFifo2 | TestId::BioFifo3 => {
+                let outer = matches!(id, TestId::BioFifo0 | TestId::BioFifo3);
+                let mut result = None;
+                for index in 0..4usize {
+                    result = crate::bio_diagnostic::round_trip(bao1x_api::bio::BioCore::from(index), timer, outer);
+                    if result.is_some() { break; }
+                }
+                log::info!("[WELCOME-BIO] {:?} backend=BIO pair={} result={:?}", id, if outer { "FIFO0->FIFO3" } else { "FIFO1->FIFO2" }, result);
                 result
             }
             TestId::BioResourceRelease => {
