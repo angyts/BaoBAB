@@ -248,3 +248,8 @@ Before compiling, the build script archives an older `candidate/apps.uf2` outsid
 ## Display idle power-off and wake behavior
 
 Welcome attempts the qualified analogue power-off and deep-sleep sequence after 60 seconds without navigation or control activity. The visible e-paper image is expected to remain bistable without supply power; this source-level sequence does not prove optical retention or eliminate ghosting. The development console also exposes `app sleep display` for an immediate, observable pre-unplug test. A successful request should log `[WELCOME-POWER] explicit display power-off and deep sleep completed` and report controller state `sleeping`. The next display presentation after deep sleep requires controller reinitialization and a normal full F7 base; preserve the 180-second conservative normal-refresh cooldown. Do not use sleep as a way to bypass refresh timing. Physical power-off, wake and image-retention behavior must be measured separately.
+
+
+## Physical button navigation
+
+Welcome owns one persistent `ButtonMatrix` for the life of the process. Navigation, console `buttons read/watch/raw` requests and bounded button tests reuse this exact instance; the console does not configure matrix GPIO directly. The owner loop samples every 10ms, uses the qualified 1ms row settle and 20ms debounce, rejects ambiguous chords, and emits one action on the debounced press. A neutral sample rearms the gesture. The console logs the input mask and elapsed time through completion of the corresponding display action. The panel's BUSY/refresh time remains a separate physical latency component. All nine contacts and visible response time still require board-level verification.
