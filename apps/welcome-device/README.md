@@ -1,6 +1,6 @@
 # BaoBaB Welcome — standalone Dabao device application
 
-**Status:** runnable Xous detached application; clean pinned target build and combined console+Welcome packaging have passed. The GPIO/IOX display path is the physically qualified default. The BIO write path has passed an opt-in physical animation benchmark (2.46 FPS) but remains experimental. The new one-time boot presentation of the System Information page is committed and target-build verification is required; its physical boot-screen result is still pending.
+**Status:** runnable Xous detached application; clean pinned target build and combined console+Welcome packaging have passed. By project-owner decision, development boot uses the BIO PC0/PC2/PC3 transport based on the user-confirmed 100-frame FC animation at candidate `e1da675` (2.46 FPS, visible output, final PASS). GPIO/IOX remains the explicit fallback. BIO is still write-only qualified, not production-qualified; RAM readback, full lifecycle/failure cleanup and HAL-enforced pin ownership remain outstanding.
 
 This package is deliberately separate from the host-test workspace. It is an out-of-tree Xous application pinned to Xous Core commit `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`.
 
@@ -11,17 +11,17 @@ This package is deliberately separate from the host-test workspace. It is an out
 - Reads the Xous build version from Ticktimer and renders the existing `blitstr2` small and monospace fonts.
 - Renders the Device page of the portable landscape 250×122 System Information view.
 - Uses the portable framebuffer, e-paper controller, transactional display orchestration and shared GPIO/BIO transport abstraction.
-- Uses the physically qualified GPIO/IOX PC2 SoftSPI transport by default; BIO PC0/PC2/PC3 is selected only by the explicit lab command `app test bio`.
+- Uses the BIO PC0/PC2/PC3 transport at development boot, based on the physically demonstrated `e1da675` candidate; `app test gpio` explicitly selects the GPIO/IOX fallback and `app test bio` reruns the BIO qualification.
 - Attempts exactly one normal F7 presentation of the passive System Information page during boot. This is ordinary read-only UI, not a diagnostic. If transport setup or presentation fails, Welcome remains resident and the USB console can query status or explicitly retry. No automatic retry loop runs.
 - Keeps all RAM, button, ghosting, animation and BIO qualification tests behind explicit console commands or physical confirmation. No tests run automatically at boot.
 
 ## Explicit MVP limitations
 
-This is a working Xous application and physically qualified GPIO display integration, but not the final trusted multi-client display architecture.
+This is a working Xous application with a user-confirmed BIO write-only display result and GPIO fallback, but not the final trusted multi-client display architecture.
 
 - The BIO resource manager leases PC0/PC2/PC3. PB2/PB3/PB4 remain IOX GPIO and do not yet have a general HAL-enforced display pin lease. The minimal image assumes no competing app or service reconfigures these pins while Welcome is running.
 - GPIO PC2 bidirectional controller RAM readback has passed the eight-pattern/two-plane physical test. The BIO hybrid readback path exists in source but is not yet qualified as part of the BIO backend.
-- The BIO write-only FC animation path has been physically confirmed at 2.46 FPS. BIO remains opt-in; its benchmark does not qualify all RAM readback, teardown, failure cleanup or production ownership paths.
+- The BIO write-only FC animation path has been physically confirmed at 2.46 FPS. It is the development boot default by project-owner decision; its benchmark does not qualify RAM readback, teardown, failure cleanup or production ownership paths.
 - The app currently displays the Device information page at boot. Three pages and console-driven next/previous controls exist; continuous physical-button page navigation is not integrated into the normal event loop.
 - Board identity is build metadata. Silicon stepping, board revision, Boot1 version, memory totals, firmware hash and signature status remain Unknown/Unavailable unless a supported runtime source is added.
 - Patrick Hand is not included. The renderer uses the existing Xous blitstr2 small and monospace fonts.
@@ -224,7 +224,7 @@ The first full suite log showed all display operations and all 8/8 RAM patterns 
 
 ## Experimental BIO performance backend
 
-The default backend remains the physically proven GPIO transport. Welcome presents the passive Device System Information page once during boot through this GPIO backend; this is ordinary read-only UI, not an automatic diagnostic. If creation or presentation fails, Welcome remains resident and the USB console can query status and explicitly retry. No automatic retry loop runs. Use `app test bio` to switch explicitly to the BIO FIFO-backed SPI experiment; use `app test gpio` to return to the known-good GPIO backend. BIO initialization or test failure automatically attempts to restore GPIO.
+The development default backend is BIO, based on the user-confirmed 100-frame FC result at candidate `e1da675`. Welcome presents the passive Device System Information page once during boot through BIO; this is ordinary read-only UI, not an automatic diagnostic. If BIO construction fails, the app attempts the GPIO fallback. If presentation itself fails, Welcome remains resident and the USB console can query status and explicitly retry; no automatic retry loop runs. Use `app test gpio` to select the GPIO fallback and `app test bio` to rerun BIO qualification.
 
 BIO maps PC0/SCK to bit 16, PC2/SDA to bit 18, and PC3/CS to bit 19. PB2/DC, PB3/RESET and PB4/BUSY remain IOX GPIO. The BIO core shifts bytes MSB-first locally at a 1MHz output quantum (two quanta per bit, target 500kHz SCK), matching the latest MicroPython SoftSPI baseline. FIFO1 is host-to-BIO, FIFO2 is completion; FIFO depth is eight and the host applies explicit backpressure.
 
@@ -235,7 +235,7 @@ The BIO performance qualification runs B1/91 fast initialization, a full-frame C
 The 500kHz clock is intentionally conservative. The measured MicroPython baseline transfers a 4,000-byte plane in about 103ms and the FC BUSY interval is about 361.5ms. A 144-byte region transfers in about 5ms plus BUSY (~367ms total). Thus 300ms end-to-end is below the observed FC panel activation floor; the practical target is approximately 365ms for a small region and 465ms for a full 4,000-byte plane. No faster waveform or clock should be assumed safe without physical qualification.
 
 
-BIO backend qualification is experimental; the known-good GPIO path remains the default until the target build and physical speed/readback tests pass. This line is a release gate, not a claim of physical qualification.
+BIO remains a development-only default selected by the project owner based on the demonstrated write-only benchmark. It is not production-qualified until target build, physical speed, RAM readback, teardown, failure cleanup and ownership tests pass. This is a release gate, not a claim of complete hardware qualification.
 
 
 ## Overlay upgrades and stale-candidate protection
