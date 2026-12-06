@@ -10,6 +10,7 @@
 mod gpio_spi;
 mod bio_spi;
 mod display_io;
+#[path = "../../../drivers/button_matrix.rs"]
 mod button_matrix;
 mod test_runner;
 
