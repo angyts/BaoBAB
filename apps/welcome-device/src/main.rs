@@ -58,6 +58,7 @@ const CONTROL_BUTTON_RAW: usize = 16;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
+const CONTROL_MMU: usize = 20;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -517,6 +518,25 @@ fn main() -> ! {
             }
         }
         match message.body.id() {
+            CONTROL_MMU => {
+                // Only anonymous allocations; never overwrite an existing fixed mapping.
+                let requested = message.body.scalar_message().map(|s| s.arg1).unwrap_or(0);
+                let mut pages = Vec::new();
+                let mut matched = false;
+                for _ in 0..16 {
+                    let Ok(page) = xous::map_memory(None, None, 4096, xous::MemoryFlags::R | xous::MemoryFlags::W) else { break; };
+                    pages.push(page);
+                    if page.as_ptr() as usize == requested {
+                        // SAFETY: this page was allocated by this process above.
+                        let ptr = page.as_mut_ptr() as *mut u32;
+                        unsafe { ptr.write_volatile(0xabcdef01); matched = ptr.read_volatile() == 0xabcdef01; }
+                        break;
+                    }
+                }
+                let mut cleanup = true;
+                for page in pages { cleanup &= xous::unmap_memory(page).is_ok(); }
+                reply_best_effort(message.sender, if matched && cleanup { 1 } else { 0 }, requested);
+            }
             CONTROL_USB_ECHO => {
                 if let Some(scalar) = message.body.scalar_message() {
                     reply_best_effort(message.sender, scalar.arg1, 0x4242);
