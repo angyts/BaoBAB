@@ -381,7 +381,7 @@ fn main() -> ! {
                         if result.is_ok() {
                             if let Some(active) = display.as_mut() {
                                 baobab_welcome::system_info_view::render_output_confirmation(&font, &mut framebuffer, "Did you feel vibration?");
-                                if active.present(&framebuffer, &mut scratch).is_ok() {
+                                if active.present_interactive(&framebuffer, &mut scratch).is_ok() {
                                     match test_runner::confirm_output(&button_matrix, &ticktimer) {
                                         Some(yes) => {
                                             status = if yes { TestStatus::Pass } else { TestStatus::Fail };
@@ -432,7 +432,7 @@ fn main() -> ! {
                                 Ok(test_runner::TestMenuOutcome::Completed { .. }) => {
                                     last_error_code = 0;
                                     baobab_welcome::system_info_view::render_output_confirmation(&font, &mut framebuffer, "Were patterns visible?");
-                                    match active.present(&framebuffer, &mut scratch) {
+                                    match active.present_interactive(&framebuffer, &mut scratch) {
                                         Ok(_) => match test_runner::confirm_output(&button_matrix, &ticktimer) {
                                             Some(yes) => {
                                                 evidence = EvidenceKind::HumanConfirmed;
@@ -466,9 +466,9 @@ fn main() -> ! {
                     if let Some(active) = display.as_mut() {
                         let cooldown_ready = active.controller().transport().io().normal_refresh_timestamp()
                             .map_or(true, |last| ticktimer.elapsed_ms().saturating_sub(last) >= baobab_welcome::epaper::MIN_NORMAL_REFRESH_INTERVAL_MS);
-                        if !active.requires_full_refresh() || cooldown_ready {
+                        if !active.requires_interactive_full_refresh() || cooldown_ready {
                             pending_public_frame = false;
-                            match active.present(&framebuffer, &mut scratch) {
+                            match active.present_interactive(&framebuffer, &mut scratch) {
                                 Ok(outcome) => {
                                     visible_screen_index = screen_index;
                                     visible_page = current_page;
@@ -610,7 +610,7 @@ fn main() -> ! {
                 let result = if active.controller().state() == ControllerState::Fault {
                     active.recover(&framebuffer)
                 } else {
-                    active.present(&framebuffer, &mut scratch)
+                    active.present_interactive(&framebuffer, &mut scratch)
                 };
                 match result {
                     Ok(outcome) => {
@@ -674,7 +674,7 @@ fn main() -> ! {
                 if active.controller().state() == ControllerState::Sleeping {
                     log::info!("[WELCOME-WAKE] console page request waking display from deep sleep; full-refresh base required");
                 }
-                match active.present(&framebuffer, &mut scratch) {
+                match active.present_interactive(&framebuffer, &mut scratch) {
                     Ok(outcome) => {
                         screen_index = next_index;
                         visible_screen_index = next_index;
