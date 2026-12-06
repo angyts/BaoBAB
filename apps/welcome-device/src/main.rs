@@ -18,6 +18,8 @@ mod button_matrix;
 mod test_runner;
 mod input_worker;
 mod integrity;
+#[path = "../../../patches/xous-console-overlay/cmds/haptic_api.rs"]
+mod haptic_api;
 
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
