@@ -75,6 +75,24 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 log::info!("[WELCOME-IDENTITY] Xous={} Welcome={} source=local-version-API; not attestation", version, env!("CARGO_PKG_VERSION"));
                 Some(!version.to_string().trim().is_empty())
             }
+            TestId::BioResourceRelease => {
+                use bao1x_api::bio_resources::{BioResources, ResourceSpec};
+                use bao1x_api::bio::BioCore;
+                let bio = bao1x_hal::bio::Bio::new();
+                let mut checked = 0;
+                let mut ok = true;
+                for index in 0..4usize {
+                    let spec = ResourceSpec::new("BaoBAB Welcome resource diagnostic").specific_core(BioCore::from(index));
+                    if let Ok(grant) = bio.claim_resources(&spec) {
+                        checked += 1;
+                        let released = bio.release_resources(grant.grant_id).is_ok();
+                        ok &= released;
+                        if !released { break; }
+                    }
+                }
+                log::info!("[WELCOME-BIO] backend=HAL resource manager core grants checked={} release_ok={}; no core execution tested", checked, ok);
+                if checked == 0 { None } else { Some(ok) }
+            }
             TestId::Rtc => {
                 // Pinned Xous libstd wall-clock service is backed by PL031.
                 // Read only; never set time or alarms.
