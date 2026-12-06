@@ -6,6 +6,8 @@ on:
     paths:
       - "apps/welcome/**"
       - "apps/welcome-device/**"
+      - "drivers/**"
+      - "drivers/**"
       - "patches/xous-console-overlay/**"
       - "component-tests/epaper/**"
       - "component-tests/buttons/**"
