@@ -233,3 +233,6 @@ The BIO path has an explicit flush marker for register reads: after the register
 The BIO performance qualification runs B1/91 fast initialization, a full-frame C7 activation, all eight RAM patterns across both planes with framebuffer restoration, then the walking-bird benchmark. It reports FIFO transfer, CS transaction, BUSY and end-to-end frame timings. The GPIO backend remains the fallback if anything fails.
 
 The 500kHz clock is intentionally conservative. The measured MicroPython baseline transfers a 4,000-byte plane in about 103ms and the FC BUSY interval is about 361.5ms. A 144-byte region transfers in about 5ms plus BUSY (~367ms total). Thus 300ms end-to-end is below the observed FC panel activation floor; the practical target is approximately 365ms for a small region and 465ms for a full 4,000-byte plane. No faster waveform or clock should be assumed safe without physical qualification.
+
+
+BIO backend qualification is experimental; the known-good GPIO path remains the default until the target build and physical speed/readback tests pass. This line is a release gate, not a claim of physical qualification.
