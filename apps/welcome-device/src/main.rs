@@ -417,12 +417,38 @@ fn main() -> ! {
                     } else if mask == Button::Select as u16 && screen_index == 5 && visible_screen_index == 5 && visible_known && !pending_public_frame {
                         if let Some(active) = display.as_mut() {
                             button_matrix.reset();
-                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
-                                Ok(_) => { last_error_code = 0; }
-                                Err(error) => { last_error_code = display_error_code(error); }
+                            let started = ticktimer.elapsed_ms();
+                            let mut evidence = EvidenceKind::SoftwareReported;
+                            let status = match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
+                                Ok(test_runner::TestMenuOutcome::TimedOut) => TestStatus::Skipped,
+                                Ok(test_runner::TestMenuOutcome::Completed { .. }) => {
+                                    last_error_code = 0;
+                                    baobab_welcome::system_info_view::render_output_confirmation(&font, &mut framebuffer, "Were patterns visible?");
+                                    match active.present(&framebuffer, &mut scratch) {
+                                        Ok(_) => match test_runner::confirm_output(&button_matrix, &ticktimer) {
+                                            Some(yes) => {
+                                                evidence = EvidenceKind::HumanConfirmed;
+                                                if yes { TestStatus::Pass } else { TestStatus::Fail }
+                                            }
+                                            None => TestStatus::Inconclusive,
+                                        },
+                                        Err(error) => {
+                                            last_error_code = display_error_code(error);
+                                            TestStatus::Inconclusive
+                                        }
+                                    }
+                                }
+                                Err(error) => { last_error_code = display_error_code(error); TestStatus::Fail }
+                            };
+                            if report.start_attempt(TestId::Epaper).is_ok() {
+                                let _ = report.finish(TestId::Epaper, status, evidence, ticktimer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32, if status == TestStatus::Fail { 1 } else { 0 });
                             }
+                            report_counts = report.counts();
+                            log::info!("[WELCOME-EPAPER] result={:?} evidence={:?}", status, evidence);
                             button_matrix.reset();
                             visible_known = false;
+                            baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer);
+                            pending_public_frame = true;
                         }
                     }
                     log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
