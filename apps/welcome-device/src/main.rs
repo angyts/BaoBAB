@@ -59,6 +59,7 @@ const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
 const CONTROL_MMU: usize = 20;
+const CONTROL_MMU_FINISH: usize = 21;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -299,8 +300,12 @@ fn main() -> ! {
     use baobab_welcome::diagnostics::{DiagnosticReport, TestId, TestStatus, EvidenceKind};
     let mut report = DiagnosticReport::with_inventory(ticktimer.elapsed_ms());
     let mut report_counts = report.counts();
+    let mut mmu_page: Option<(xous::MemoryRange, u64)> = None;
     let mut visible_known = display.as_ref().map_or(false, |d| d.controller().state() == ControllerState::Ready);
     loop {
+        if mmu_page.as_ref().map_or(false, |(_, start)| ticktimer.elapsed_ms().saturating_sub(*start) >= 5000) {
+            if let Some((page, _)) = mmu_page.take() { if xous::unmap_memory(page).is_err() { log::error!("[WELCOME-MMU] timeout cleanup failed"); } }
+        }
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
             Ok(None) => {
@@ -519,23 +524,35 @@ fn main() -> ! {
         }
         match message.body.id() {
             CONTROL_MMU => {
-                // Single synchronous probe: anonymous pages only. No persistent
-                // mapping or externally supplied pointer is dereferenced.
                 let requested = message.body.scalar_message().map(|s| s.arg1).unwrap_or(0);
+                if mmu_page.is_some() {
+                    reply_best_effort(message.sender, 0, requested);
+                    continue;
+                }
                 let mut pages = Vec::new();
                 let mut outcome = 0;
                 for _ in 0..16 {
                     let Ok(page) = xous::map_memory(None, None, 4096, xous::MemoryFlags::R | xous::MemoryFlags::W) else { break; };
-                    let address = page.as_ptr() as usize;
-                    if address == requested {
+                    if page.as_ptr() as usize == requested {
                         let ptr = page.as_mut_ptr() as *mut u32;
                         unsafe { ptr.write_volatile(0xabcdef01); outcome = if ptr.read_volatile() == 0xabcdef01 { 1 } else { 2 }; }
-                        pages.push(page);
+                        mmu_page = Some((page, ticktimer.elapsed_ms()));
                         break;
                     }
                     pages.push(page);
                 }
                 for page in pages { if xous::unmap_memory(page).is_err() { outcome = 2; } }
+                reply_best_effort(message.sender, outcome, requested);
+            }
+            CONTROL_MMU_FINISH => {
+                let requested = message.body.scalar_message().map(|s| s.arg1).unwrap_or(0);
+                let mut outcome = 0;
+                if mmu_page.as_ref().map_or(false, |(p, _)| p.as_ptr() as usize == requested) {
+                    if let Some((page, _)) = mmu_page.take() {
+                        let intact = unsafe { (page.as_ptr() as *const u32).read_volatile() == 0xabcdef01 };
+                        outcome = if xous::unmap_memory(page).is_ok() && intact { 1 } else { 2 };
+                    }
+                }
                 reply_best_effort(message.sender, outcome, requested);
             }
             CONTROL_USB_ECHO => {
