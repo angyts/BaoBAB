@@ -16,10 +16,18 @@ impl ButtonMatrix {
   io.setup_pin(p,n,Some(IoxDir::Input),Some(IoxFunction::Gpio),Some(IoxEnable::Enable),Some(if pullup {IoxEnable::Enable}else{IoxEnable::Disable}),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
  }
  pub fn new()->Self {
-  let io=IoxHal::new();
-  for (p,n) in ROWS { Self::input(&io,p,n,false); io.set_gpio_pin_value(p,n,IoxValue::Low); }
-  for (p,n) in COLS { Self::input(&io,p,n,true); }
-  Self{io}
+  let matrix=Self{io:IoxHal::new()};
+  matrix.activate();
+  matrix
+ }
+ /// Configure the matrix for scanning after a bounded test temporarily
+ /// released the pins. This is called by the single Welcome owner.
+ pub fn activate(&self) {
+  for (p,n) in ROWS {
+   Self::input(&self.io,p,n,false);
+   self.io.set_gpio_pin_value(p,n,IoxValue::Low);
+  }
+  for (p,n) in COLS { Self::input(&self.io,p,n,true); }
  }
  pub fn scan_raw(&self,timer:&Ticktimer)->u16 {
   let mut state=0u16;
