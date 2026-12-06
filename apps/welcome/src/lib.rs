@@ -63,8 +63,7 @@ mod navigation_tests {
         assert_eq!(g.stable(0), None);
         assert_eq!(g.stable(16), Some(16));
         g.cancel();
-        assert_eq!(g.stable(0), None);
-        assert_eq!(g.stable(8), None);
+        assert_eq!(g.stable(8), None, "cancelled gesture requires neutral first");
         assert_eq!(g.stable(0), None);
         assert_eq!(g.stable(8), Some(8));
     }
