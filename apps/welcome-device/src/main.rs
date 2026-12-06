@@ -290,6 +290,8 @@ fn main() -> ! {
     let mut pending_public_frame = false;
     let mut visible_screen_index = screen_index;
     let mut visible_page = current_page;
+    let mut report_counts = baobab_welcome::diagnostics::StatusCounts::default();
+    report_counts.not_run = baobab_welcome::diagnostics::TEST_INVENTORY.len() as u8;
     let mut visible_known = display.as_ref().map_or(false, |d| d.controller().state() == ControllerState::Ready);
     loop {
         let message = match xous::try_receive_message(control_sid) {
@@ -310,8 +312,8 @@ fn main() -> ! {
                     use button_matrix::Button;
                     if mask == Button::Left as u16 || mask == Button::Right as u16 {
                         let next_index = if mask == Button::Left as u16 {
-                            (screen_index + 4) % 5
-                        } else { (screen_index + 1) % 5 };
+                            (screen_index + 9) % 10
+                        } else { (screen_index + 1) % 10 };
                         let next_page = match next_index {
                             1 => SystemInfoPage::Device,
                             2 => SystemInfoPage::Software,
@@ -325,7 +327,9 @@ fn main() -> ! {
                             }
                             match next_index {
                                 0 => baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer),
-                                4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
+                                5 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
+                                9 => baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts),
+                                4 | 6 | 7 | 8 => baobab_welcome::system_info_view::render_diagnostic_stage(&font, &mut framebuffer, next_index),
                                 _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
                             }
                             screen_index = next_index;
@@ -337,7 +341,14 @@ fn main() -> ! {
                             baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
                             pending_public_frame = true;
                         }
-                    } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && visible_known && !pending_public_frame {
+                    } else if mask == Button::Select as u16 && screen_index == 8 && visible_screen_index == 8 && visible_known && !pending_public_frame {
+                        button_matrix.reset();
+                        report_counts = integrity::run(&ticktimer).counts();
+                        screen_index = 9;
+                        baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
+                        button_matrix.reset();
+                    } else if mask == Button::Select as u16 && screen_index == 5 && visible_screen_index == 5 && visible_known && !pending_public_frame {
                         if let Some(active) = display.as_mut() {
                             button_matrix.reset();
                             match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
@@ -365,7 +376,7 @@ fn main() -> ! {
                                     visible_known = true;
                                     // Entering a confirmation screen establishes a new
                                     // input epoch. Discard presses queued before presentation.
-                                    if screen_index == 4 { button_matrix.reset(); }
+                                    if screen_index >= 4 { button_matrix.reset(); }
                                     last_error_code = 0;
                                     log::info!("[WELCOME-PRESENT] {:?}", outcome);
                                 }
@@ -414,6 +425,7 @@ fn main() -> ! {
             CONTROL_INTEGRITY => {
                 let report = integrity::run(&ticktimer);
                 let counts = report.counts();
+                report_counts = counts;
                 log::info!("[WELCOME-REPORT] pass={} fail={} unavailable={}", counts.pass, counts.fail, counts.unavailable);
                 reply_best_effort(message.sender, counts.pass as usize, (counts.fail as usize) | ((counts.unavailable as usize) << 8));
             }
@@ -509,8 +521,8 @@ fn main() -> ! {
                     continue;
                 };
                 let next_index = match scalar.arg1 {
-                    0 => (screen_index + 1) % 5,
-                    1 => (screen_index + 4) % 5,
+                    0 => (screen_index + 1) % 10,
+                    1 => (screen_index + 9) % 10,
                     _ => {
                         reply_best_effort(message.sender, usize::MAX, 0);
                         continue;
@@ -524,7 +536,9 @@ fn main() -> ! {
                 };
                 match next_index {
                     0 => { baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, 0); }
-                    4 => { baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer); }
+                    5 => { baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer); }
+                    9 => { baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts); }
+                    4 | 6 | 7 | 8 => { baobab_welcome::system_info_view::render_diagnostic_stage(&font, &mut framebuffer, next_index); }
                     _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
                 }
                 if let Err(error) = ensure_display(&mut display) {
