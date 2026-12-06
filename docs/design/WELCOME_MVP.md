@@ -108,3 +108,7 @@ This separates three kinds of information:
 ## Current delivery scope — console-first (2026-12-06)
 
 Builder decision: defer the Mac/Python companion, custom serial terminal, report transport and production debug application/USB permission integration to a later milestone. Complete native Welcome diagnostics, on-device results and existing USB development-console commands/logs first, using tio. Keep existing portable report serialization and decoder dormant. The unrestricted development console is not a production security boundary; no security-sensitive applications or production keys are in this milestone. Deferred consent and revocation requirements remain mandatory before production debug or companion report export. Do not treat deferral as implementation or acceptance.
+
+## Development audio fallback
+
+The builder approves local browser audio playback as a temporary fallback. The minimal Vue client may use existing development CDC for logs and bounded PCM transfer. Browser playback and successful PCM receipt are not evidence of physical speaker operation. Native audio remains unavailable until qualified; production USB consent remains deferred, not waived.
