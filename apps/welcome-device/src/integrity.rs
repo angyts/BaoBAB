@@ -19,9 +19,19 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 }
                 Some(sum == 56)
             }
+            TestId::CryptoModularArithmeticKat => {
+                // Software integer modular arithmetic only; no SCE PKE claim.
+                // Keep the hardware diagnostic unavailable until a supported API exists.
+                let base = core::hint::black_box(4u64);
+                let modulus = core::hint::black_box(497u64);
+                let mut value = 1u64;
+                for _ in 0..13 { value = (value * base) % modulus; }
+                log::info!("[WELCOME-CRYPTO] software modular arithmetic smoke test: {}", value == 445);
+                None
+            }
             TestId::SchedulerIpc => {
                 let before = timer.elapsed_ms();
-                Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms() >= before)
+                Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms().saturating_sub(before) >= 2)
             }
             TestId::SramScratch | TestId::SramWalkingBits => {
                 let mut scratch = std::vec![0u32; 256];
