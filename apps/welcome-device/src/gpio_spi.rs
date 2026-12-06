@@ -48,6 +48,11 @@ impl GpioSpiIo {
         log::info!("[WELCOME-GPIO] PC2 SDA / PC0 SCK / PB2 DC high-low readback passed");
         Ok(Self{io,timer,last_full:None})
     }
+    pub fn diagnostics(&self) -> (bool, u32, u32) {
+        let busy = self.io.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
+        (busy, 0, 0)
+    }
+
     fn put(&self,port:IoxPort,pin:u8,high:bool) {
         self.io.set_gpio_pin_value(port,pin,if high {IoxValue::High}else{IoxValue::Low});
     }
