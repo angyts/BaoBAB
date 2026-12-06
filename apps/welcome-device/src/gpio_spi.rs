@@ -121,6 +121,14 @@ impl SoftSpiIo for GpioSpiIo {
         Ok(())
     }
     fn record_normal_refresh_completed(&mut self){self.last_full=Some(self.timer.elapsed_ms());}
+
+    fn normal_refresh_timestamp(&self) -> Option<u64> {
+        self.last_normal_refresh_completed_ms
+    }
+
+    fn set_normal_refresh_timestamp(&mut self, timestamp: Option<u64>) {
+        self.last_normal_refresh_completed_ms = timestamp;
+    }
 }
 impl Drop for GpioSpiIo {
     fn drop(&mut self){self.put(IoxPort::PC,3,true);self.put(IoxPort::PC,0,false);self.put(IoxPort::PB,3,true);}
