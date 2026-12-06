@@ -274,15 +274,15 @@ fn main() -> ! {
     let mut observed_buttons = 0u16;
     let mut debounce = button_matrix::Debouncer::new();
     debounce.cancel(ticktimer.elapsed_ms());
+    // One long-lived matrix instance owns the GPIO configuration. Recreating
+    // it on every poll caused needless IOX setup/release traffic.
+    let button_matrix = button_matrix::ButtonMatrix::new();
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
             Ok(None) => {
-                // Scan only in the serialized owner loop; release pins before
-                // presentation or any diagnostic routine acquires the matrix.
-                let matrix = button_matrix::ButtonMatrix::new();
-                let raw = matrix.scan_raw(&ticktimer);
-                drop(matrix);
+                // Scan through the one persistent Welcome-owned matrix.
+                // Test routines use this same instance synchronously.
                 let now = ticktimer.elapsed_ms();
                 let action = if button_matrix::ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
                     gesture.cancel();
@@ -326,7 +326,7 @@ fn main() -> ! {
                         }
                     } else if mask == Button::Select as u16 && screen_index == 4 {
                         if let Some(active) = display.as_mut() {
-                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
+                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
                                 Ok(_) => { last_error_code = 0; }
                                 Err(error) => { last_error_code = display_error_code(error); }
                             }
@@ -389,7 +389,7 @@ fn main() -> ! {
             CONTROL_BUTTON_RAW => {
                 // The Welcome event loop is the only matrix owner in this image.
                 let matrix = button_matrix::ButtonMatrix::new();
-                let raw = matrix.scan_raw(&ticktimer);
+                let raw = button_matrix.scan_raw(&ticktimer);
                 drop(matrix);
                 reply_best_effort(message.sender, raw as usize, button_matrix::ButtonMatrix::ambiguous(raw) as usize);
             }
@@ -501,7 +501,7 @@ fn main() -> ! {
                 }
                 match test_runner::run_confirmed_test_menu(
                     display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
-                    &font, &snapshot, current_page, &ticktimer,
+                    &font, &snapshot, current_page, &button_matrix, &ticktimer,
                 ) {
                     Ok(test_runner::TestMenuOutcome::TimedOut) => {
                         last_error_code = 0;
