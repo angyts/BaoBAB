@@ -396,13 +396,13 @@ fn main() -> ! {
                     } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         let started = ticktimer.elapsed_ms();
-                        let sample = motion::sample(&ticktimer);
+                        let sample = motion::movement(&ticktimer);
                         if report.start_attempt(TestId::MotionSensor).is_ok() {
                             let _ = report.finish(TestId::MotionSensor, if sample.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
                         }
                         report_counts = report.counts();
                         match sample {
-                            Ok(values) => log::info!("[WELCOME-MOTION] accel={:?} gyro={:?}; axis qualification pending", &values[..3], &values[4..]),
+                            Ok(observed) => log::info!("[WELCOME-MOTION] gravity and movement observed={}; full axis qualification pending", observed),
                             Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
                         }
                         button_matrix.reset();
