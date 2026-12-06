@@ -30,7 +30,7 @@ BIO core -- FIFO2 completion token --> Rust / Xous
 PB2/DC, PB3/RESET, PB4/BUSY remain IOX GPIO.
 ```
 
-The development Welcome boot default is now the BIO backend by explicit project-owner decision, based on the user-confirmed 100-frame FC run at candidate `e1da675` (2.46 FPS, visible output, final status PASS). GPIO remains available through `app test gpio` and as a constructor-failure fallback. This does not make BIO production-qualified: controller RAM readback, complete lifecycle/failure cleanup, HAL-enforced pin lease and long-duration electrical/endurance qualification remain outstanding.
+The Welcome boot default remains the physically qualified GPIO/IOX backend, matching candidate `e1da675`. BIO was physically benchmarked only after the explicit GPIO-to-BIO handoff via `app test bio`; the 100-frame FC run reached 2.46 FPS with visible output and final PASS. This does not establish direct BIO boot or production qualification: controller RAM readback, complete lifecycle/failure cleanup, HAL-enforced pin lease and long-duration electrical/endurance qualification remain outstanding.
 
 ## FIFO protocol
 
