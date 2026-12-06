@@ -23,6 +23,9 @@ xous-names = { package = "xous-api-names", version = "0.9.71" }
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
 log-server = { package = "xous-api-log", version = "0.1.69" }
 log = "0.4.14"
+sha2 = { version = "0.10", default-features = false }
+hmac = { version = "0.12", default-features = false }
+aes = { version = "0.8", default-features = false }
 
 [patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
