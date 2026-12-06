@@ -273,10 +273,49 @@ fn main() -> ! {
     // during interaction, then use the qualified power-off/sleep sequence.
     const DISPLAY_IDLE_MS: u64 = 60_000;
     let mut last_activity_ms = ticktimer.elapsed_ms();
+    let mut gesture = baobab_welcome::NavigationGesture::default();
+    let mut debounce = button_matrix::Debouncer::new();
+    debounce.cancel(ticktimer.elapsed_ms());
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
             Ok(None) => {
+                // Scan only in the serialized owner loop; release pins before
+                // presentation or any diagnostic routine acquires the matrix.
+                let matrix = button_matrix::ButtonMatrix::new();
+                let raw = matrix.scan_raw(&ticktimer);
+                drop(matrix);
+                let now = ticktimer.elapsed_ms();
+                let action = if button_matrix::ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
+                    gesture.cancel();
+                    debounce.cancel(now);
+                    None
+                } else {
+                    debounce.update(raw, now).and_then(|stable| gesture.stable(stable))
+                };
+                if let Some(mask) = action {
+                    use button_matrix::Button;
+                    if mask == Button::Left as u16 || mask == Button::Right as u16 {
+                        let next = if mask == Button::Left as u16 { current_page.previous() } else { current_page.next() };
+                        if let Some(active) = display.as_mut() {
+                            render_system_info(&snapshot, next, &font, &mut framebuffer);
+                            match active.present(&framebuffer, &mut scratch) {
+                                Ok(_) => { current_page = next; last_error_code = 0; }
+                                Err(error) => { last_error_code = display_error_code(error); }
+                            }
+                        }
+                    } else if mask == Button::Select as u16 {
+                        if let Some(active) = display.as_mut() {
+                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
+                                Ok(_) => { last_error_code = 0; }
+                                Err(error) => { last_error_code = display_error_code(error); }
+                            }
+                        }
+                    }
+                    gesture.cancel();
+                    debounce.cancel(ticktimer.elapsed_ms());
+                    last_activity_ms = ticktimer.elapsed_ms();
+                }
                 if ticktimer.elapsed_ms().saturating_sub(last_activity_ms) >= DISPLAY_IDLE_MS {
                     if let Some(active) = display.as_mut() {
                         if active.controller().state() == ControllerState::Ready {
@@ -302,6 +341,8 @@ fn main() -> ! {
         };
         if message.body.id() != CONTROL_STATUS {
             last_activity_ms = ticktimer.elapsed_ms();
+            gesture.cancel();
+            debounce.cancel(last_activity_ms);
         }
         match message.body.id() {
             CONTROL_BUTTON_RAW => {
