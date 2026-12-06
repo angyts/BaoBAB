@@ -740,6 +740,20 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_initialization_writes_both_planes_without_f7_activation() {
+        let frame=[0xff;crate::display::FRAME_BYTES];
+        let mut controller=Controller::new(MockTransport::default());
+        controller.initialize_diagnostic(&frame).unwrap();
+        assert_eq!(controller.state(),ControllerState::Ready);
+        let events=&controller.transport().events;
+        assert!(events.contains(&Event::Command(0x24)));
+        assert!(events.contains(&Event::Command(0x26)));
+        assert!(!events.contains(&Event::Command(0x22)),
+            "diagnostic initialization must not activate F7 or another waveform");
+        assert_eq!(controller.partial_updates_since_full(),0);
+    }
+
+    #[test]
     fn fast_init_uses_optional_b1_91_pulses_and_c7_uses_strict_busy() {
         let mut controller=Controller::new(MockTransport::default());
         controller.initialize_fast().unwrap();
