@@ -279,6 +279,7 @@ mod tests {
         BusyWait { high: bool, timeout_us: u64 },
         InputMode(bool),
         ReadBit(bool),
+        TransferDrained,
     }
 
     struct MockIo {
@@ -347,6 +348,10 @@ mod tests {
             let bit=self.read_bits.get(self.read_index).copied().unwrap_or(false);
             self.read_index+=1; self.events.push(Event::ReadBit(bit)); Ok(bit)
         }
+        fn wait_transfer_complete(&mut self) -> Result<(), TransportError> {
+            self.events.push(Event::TransferDrained);
+            Ok(())
+        }
     }
 
     #[test]
@@ -391,6 +396,9 @@ mod tests {
         transport.read_register(0x2f,&mut bytes).unwrap();
         assert_eq!(bytes,[0xa5]);
         let events=&transport.io().events;
+        let drained=events.iter().position(|e| *e==Event::TransferDrained).unwrap();
+        let input=events.iter().position(|e| *e==Event::InputMode(true)).unwrap();
+        assert!(drained<input,"BIO FIFO must be drained before SDA changes direction");
         let read=events.iter().position(|e| matches!(e,Event::ReadBit(_))).unwrap();
         assert_eq!(events[read-2],Event::Sck(true));
         assert_eq!(events[read+1],Event::Sck(false));
