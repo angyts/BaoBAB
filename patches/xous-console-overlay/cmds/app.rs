@@ -22,6 +22,7 @@ const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
+const CONTROL_USB_ECHO: usize = 19;
 
 pub struct AppCmd;
 
@@ -63,6 +64,15 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
                     (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
+            }
+            ("test", "usb") => {
+                let challenge = tokens.next().and_then(|s| u32::from_str_radix(s, 16).ok());
+                if let Some(challenge) = challenge {
+                    let (echo, marker) = Self::request(CONTROL_USB_ECHO, challenge as usize)?;
+                    write!(ret, "USB echo {:08x} IPC={} host comparison required", echo, echo == challenge as usize && marker == 0x4242).unwrap();
+                } else {
+                    write!(ret, "usage: app test usb <hex-u32>").unwrap();
+                }
             }
             ("test", "integrity") => {
                 let (pass, packed) = Self::request(CONTROL_INTEGRITY, 0)?;
@@ -130,7 +140,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
                 write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
             }
-            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test integrity|usb <hex-u32>|menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
         }
         Ok(Some(ret))
     }
