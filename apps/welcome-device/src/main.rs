@@ -102,11 +102,31 @@ pub(crate) type WelcomeDisplay = DisplayService<SoftSpiTransport<DisplayIo>>;
 /// Construct the display owner on demand. Keeping this retryable is important:
 /// if BIO resources are temporarily unavailable, the console must still be
 /// able to query Welcome and explicitly retry after the conflict is resolved.
-fn create_display() -> Result<WelcomeDisplay, TransportError> {
+fn create_gpio_display() -> Result<WelcomeDisplay, TransportError> {
     let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
     let io = DisplayIo::gpio(ticktimer)?;
     log::info!("[WELCOME] selected GPIO fallback transport");
     Ok(DisplayService::new(SoftSpiTransport::new(io)))
+}
+
+fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
+    let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
+    let io = DisplayIo::bio(ticktimer)?;
+    log::info!("[WELCOME] selected BIO FIFO-backed SPI transport");
+    Ok(DisplayService::new(SoftSpiTransport::new(io)))
+}
+
+/// The project owner selected the physically demonstrated BIO V1.5 path as
+/// the development boot default (100-frame FC run, candidate e1da675).
+/// GPIO remains an explicit fallback; BIO RAM readback is still unqualified.
+fn create_display() -> Result<WelcomeDisplay, TransportError> {
+    match create_bio_display() {
+        Ok(display) => Ok(display),
+        Err(bio_error) => {
+            log::warn!("[WELCOME] BIO transport unavailable; trying GPIO fallback: {:?}", bio_error);
+            create_gpio_display()
+        }
+    }
 }
 
 fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
@@ -142,7 +162,7 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
         }
         Err(error) => {
             log::error!("[WELCOME-BIO] BIO transport creation failed; restoring GPIO fallback: {:?}", error);
-            match create_display() {
+            match create_gpio_display() {
                 Ok(mut fallback) => {
                     fallback.controller_mut()
                         .transport_mut()
@@ -175,7 +195,7 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
         }
         drop(old);
     }
-    let mut next = create_display()?;
+    let mut next = create_gpio_display()?;
     next.controller_mut().transport_mut().io_mut().set_normal_refresh_timestamp(cooldown);
     *display = Some(next);
     Ok(())
