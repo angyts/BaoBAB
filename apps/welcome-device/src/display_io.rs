@@ -15,6 +15,12 @@ impl DisplayIo {
     pub fn bio(timer: ticktimer::Ticktimer) -> Result<Self,TransportError> {
         Ok(Self::Bio(BioSpiIo::new(timer)?))
     }
+    pub fn diagnostics(&self)->(bool,u32,u32) {
+        match self {
+            Self::Gpio(io)=>io.diagnostics(),
+            Self::Bio(io)=>io.diagnostics(),
+        }
+    }
     pub fn backend_name(&self)->&'static str {
         match self {Self::Gpio(_)=>"GPIO",Self::Bio(_)=>"BIO"}
     }
