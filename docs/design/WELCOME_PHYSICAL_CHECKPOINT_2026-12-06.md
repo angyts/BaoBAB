@@ -34,3 +34,24 @@ Implement a simple hierarchical home menu with separate bird playground, passive
 See WELCOME_MVP.md, WELCOME_BENCH_ACCEPTANCE.md, SILICON_SELF_TEST_PLAN.md, WELCOME_HANDOFF.md and ../performance/BIO_Epaper_SPI.md. Preserve existing research and failed experiments. Remaining work includes exact panel identification, waveform/endurance/ghost recovery, sleep/wake and power measurements, transport ownership/repeated handoff, BIO readback, native audio, silicon test evidence (DMA/MMU/RRAM/security limitations), and production USB consent (deferred). Unsupported tests must report UNAVAILABLE; no fabricated PASS, no production keys, no destructive operations. Companion and production debug permission integration remain deferred.
 
 Do not label the application complete until the owner can navigate and run supported tests on-device. Compile and physically qualify any new candidate before promoting it. No automatic flashing.
+
+
+## Development usability commits — 2026-12-06
+Subsequent main commits after the physical reference:
+- d5172e8: keep Welcome display awake; set integrated haptic pulse to 127/200 ms based on owner's console-observed vibration.
+- b60823e and c46bd6d: add separate interactive presentation API with a bounded 100-partial-update budget and route Welcome presentation through it. The 100-update budget is an experiment based on the 100-frame BIO benchmark, not panel endurance qualification.
+- afc30b9: set normal F7 cooldown to zero globally at owner's explicit request, accepting potential screen wear.
+- 422edd2: add production TODO documenting panel identity/waveform/endurance requirements and warning that zero cooldown is not production-qualified.
+- 449ecd0: add compact landscape menu renderer.
+- b626f3c and 39464b5: add and export a hardware-independent hierarchical menu model; 1e0ca6c preserves the selected test action through its instruction screen.
+
+Important: the new renderer and menu model are not yet wired into the live Xous main.rs input loop. The old ten-screen carousel remains the runtime UI. The menu model has host unit tests authored but has not been compiled or run in this environment. Do not claim the hierarchical menu is implemented or physically usable yet.
+
+Outstanding before a usable menu candidate:
+1. Integrate MenuModel with device main loop and render_navigation_menu.
+2. Map Up/Down/Select/Left to selection/open/run/back; preserve bird playground gestures only within playground.
+3. Wire each test action to actual adapter and show instructions/progress/result; do not mark unimplemented tests PASS.
+4. Suspend ordinary queued input delivery while diagnostics own raw matrix scanning, then reset and require neutral release before resuming.
+5. Restore parent menu after diagnostics and console test commands.
+6. Ensure motion sampling is non-blocking or shows progress; current 8.1-second gravity/axis sample with zero accel/gyro axes is inconclusive.
+7. Compile clean combined firmware and run cargo tests; owner must physically verify before flashing/promoting.
