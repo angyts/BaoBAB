@@ -385,6 +385,14 @@ pub fn render_diagnostic_stage<F: GlyphSource>(font: &F, frame: &mut Framebuffer
     draw_text(frame,font,5,108,"LEFT / RIGHT: PAGES",TextStyle::Monospace,1);
 }
 
+pub fn render_output_confirmation<F: GlyphSource>(font: &F, frame: &mut Framebuffer, question: &str) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"BaoBaB / Confirm",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,40,question,TextStyle::Friendly,1);
+    draw_text(frame,font,5,65,"UP: YES",TextStyle::Monospace,1);
+    draw_text(frame,font,5,85,"DOWN: NO",TextStyle::Monospace,1);
+}
 pub fn render_diagnostic_results<F: GlyphSource>(font: &F, frame: &mut Framebuffer, counts: crate::diagnostics::StatusCounts) {
     frame.clear(Color::White);
     draw_text(frame,font,5,5,"BaoBaB / Results",TextStyle::Friendly,1);
