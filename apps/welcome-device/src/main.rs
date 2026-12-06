@@ -507,21 +507,26 @@ fn main() -> ! {
                 match replace_with_bio(&mut display) {
                     Ok(()) => {
                         log::warn!("[WELCOME-BIO-TEST] switched to experimental BIO 500kHz backend");
-                        match test_runner::run_bio_performance_test(
-                            display.as_mut().unwrap(), &mut framebuffer, &mut scratch, &font, &ticktimer,
-                        ) {
-                            Ok((average, maximum)) => {
-                                last_error_code = 0;
-                                log::info!("[WELCOME-BIO-TEST] PASS average={} max={} (x100 FPS); BIO backend retained",
-                                    average, maximum);
-                            }
-                            Err(error) => {
-                                last_error_code = display_error_code(error);
-                                log::error!("[WELCOME-BIO-TEST] BIO qualification failed: {:?}; restoring GPIO fallback", error);
-                                if let Err(fallback_error) = replace_with_gpio(&mut display) {
-                                    log::error!("[WELCOME-BIO-TEST] GPIO fallback failed: {:?}", fallback_error);
+                        if let Some(active) = display.as_mut() {
+                            match test_runner::run_bio_performance_test(
+                                active, &mut framebuffer, &mut scratch, &font, &ticktimer,
+                            ) {
+                                Ok((average, maximum)) => {
+                                    last_error_code = 0;
+                                    log::info!("[WELCOME-BIO-TEST] PASS average={} max={} (x100 FPS); BIO backend retained",
+                                        average, maximum);
+                                }
+                                Err(error) => {
+                                    last_error_code = display_error_code(error);
+                                    log::error!("[WELCOME-BIO-TEST] BIO qualification failed: {:?}; restoring GPIO fallback", error);
+                                    if let Err(fallback_error) = replace_with_gpio(&mut display) {
+                                        log::error!("[WELCOME-BIO-TEST] GPIO fallback failed: {:?}", fallback_error);
+                                    }
                                 }
                             }
+                        } else {
+                            last_error_code = 1;
+                            log::error!("[WELCOME-BIO-TEST] BIO transport creation returned success without a display");
                         }
                     }
                     Err(error) => {
