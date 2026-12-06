@@ -349,7 +349,10 @@ fn main() -> ! {
                     }
                     last_activity_ms = ticktimer.elapsed_ms();
                 }
-                let _ = ticktimer.sleep_ms(50);
+                // 10ms poll + 20ms debounce keeps input latency bounded;
+                // the e-paper's measured BUSY cycle remains the dominant
+                // visible update time and is not bypassed.
+                let _ = ticktimer.sleep_ms(10);
                 continue;
             }
             Err(error) => {
