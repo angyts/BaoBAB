@@ -630,10 +630,10 @@ impl Drop for BioSpiIo {
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::High);
-        self.tx = unsafe { core::mem::zeroed() };
-        self.rx = unsafe { core::mem::zeroed() };
         // Drop FIFO mappings while the BIO connection and resource grant are
         // still alive, then release the shared lease.
+        // CoreCsr contains register handles but no Drop implementation; the
+        // FIFO mapping handles are the owning mappings and must be dropped last.
         drop(self._tx_handle.take());
         drop(self._rx_handle.take());
         let _ = self.bio.release_resources(self.grant.grant_id);
