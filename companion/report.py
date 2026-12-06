@@ -1,15 +1,15 @@
 """Decode the BBRP v1 allowlisted results format; no device commands."""
 import struct
 
-VALID_IDS = frozenset(range(48)) - {44}
+VALID_IDS = frozenset(range(53)) - {44}
 STATUSES = ("NOT_RUN", "PENDING", "PASS", "FAIL", "SKIPPED", "UNAVAILABLE", "INCONCLUSIVE")
 EVIDENCE = ("NONE", "SOFTWARE_REPORTED", "HARDWARE_READBACK", "HARDWARE_MEASURED", "HUMAN_CONFIRMED", "BUILD_ARTIFACT")
 
 def decode_report(data: bytes) -> list[dict]:
-    if not 7 <= len(data) <= 583 or data[:4] != b"BBRP":
+    if not 7 <= len(data) <= 631 or data[:4] != b"BBRP":
         raise ValueError("Invalid report header or size")
     version, count = struct.unpack_from("<HB", data, 4)
-    if version != 1 or count > 47 or len(data) != 7 + count * 12:
+    if version != 1 or count > 52 or len(data) != 7 + count * 12:
         raise ValueError("Unsupported version or record count")
     records = []
     seen = set()
