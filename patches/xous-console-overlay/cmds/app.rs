@@ -109,7 +109,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let intact = unsafe { ptr.read_volatile() == 0x12345678 };
                 xous::unmap_memory(page)?;
                 let (matched, returned) = response?;
-                let status = if !intact { "FAIL" } else if matched == 1 && returned == address { "PASS" } else { "INCONCLUSIVE" };
+                let status = if !intact || matched == 2 { "FAIL" } else if matched == 1 && returned == address { "PASS" } else { "INCONCLUSIVE" };
                 write!(ret, "MMU same virtual address {:08x}: {}", address, status).unwrap();
             }
             ("test", "usb") => {
@@ -187,7 +187,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
                 write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
             }
-            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test integrity|usb <hex-u32>|menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test integrity|mmu|usb <hex-u32>|menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
         }
         Ok(Some(ret))
     }
