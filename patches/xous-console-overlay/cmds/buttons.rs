@@ -4,7 +4,15 @@ use core::fmt::Write;
 use String;
 
 use crate::{CommonEnv, ShellCmdApi};
-use driver::{ButtonMatrix, Debouncer, BUTTONS};
+use driver::{Debouncer, BUTTONS};
+use xous_names::XousNames;
+
+fn sample(cid: xous::CID) -> Result<(u16, bool), xous::Error> {
+    match xous::send_message(cid, xous::Message::new_blocking_scalar(16, 0, 0, 0, 0))? {
+        xous::Result::Scalar2(raw, ambiguous) if raw <= 0x3ff && ambiguous <= 1 => Ok((raw as u16, ambiguous != 0)),
+        _ => Err(xous::Error::InternalError),
+    }
+}
 
 pub struct ButtonsCmd;
 
@@ -39,21 +47,25 @@ impl<'a> ShellCmdApi<'a> for ButtonsCmd {
 
     fn process(&mut self, args: String, env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
         let mut ret = String::new();
-        match args.split(' ').next().unwrap_or("") {
+        let command = args.split(' ').next().unwrap_or("");
+        if !matches!(command, "read" | "raw" | "watch") {
+            return Ok(Some(String::from("buttons [read|watch|raw] (watch/raw bounded to 30 seconds)")));
+        }
+        let xns = XousNames::new()?;
+        let cid = xns.request_connection_blocking("_BaoBaB Welcome Control_")?;
+        match command {
             "read" => {
-                let matrix = ButtonMatrix::new();
-                let raw = matrix.scan_raw(&env.ticktimer);
-                write!(ret, "raw={:03x} ambiguous={} pressed=", raw, ButtonMatrix::ambiguous(raw)).unwrap();
+                let (raw, ambiguous) = sample(cid)?;
+                write!(ret, "raw={:03x} ambiguous={} pressed=", raw, ambiguous).unwrap();
                 describe_mask(raw, &mut ret);
             }
             "raw" => {
-                let matrix = ButtonMatrix::new();
                 let start = env.ticktimer.elapsed_ms();
                 let mut previous = u16::MAX;
                 while env.ticktimer.elapsed_ms().saturating_sub(start) < 30_000 {
-                    let raw = matrix.scan_raw(&env.ticktimer);
+                    let (raw, ambiguous) = sample(cid)?;
                     if raw != previous {
-                        log::info!("[BUTTONS RAW] mask={:03x} ambiguous={}", raw, ButtonMatrix::ambiguous(raw));
+                        log::info!("[BUTTONS RAW] mask={:03x} ambiguous={}", raw, ambiguous);
                         previous = raw;
                     }
                     env.ticktimer.sleep_ms(3).ok();
@@ -61,12 +73,11 @@ impl<'a> ShellCmdApi<'a> for ButtonsCmd {
                 write!(ret, "raw scan finished (30s)").unwrap();
             }
             "watch" => {
-                let matrix = ButtonMatrix::new();
                 let mut debounce = Debouncer::new();
                 let start = env.ticktimer.elapsed_ms();
                 while env.ticktimer.elapsed_ms().saturating_sub(start) < 30_000 {
-                    let raw = matrix.scan_raw(&env.ticktimer);
-                    if ButtonMatrix::ambiguous(raw) {
+                    let (raw, ambiguous) = sample(cid)?;
+                    if ambiguous {
                         log::warn!("[BUTTONS] ambiguous matrix mask={:03x}; ignored", raw);
                     } else if let Some(stable) = debounce.update(raw, env.ticktimer.elapsed_ms()) {
                         let mut names = String::new();
