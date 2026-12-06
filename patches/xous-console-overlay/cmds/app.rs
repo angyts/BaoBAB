@@ -24,6 +24,7 @@ const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
 const CONTROL_MMU: usize = 20;
+const CONTROL_MMU_FINISH: usize = 21;
 
 pub struct AppCmd;
 static PCM: std::sync::Mutex<([i16;4000], usize, usize)> = std::sync::Mutex::new(([0;4000],0,0));
@@ -107,9 +108,15 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let address = page.as_ptr() as usize;
                 let response = Self::request(CONTROL_MMU, address);
                 let intact = unsafe { ptr.read_volatile() == 0x12345678 };
+                let final_check = if matches!(response, Ok((1, _))) {
+                    unsafe { ptr.write_volatile(0x87654321); }
+                    Self::request(CONTROL_MMU_FINISH, address)
+                } else { Ok((0, address)) };
+                let final_intact = unsafe { ptr.read_volatile() == if matches!(response, Ok((1, _))) { 0x87654321 } else { 0x12345678 } };
                 xous::unmap_memory(page)?;
                 let (matched, returned) = response?;
-                let status = if !intact || matched == 2 { "FAIL" } else if matched == 1 && returned == address { "PASS" } else { "INCONCLUSIVE" };
+                let (verified, final_address) = final_check?;
+                let status = if !intact || !final_intact || matched == 2 || verified == 2 { "FAIL" } else if matched == 1 && verified == 1 && returned == address && final_address == address { "PASS" } else { "INCONCLUSIVE" };
                 write!(ret, "MMU same virtual address {:08x}: {}", address, status).unwrap();
             }
             ("test", "usb") => {
