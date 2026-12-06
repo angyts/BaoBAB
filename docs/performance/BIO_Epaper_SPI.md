@@ -83,3 +83,10 @@ Do not report theoretical bit-clock FPS as panel FPS. The walking-bird benchmark
 ## First 100-frame FC laboratory run (2026-12-06)
 
 On the pinned Baochip candidate, the user visually confirmed the BIO bird benchmark and result screen. The 100-frame FC laboratory run reported `present_ms=47099`, `wall_ms=47119`, sustained `2.12 FPS`, and maximum presentation `2.14 FPS`. The first 100-frame renderer reused a four-pose/four-position pattern every four frames, so repeated-looking cycles were expected; the subsequent main-branch change makes all 100 frames distinct and adds a host regression test. The next hardware run must verify this new visual sequence. This is a software-measured rate and human-confirmed display output, not a 3 FPS qualification. The measured FC BUSY interval remains about 361 ms, which alone exceeds the 333 ms budget required for 3 FPS.
+
+
+## Second physical 100-frame BIO FC run (2026-12-06)
+
+Candidate source revision: `5fda7d5bdb9906665a6519a21d7085c6c9397f0e`. User visually confirmed the 100-distinct-frame animation looked correct. Device log: `present_ms=42014`, `wall_ms=42034`, sustained `2.37 FPS`, maximum individual presentation `2.39 FPS`; final status `PASS`, BIO backend retained. FC BUSY release measured 357 ms on every observed frame. The first frame included a large 3,840-byte FC region; subsequent bird motion used a 156-byte region, consistent with the moving object crossing the landscape axis. This is a 0.25 FPS improvement over the previous 2.12 FPS run, but remains below 3 FPS.
+
+The same log shows the full-screen D7 base refresh took 1,891 ms after controller initialization (BUSY release about 1,711 ms). The prior MicroPython qualification records C7 full-frame activation around 1,720 ms, so C7 is not a promising route to 3 FPS for this panel based on available measurements. Keep FC for the moving-region benchmark. Do not infer that C7 has been tested in the Rust BIO 100-frame path.
