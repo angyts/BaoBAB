@@ -317,6 +317,15 @@ pub fn render_ghost_pattern<F: GlyphSource>(font:&F,frame:&mut Framebuffer,index
 
 /// Render the explicit nine-button matrix diagnostic. Bit order matches the
 /// qualified row-major scanner: Right, Down, Up, Select, Left, UL, UR, LL, LR.
+pub fn render_button_offer<F: GlyphSource>(font: &F, frame: &mut Framebuffer) {
+    frame.clear(Color::White);
+    draw_text(frame, font, 5, 5, "BaoBaB / Fly the bird", TextStyle::Friendly, 1);
+    draw_hline(frame, 22, 5, 245, Color::Black);
+    draw_text(frame, font, 5, 37, "Test all nine buttons", TextStyle::Friendly, 1);
+    draw_text(frame, font, 5, 59, "SELECT: START TEST", TextStyle::Monospace, 1);
+    draw_text(frame, font, 5, 81, "RIGHT: SKIP TO INFO", TextStyle::Monospace, 1);
+}
+
 pub fn render_button_test<F: GlyphSource>(font:&F, frame:&mut Framebuffer, pressed:u16, ambiguous:bool) {
     frame.clear(Color::White);
     draw_text(frame,font,5,3,"BUTTON MATRIX TEST",TextStyle::Friendly,1);
