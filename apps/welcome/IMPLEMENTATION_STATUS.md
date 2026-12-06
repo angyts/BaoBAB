@@ -9,11 +9,11 @@ This document distinguishes implemented host-side logic from actual Xous applica
 
 | Area | Current implementation | Status |
 |---|---|---|
-| Device Welcome UI | No Xous app entry point, renderer, event loop or registered application package; specified device layout is landscape 250 × 122 | Not implemented |
+| Device Welcome UI | Detached Xous app, three-page landscape 250 × 122 renderer, control IPC and one passive boot-time Device System Information presentation via GPIO | Implemented in source; boot-screen physical confirmation pending |
 | Diagnostic flow | Host-side state machine for six peripheral/integrity stages | Partial |
-| Input test | Nine-button press/release state tracking; no Xous matrix driver integration | Host logic only |
+| Input test | Nine-button matrix scanner integrated into bounded, explicit diagnostic/menu flows; continuous page navigation is not integrated | Partial; physical integration qualification pending |
 | Haptic | No Welcome adapter; DRV2605L component test is not yet fully qualified for safe powered operation | Not integrated |
-| E-paper | Framebuffer, frame tracker, controller model, orchestration and portable SoftSPI mock | Host logic only; no Xous transport |
+| E-paper | Xous GPIO SoftSPI default, opt-in BIO backend, controller state machine, frame tracker, full/partial refresh and PC2 readback path | GPIO physically qualified; BIO write path physically benchmarked; BIO readback/lifecycle and trusted ownership gates remain |
 | Motion | MPU6050 component test exists; no Welcome adapter or calibration flow | Not integrated |
 | Audio | BIO/I2S research and component experiments exist; MAX98357A driver/pin path remains incomplete | Not integrated |
 | CPU | Test inventory defined; no device-side test runner | Not implemented |
@@ -71,10 +71,12 @@ The test IDs are an inventory, not implemented tests. Missing drivers must retur
 
 ### Phase 2 — Xous application and trusted services
 
-- [ ] Create a real Xous Welcome application entry point and register it in the Dabao image build.
-- [ ] Implement display rendering and input event loop using supported service APIs.
-- [ ] Integrate the persistent boot-resident display service and exclusive IOX ownership in the Xous HAL. The current BaoBAB display modules are not this service.
-- [ ] Integrate the verified nine-button matrix driver after resolving pin conflicts with the current e-paper wiring.
+- [x] Create a real Xous Welcome application entry point and register it in the combined Dabao detached-app image.
+- [x] Implement the landscape System Information renderer, Xous control endpoint and explicit console-driven page changes.
+- [x] Present the passive Device System Information page once at boot using the GPIO/IOX display backend; physical confirmation of this new startup path remains pending.
+- [ ] Integrate a persistent trusted display worker and exclusive IOX ownership in the Xous HAL. The current BaoBAB display modules are still application-owned and are not this service.
+- [x] Integrate the nine-button matrix into bounded explicit test/menu flows with row settling, debounce and ambiguity rejection.
+- [ ] Integrate continuous physical-button page navigation with event delivery and HAL-enforced pin ownership.
 - [ ] Add haptic adapter only after supply, motor ratings, driver configuration and stop behaviour are qualified.
 - [ ] Add motion adapter using the verified I2C0/MPU6050 configuration and calibrated axis mapping.
 - [ ] Add audio adapter only after UDMA/BIO driver, pin mux, clocks and physical speaker output are qualified.
@@ -131,7 +133,7 @@ The test IDs are an inventory, not implemented tests. Missing drivers must retur
 The target Xous application now renders the existing landscape Device System Information page and attempts one initial presentation during startup using the physically qualified GPIO/IOX transport. This is the sole boot-time display exception: it performs no diagnostics, RAM patterns, TRNG/cryptographic tests, BIO selection or button scans. The Welcome control endpoint is registered before display acquisition; on transport or presentation failure the process remains resident, records a stable error code and leaves the USB console available for explicit status/retry. There is no automatic retry loop. BIO remains an opt-in performance backend. Host tests and a clean pinned Xous target build are required before flashing; physical boot-screen visibility is not yet confirmed by this source change.
 
 
-The portable Welcome library has a host-test suite and a structured diagnostic report model. The next correct work is to test this new report/input logic, then implement a real Xous application and device-side adapters in the separate Xous checkout. Do not describe the MVP as complete until Phases 2–5 are accepted.
+The portable Welcome library has a host-test suite and a structured diagnostic report model. The Xous application and basic device display integration now exist. The next work is physical confirmation of the passive boot screen, followed by trusted HAL display ownership and safe continuous button navigation. Do not describe the complete Welcome MVP as finished until Phases 2–5 are accepted.
 
 
 
