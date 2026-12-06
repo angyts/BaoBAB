@@ -90,3 +90,13 @@ On the pinned Baochip candidate, the user visually confirmed the BIO bird benchm
 Candidate source revision: `5fda7d5bdb9906665a6519a21d7085c6c9397f0e`. User visually confirmed the 100-distinct-frame animation looked correct. Device log: `present_ms=42014`, `wall_ms=42034`, sustained `2.37 FPS`, maximum individual presentation `2.39 FPS`; final status `PASS`, BIO backend retained. FC BUSY release measured 357 ms on every observed frame. The first frame included a large 3,840-byte FC region; subsequent bird motion used a 156-byte region, consistent with the moving object crossing the landscape axis. This is a 0.25 FPS improvement over the previous 2.12 FPS run, but remains below 3 FPS.
 
 The same log shows the full-screen D7 base refresh took 1,891 ms after controller initialization (BUSY release about 1,711 ms). The prior MicroPython qualification records C7 full-frame activation around 1,720 ms, so C7 is not a promising route to 3 FPS for this panel based on available measurements. Keep FC for the moving-region benchmark. Do not infer that C7 has been tested in the Rust BIO 100-frame path.
+
+
+## Third optimization iteration (source-only, 2026-12-06)
+
+Two host-side overhead reductions are staged for the next target/physical qualification:
+
+- `BioSpiIo::wait_busy_level` continues sampling PB4 every 1ms, but checks the Ticktimer deadline every eight samples rather than every sample. This reduces Ticktimer IPC during the approximately 357ms FC BUSY interval while retaining observed BUSY assertion/release and a finite deadline. Deadline detection may overshoot by at most seven polling intervals (plus scheduler delay); the next physical run must verify no meaningful latency regression.
+- Per-region, FC activation and post-activation rewrite diagnostics in `epaper.rs` are now Trace-only. With `debug-boot`, the default log level is Debug, so these per-frame messages previously generated logging traffic on every refresh. Trace output remains available when explicitly enabled.
+
+PB2/DC remains on IOX. The repository's source audit documents contradictory PB BIO mapping helpers in pinned Xous `bcfdca404`; do not attempt BIO control of PB2 until resolved against RTL and physical readback. No SPI clock, waveform, BUSY polarity, or refresh budget was changed. These source changes have not yet been target-built or measured on hardware.
