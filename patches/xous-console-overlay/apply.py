@@ -30,6 +30,13 @@ OVERLAY_FILES = [
     ("cmds/haptic_api.rs", "src/cmds/haptic_api.rs"),
 ]
 
+# The only supported in-place upgrade is the immediately previous
+# BaoBAB-managed buttons command. The blob hash is checked before replacement,
+# so unrelated local edits in the pinned Xous checkout are never overwritten.
+UPGRADEABLE_OVERLAY_BLOBS = {
+    "src/cmds/buttons.rs": {"70da54c3617783475bd1786750aebef8229f28c0"},
+}
+
 EXPECTED_STATUS = {
     "apps-dabao/dabao-console/src/cmds.rs",
     "apps-dabao/dabao-console/src/main.rs",
@@ -95,18 +102,39 @@ def apply_overlay():
         raise SystemExit(f"Wrong Xous revision {revision}; expected {EXPECTED_REV}")
 
     if MARKER in CMDS.read_text():
-        # Migrate an already-applied V1 overlay: older builds declared the
-        # debug feature but did not enable it in Cargo's default feature set.
+        # Existing overlay installations are upgradeable only when the Xous
+        # worktree contains exactly the expected BaoBAB-managed paths.
+        # Unknown changes are preserved and cause a hard stop.
+        verify_status()
+
         manifest = MANIFEST.read_text()
         old_default = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
         new_default = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
         if old_default in manifest:
             MANIFEST.write_text(manifest.replace(old_default, new_default, 1))
+
         shell = SHELL.read_text()
         old_keylog = '        log::debug!("{:?}", console_op);'
         new_keylog = '        log::trace!("{:?}", console_op);'
         if old_keylog in shell:
             SHELL.write_text(shell.replace(old_keylog, new_keylog, 1))
+
+        for source, target in OVERLAY_FILES:
+            expected = (HERE / source).read_bytes()
+            destination = CONSOLE / target
+            actual = destination.read_bytes() if destination.exists() else b""
+            if actual == expected:
+                continue
+            relative_target = str(Path("apps-dabao/dabao-console") / target)
+            previous_blob = git("hash-object", relative_target) if destination.exists() else ""
+            if previous_blob not in UPGRADEABLE_OVERLAY_BLOBS.get(target, set()):
+                raise SystemExit(
+                    f"Refusing to overwrite unexpected overlay file: {target} "
+                    f"(blob {previous_blob or 'missing'}). Preserve and inspect it first."
+                )
+            shutil.copyfile(HERE / source, destination)
+            print(f"Upgraded BaoBAB overlay file: {target}")
+
         verify_overlay()
         return
 
