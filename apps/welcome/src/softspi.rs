@@ -43,6 +43,9 @@ pub trait SoftSpiIo {
     fn set_data_input(&mut self, _input: bool) -> Result<(), TransportError> { Err(TransportError::Io) }
     /// Sample SDA while SCK is high, before the falling edge.
     fn read_data_input(&mut self) -> Result<bool, TransportError> { Err(TransportError::Io) }
+    /// Wait until an asynchronous hardware shifter has completed the bytes just queued.
+    /// GPIO implementations are synchronous and need no extra drain operation.
+    fn wait_transfer_complete(&mut self) -> Result<(), TransportError> { Ok(()) }
 
     /// Transfer a complete byte slice. GPIO implementations may use the
     /// default edge loop; a BIO-backed implementation should override this
@@ -157,6 +160,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
         self.io.set_cs(false)?;
         let result = (|| {
             self.io.transfer_bytes(&[register], self.half_period_us)?;
+            self.io.wait_transfer_complete()?;
             self.io.set_data_input(true)?;
             self.io.set_dc(true)?;
             self.io.delay_us(10);
