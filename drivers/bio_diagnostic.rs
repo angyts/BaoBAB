@@ -56,6 +56,12 @@ pub fn round_trip(core: BioCore, timer: &Ticktimer, outer: bool) -> Option<bool>
         let stopped = bio.de_init_core(core).is_ok();
         Some(ok && stopped)
     })();
+    // A failed test may leave a queued word or a core in an uncertain state.
+    // Quarantine the grant until reboot rather than handing it to another driver.
+    if result == Some(false) {
+        log::error!("[WELCOME-BIO] failed diagnostic; resource grant quarantined until reboot");
+        return Some(false);
+    }
     let released = bio.release_resources(grant.grant_id).is_ok();
     if !released { Some(false) } else { result }
 }
