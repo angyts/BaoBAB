@@ -331,17 +331,36 @@ pub fn run_button_test(
     let mut rendered_updates = 1u8;
     let mut last_rendered = 0u16;
     let mut ambiguous_seen = false;
+    let mut observed = baobab_welcome::Welcome::new();
+    let mut previous = 0u16;
+    let mut armed = false;
+    debouncer.cancel(timer.elapsed_ms());
     while timer.elapsed_ms().saturating_sub(started) < 30_000 {
         let raw = matrix.scan_raw(timer);
         let ambiguous = ButtonMatrix::ambiguous(raw);
         if ambiguous && !ambiguous_seen {
             log::warn!("[WELCOME-BUTTONS] ambiguous/ghost matrix combination raw=0x{:03x}", raw);
             ambiguous_seen = true;
+            armed = false;
+            previous = 0;
+            observed = baobab_welcome::Welcome::new();
+            debouncer.cancel(timer.elapsed_ms());
         }
         if !ambiguous {
             ambiguous_seen = false;
             if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
                 log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
+                if !armed {
+                    armed = stable == 0;
+                } else {
+                    for id in 0..9u8 {
+                        let bit = 1u16 << id;
+                        if (previous ^ stable) & bit != 0 {
+                            observed.button(id, stable & bit != 0);
+                        }
+                    }
+                }
+                previous = stable;
                 last_rendered = stable;
                 if rendered_updates < 4 {
                     render_button_test(font, framebuffer, stable, false);
@@ -351,6 +370,7 @@ pub fn run_button_test(
                     }
                     rendered_updates += 1;
                 }
+                if observed.buttons_complete() { break; }
             }
         } else if last_rendered != u16::MAX {
             log::warn!("[WELCOME-BUTTONS] ghost/ambiguous sample ignored");
@@ -359,6 +379,8 @@ pub fn run_button_test(
         let _ = timer.sleep_ms(3);
     }
     matrix.release();
+    let complete = observed.buttons_complete();
+    log::info!("[WELCOME-BUTTONS] all nine press/release pairs: {}", if complete { "PASS" } else { "INCONCLUSIVE" });
     render_system_info(snapshot, page, font, framebuffer);
     let outcome = display.present_diagnostic_d7(framebuffer)?;
     log::info!("[WELCOME-BUTTONS] test ended; information page restored with D7: {:?}", outcome);
