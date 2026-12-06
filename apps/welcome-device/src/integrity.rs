@@ -38,6 +38,11 @@ pub fn run(timer: &Ticktimer) -> DiagnosticReport {
                 scratch.fill(0);
                 Some(ok)
             }
+            TestId::I2cDevicePresence => {
+                // Existing DRV2605L probe: read-only identity, not motor output.
+                let mut haptic = crate::haptic_api::Haptic::new();
+                Some(haptic.probe().is_ok())
+            }
             _ => None,
         };
         let (status, evidence, code) = match result {
