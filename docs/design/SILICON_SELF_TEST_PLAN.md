@@ -174,3 +174,7 @@ Use two disposable unprivileged processes and a supervisor. Test only synthetic 
 ### Pinned kernel mapping audit
 
 At Xous revision `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`, `kernel/src/syscall.rs` MapMemory rejects non-kernel virtual addresses at or above USER_AREA_END and delegates physical ownership to `kernel/src/mem.rs` map_range/claim_page. Successful explicit main-memory physical mappings are zeroed by the syscall. Therefore a negative ownership test must use only a disposable synthetic page, never a live application page. An unexpected successful mapping is a failure even without reading it. Do not infer that all unclaimed peripheral mappings are forbidden. Source review is not runtime evidence.
+
+### Minimal MMU same-virtual-address test
+
+Use the existing separate Dabao Console and Welcome processes. Select a documented unused page-aligned user virtual address after reviewing both process layouts. Request anonymous private read/write pages at that identical virtual address, verify the returned address exactly matches, write distinct synthetic canaries, and keep both mappings alive simultaneously. Exchange only scalar control messages; verify both canaries after each process writes. Unmap only the pages allocated by the test. If either mapping is refused, report INCONCLUSIVE rather than PASS. This demonstrates independent virtual address spaces, not comprehensive physical memory or peripheral isolation. No explicit physical address requests are needed.
