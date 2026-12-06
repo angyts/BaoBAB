@@ -103,3 +103,8 @@ This separates three kinds of information:
 1. **Static/read-only system information** — displayed immediately without a test.
 2. **On-demand diagnostics** — user-initiated hardware/software tests.
 3. **Integrity/provenance evidence** — read-only metadata with explicit trust limitations.
+
+
+## Current delivery scope — console-first (2026-12-06)
+
+Builder decision: defer the Mac/Python companion, custom serial terminal, report transport and production debug application/USB permission integration to a later milestone. Complete native Welcome diagnostics, on-device results and existing USB development-console commands/logs first, using tio. Keep existing portable report serialization and decoder dormant. The unrestricted development console is not a production security boundary; no security-sensitive applications or production keys are in this milestone. Deferred consent and revocation requirements remain mandatory before production debug or companion report export. Do not treat deferral as implementation or acceptance.
