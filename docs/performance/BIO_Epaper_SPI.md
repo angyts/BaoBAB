@@ -1,6 +1,6 @@
 # BIO-backed e-paper SPI performance experiment
 
-**Status:** experimental branch `perf/bio-epaper-spi`; target build and physical qualification pending.
+**Status:** merged into `main`; BIO write-only FC path has passed repeated target builds and four user-confirmed physical animation runs. It remains an explicitly selected laboratory backend, not the default or a fully qualified production driver. RAM readback through BIO, complete lifecycle cleanup, shared pin leasing, long-duration endurance and production integration remain open.
 
 ## Why
 
@@ -107,3 +107,42 @@ PB2/DC remains on IOX. The repository's source audit documents contradictory PB 
 Candidate BaoBAB revision: `6d21f82b3114484193f76b2717a4d287a67292e4`; pinned Xous `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. The user confirmed the 100-frame animation looked correct. Device log: `present_ms=40918`, `wall_ms=40938`, sustained `2.44 FPS`, maximum individual presentation `2.45 FPS`; final BIO test status PASS. Compared with the preceding 2.37 FPS run, this is +0.07 FPS (about 3%). This candidate included reduced Ticktimer deadline IPC during PB4 polling and Trace-level FC region/activation logging. It did **not** yet demote the per-wait PB4 entry message: the uploaded log still contains hundreds of `DBG [WELCOME-BUSY] wait PB4=...` records. Commit `db81308` demotes that remaining per-wait message to Trace; this is a source-only follow-up, not part of the just-tested image.
 
 The test's 100 FC refreshes completed and the user visually confirmed the animation. The result remains write-only BIO qualification; it does not qualify BIO RAM readback, resource teardown, or 3 FPS. Preserve 500kHz and the FC sequence.
+
+
+## Final BIO write-path iteration (2026-12-06)
+
+Candidate source revision: `e1da6751c56db251e7c62ea7f85f55aaafa8ea02`; pinned Xous `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. The clean combined build passed 104 host tests, target compilation and detached-app packaging. Both `dabao-console` and `baobab-welcome-device` were present; candidate ELF and all three UF2 checksums passed; the known-good loader comparison was identical. Only `apps.uf2` was flashed. User confirmed the 100-frame display looked correct.
+
+Device result: `present_ms=40622`, `wall_ms=40642`, sustained `2.46 FPS`, maximum presentation `2.46 FPS`; BIO test returned PASS and retained the BIO backend. The run showed no per-wait PB4 Debug log flood after commit `db81308`. The repeated 100-frame FC benchmark is now considered the final performance experiment for this screen-driver workstream. It did not reach 3 FPS.
+
+### Interpretation and hard limit
+
+3 FPS requires at most 333.3ms per frame. The measured FC BUSY release interval is approximately 357–362ms, before transfer, post-activation 0x24 rewrite, rendering, IPC and settling. Thus 3 FPS cannot be reached by optimizing host software while retaining this FC waveform and current panel behavior. The current 2.46 FPS is close to the same-waveform ceiling; do not claim 3 FPS. Reaching it requires a separately documented and physically qualified faster panel waveform or a different display/controller, not simply removing the software refresh budget or skipping BUSY.
+
+### Evidence boundaries
+
+- Physical evidence: user visually confirmed the 100-frame animation/result on the panel for the final run; device log reports PASS, 2.46 FPS average and maximum.
+- Software evidence: 104 portable tests passed; target combined build and detached-app package checks passed.
+- Not established by this final BIO run: BIO RAM readback, full BIO teardown/reacquisition under all failure paths, logic-analyzer timing/electrical margins, long-duration ghosting/endurance, panel temperature dependence, recovery from actual ghosting, or production-safe shared pin ownership.
+- The 100-update laboratory mode is explicitly opt-in and bounded. Normal DisplayService policy remains five consecutive partial updates before a normal full refresh; the normal 180-second F7 cooldown is unchanged. Do not silently move the lab budget into normal UI policy.
+- The BIO driver remains explicitly selected by the lab command. Do not make it the default merely because the write-only animation passes.
+
+## Future research and test backlog
+
+These are proposals, not completed work. Keep each item explicitly labelled until source audit, tests and physical evidence exist.
+
+1. **BIO bidirectional RAM readback:** implement a separate bounded test for PC2 output-to-input turnaround; drain FIFO with control token, preserve CS continuity, sample SDA while SCK high before falling edge, account for the controller's 0x27 dummy byte and 0x41 plane selector, test both 0x24/0x26 planes with known patterns, restore the framebuffer and verify it visually. The MicroPython readback success does not qualify the BIO implementation.
+2. **Resource lifecycle and fault injection:** test FIFO handles released before BIO resource lease; pin unmapping on every error; BIO core stop/deinit; constructor partial-failure cleanup; repeated BIO-to-GPIO-to-BIO switching; unexpected FIFO token; full FIFO timeout; BUSY assertion/release timeout; process termination and recovery. Preserve ownership if shutdown fails; do not allow a second owner to drive pins concurrently.
+3. **Authoritative pin lease:** integrate display pin ownership at the HAL authority, not just an application convention. Validate sender identity from the kernel message envelope. Guard ConfigureIox, SetGpioBank by mask intersection, GetGpioBank, IRQ registration and ConfigureBio. The pure policy model in `apps/welcome/src/pin_lease.rs` is not enforcement until every HAL path uses it.
+4. **BUSY interrupt experiment:** inspect the pinned HAL IOX IRQ registration and notification path, IRQ ownership, pending-bit acknowledgement, event loss behavior, and context lifetime. Keep ISR short and nonblocking; use a finite deadline and require observed BUSY assertion then release. Compare against current 1ms IOX polling. Do not add a second IRQ owner or change the pin without a source-backed review.
+5. **PB-to-BIO mapping resolution:** inspect the exact pinned `bcfdca404` HAL helpers, generated SVD and Baochip RTL. Existing PB mapping helpers disagree. Do not move PB2/DC, PB3/RESET or PB4/BUSY to BIO until the mapping is reconciled and verified by independent pin-level measurement.
+6. **Waveform/3 FPS research:** obtain exact panel revision and manufacturer-supported waveform/LUT documentation; measure FC BUSY under controlled temperature and supply conditions. A candidate waveform must preserve image quality and be tested with full/partial patterns, BUSY assertion/release, ghosting and endurance. Do not invent LUT bytes, alter voltage rails or bypass BUSY. If no supported waveform reaches 333ms, accept the physical limit or evaluate a different panel.
+7. **Long-run optical qualification:** bounded 100/500/1000-update tests with explicit operator confirmation; photograph/score contrast and ghosting at intervals; include alternating black/white, high-contrast checkerboards, small moving regions, full-screen recovery and power-off. Record ambient/panel temperature and supply conditions. A lack of visible damage in one 100-frame run is not an endurance guarantee.
+8. **Power and timing instrumentation:** use a logic analyzer/oscilloscope to verify PC0 SCK, PC2 SDA, PC3 CS, PB2 DC and PB4 BUSY; measure actual SCK frequency, setup/hold, CS/DC boundaries, BIO FIFO drain and BUSY edges. Measure rail droop/current during full refresh. Software timestamps and GPIO readback are not substitutes for independent electrical measurement.
+9. **Renderer/dirty-region regression:** retain golden framebuffer bytes and padding checks; test all 100 unique bird frames, edge clipping, last visible pixel, unchanged-frame no-op and exact FC post-write payload. Keep visual verification separate from controller RAM verification.
+10. **Production architecture:** migrate from the current minimal-image BIO MVP to a trusted display service with enforced fixed-pin lease, caller authorization, crash revocation, fault-latched state, safe shutdown and narrow frame/present API. No untrusted app should receive raw GPIO/BIO/readback/waveform access.
+11. **Documentation and release discipline:** pin BaoBAB/Xous/toolchain/feature flags/signing-key class; preserve loader/kernel/apps rollback; inspect UF2 addresses and hashes; prefer apps-only when kernel/loader are unchanged. Never treat developer-signed firmware as production security evidence.
+
+### Final workstream decision
+
+The current BIO write-only FC benchmark is sufficiently characterized for this development milestone. Stop routine FPS tweaking here. Resume this driver only for a specifically scoped qualification item above or a demonstrated defect. The next project can proceed without claiming that the outstanding items are complete.
