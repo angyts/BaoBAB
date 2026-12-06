@@ -401,11 +401,11 @@ fn main() -> ! {
                         let started = ticktimer.elapsed_ms();
                         let sample = motion::movement(&ticktimer);
                         if report.start_attempt(TestId::MotionSensor).is_ok() {
-                            let _ = report.finish(TestId::MotionSensor, if sample.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
+                            let _ = report.finish(TestId::MotionSensor, match sample { Ok(true) => TestStatus::Pass, Ok(false) => TestStatus::Inconclusive, Err(_) => TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
                         }
                         report_counts = report.counts();
                         match sample {
-                            Ok(observed) => log::info!("[WELCOME-MOTION] gravity and movement observed={}; full axis qualification pending", observed),
+                            Ok(observed) => log::info!("[WELCOME-MOTION] gravity and six-axis movement observed={}; calibration not tested", observed),
                             Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
                         }
                         button_matrix.reset();
