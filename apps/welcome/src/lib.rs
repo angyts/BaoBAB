@@ -16,6 +16,7 @@ pub mod input_events;
 pub mod diagnostics;
 pub mod system_info;
 pub mod system_info_view;
+pub mod menu;
 
 /// Single-contact press/release recognizer for ordinary navigation.
 /// Ambiguous or multi-contact samples cancel the gesture until neutral.
