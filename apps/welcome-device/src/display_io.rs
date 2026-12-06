@@ -32,6 +32,12 @@ impl SoftSpiIo for DisplayIo {
     fn record_normal_refresh_completed(&mut self){
         match self {Self::Gpio(io)=>io.record_normal_refresh_completed(),Self::Bio(io)=>io.record_normal_refresh_completed()}
     }
+    fn normal_refresh_timestamp(&self)->Option<u64>{
+        match self {Self::Gpio(io)=>io.normal_refresh_timestamp(),Self::Bio(io)=>io.normal_refresh_timestamp()}
+    }
+    fn set_normal_refresh_timestamp(&mut self,timestamp:Option<u64>){
+        match self {Self::Gpio(io)=>io.set_normal_refresh_timestamp(timestamp),Self::Bio(io)=>io.set_normal_refresh_timestamp(timestamp)}
+    }
     fn set_cs(&mut self,v:bool)->Result<(),TransportError>{
         match self {Self::Gpio(io)=>io.set_cs(v),Self::Bio(io)=>io.set_cs(v)}
     }
