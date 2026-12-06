@@ -478,3 +478,30 @@ pub fn run_ff_test(
     log::info!("[WELCOME-FF] reset-based FF full-frame partial elapsed_ms={}", timer.elapsed_ms().saturating_sub(started));
     Ok(())
 }
+
+/** Fresh physical confirmation after the prompt has been presented.
+ * Up = yes, Down = no; timeout or cancellation is inconclusive.
+ */
+pub fn confirm_output(matrix: &crate::input_worker::InputWorker, timer: &Ticktimer) -> Option<bool> {
+    use baobab_welcome::input_events::InputDelivery;
+    matrix.reset();
+    let started = timer.elapsed_ms();
+    let mut pressed = 0;
+    while timer.elapsed_ms().saturating_sub(started) < 30_000 {
+        match matrix.next(timer) {
+            Some(InputDelivery::Cancelled { .. }) => pressed = 0,
+            Some(InputDelivery::Button(event)) if event.down => pressed = event.mask,
+            Some(InputDelivery::Button(event)) => {
+                if pressed == event.mask {
+                    if pressed == Button::Up as u16 { matrix.reset(); return Some(true); }
+                    if pressed == Button::Down as u16 { matrix.reset(); return Some(false); }
+                }
+                pressed = 0;
+            }
+            None => {}
+        }
+        let _ = timer.sleep_ms(10);
+    }
+    matrix.reset();
+    None
+}
