@@ -246,11 +246,7 @@ impl BioSpiIo {
                 #[cfg(feature = "debug-boot")]
                 log::error!("[WELCOME-BOOT BIO FAIL] FIFO1 handle unavailable: {:?}", result.err());
                 let _ = bio.de_init_core(core);
-                let _ = bio.setup_io_config(IoConfig {
-                    mode: IoConfigMode::ClearOnly,
-                    mapped: BIO_UNMAP_MASK,
-                    ..IoConfig::default()
-                });
+                let _ = bio.setup_io_config(unmap_our_bio_pins());
                 let _ = bio.release_resources(grant.grant_id);
                 return Err(TransportError::Io);
             }
@@ -262,11 +258,7 @@ impl BioSpiIo {
                 log::error!("[WELCOME-BOOT BIO FAIL] FIFO2 handle unavailable: {:?}", result.err());
                 drop(tx_handle);
                 let _ = bio.de_init_core(core);
-                let _ = bio.setup_io_config(IoConfig {
-                    mode: IoConfigMode::ClearOnly,
-                    mapped: BIO_PIN_MASK,
-                    ..IoConfig::default()
-                });
+                let _ = bio.setup_io_config(unmap_our_bio_pins());
                 let _ = bio.release_resources(grant.grant_id);
                 return Err(TransportError::Io);
             }
@@ -375,8 +367,7 @@ impl BioSpiIo {
             // ClearOnly in this Xous revision clears bits where the supplied
             // mask is zero, hence the complement here. Do not disturb other
             // BIO pin mappings owned by other services.
-            self.bio.setup_io_config(IoConfig {
-            unmap_our_bio_pins()).map_err(|_| TransportError::Io)?;
+            self.bio.setup_io_config(unmap_our_bio_pins()).map_err(|_| TransportError::Io)?;
             self.pins_mapped = false;
         }
         // Preload GPIO latches before selecting GPIO mux: CS remains asserted
@@ -601,11 +592,7 @@ impl Drop for BioSpiIo {
             self.core_running = false;
         }
         if self.pins_mapped {
-            let _ = self.bio.setup_io_config(IoConfig {
-                mode: IoConfigMode::ClearOnly,
-                mapped: BIO_UNMAP_MASK,
-                ..IoConfig::default()
-            });
+            let _ = self.bio.setup_io_config(unmap_our_bio_pins());
             self.pins_mapped = false;
         }
         // Return the panel pins to safe GPIO idle levels before releasing the lease.
