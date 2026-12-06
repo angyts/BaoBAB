@@ -42,6 +42,31 @@ echo "=== Source revisions ==="
 echo "BaoBAB: $(git -C "$ROOT" rev-parse HEAD)"
 echo "Xous:   $ACTUAL_XOUS_REV"
 
+# A failed build must never leave an older apps.uf2 looking like the current
+# candidate. Preserve one timestamped copy outside candidate/, then invalidate
+# all app-image outputs before starting compilation.
+mkdir -p "$CANDIDATE_DIR" "$APP_DIR/candidate-archive"
+if [[ -f "$CANDIDATE_DIR/apps.uf2" ]]; then
+    ARCHIVE_STAMP="$(date +%Y%m%d-%H%M%S)"
+    cp "$CANDIDATE_DIR/apps.uf2" "$APP_DIR/candidate-archive/apps-$ARCHIVE_STAMP.uf2"
+    echo "Archived previous apps.uf2 as candidate-archive/apps-$ARCHIVE_STAMP.uf2"
+fi
+rm -f "$CANDIDATE_DIR/apps.uf2" \
+    "$APP_DIR/candidate-SHA256SUMS.txt" \
+    "$APP_DIR/candidate-BUILD-INFO.txt" \
+    "$APP_DIR/candidate-process-inventory.txt" \
+    "$XOUS_RELEASE_DIR/apps.uf2" \
+    "$XOUS_RELEASE_DIR/apps.img" \
+    "$XOUS_RELEASE_DIR/app-presign.img"
+printf 'Build started for BaoBAB %s; no flashable apps.uf2 until successful completion.\\n' \
+    "$(git -C "$ROOT" rev-parse HEAD)" > "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
+
+echo "=== Run portable Welcome host tests ==="
+(
+    cd "$ROOT"
+    cargo test -p baobab-welcome
+)
+
 echo "=== Install the pinned Xous compiler toolkit ==="
 (
     cd "$XOUS_CORE_DIR"
@@ -193,4 +218,5 @@ echo "  hashes:   $APP_DIR/candidate-SHA256SUMS.txt"
 echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"
 echo "  process:  $PROCESS_INVENTORY"
 echo
+rm -f "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
 echo "No firmware was flashed."
