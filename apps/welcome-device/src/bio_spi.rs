@@ -332,7 +332,7 @@ impl BioSpiIo {
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
                 #[cfg(feature = "debug-boot")]
                 log::debug!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
-                if token != 0x00a5 && token != 0x0b10 {
+                if token != 0x00a5 {
                     log::error!("[WELCOME-BIO-FIFO {}] unexpected token {:#x}", sequence, token);
                     return Err(TransportError::Io);
                 }
@@ -371,11 +371,6 @@ impl BioSpiIo {
     }
 
     fn stop_bio_for_readback(&mut self) -> Result<(), TransportError> {
-        if self.core_running {
-            self.bio.de_init_core(self.core).map_err(|_| TransportError::Io)?;
-            self.core_running = false;
-            self.core_initialized = false;
-        }
         // Preload the GPIO latches while BIO still owns the pins. The mux
         // switch then keeps CS low and SCK low without a spurious edge.
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
@@ -397,6 +392,11 @@ impl BioSpiIo {
         }
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::Low);
+        if self.core_running {
+            self.bio.de_init_core(self.core).map_err(|_| TransportError::Io)?;
+            self.core_running = false;
+            self.core_initialized = false;
+        }
         self.gpio_mode = true;
         self.transaction_started_ms = None;
         Ok(())
