@@ -56,9 +56,6 @@ impl GpioSpiIo {
     fn put(&self,port:IoxPort,pin:u8,high:bool) {
         self.io.set_gpio_pin_value(port,pin,if high {IoxValue::High}else{IoxValue::Low});
     }
-    pub fn diagnostics(&self)->(bool,u32,u32) {
-        (self.io.get_gpio_pin_value(IoxPort::PB,4)==IoxValue::High,0,0)
-    }
 }
 impl SoftSpiIo for GpioSpiIo {
     fn set_cs(&mut self,v:bool)->Result<(),TransportError>{self.put(IoxPort::PC,3,v);Ok(())}
