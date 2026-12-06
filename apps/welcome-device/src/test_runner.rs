@@ -56,7 +56,33 @@ pub fn run_bio_performance_test(
     // separate qualification of CS continuity and SDA direction changes.
     log::warn!("[WELCOME-BIO-TEST] RAM readback not qualified; write-only benchmark");
 
-    run_animation_benchmark(display, framebuffer, scratch, font, timer)
+    // Explicit app test bio is the expendable-panel laboratory benchmark.
+    let total_start = timer.elapsed_ms();
+    let mut total_ms = 0u64;
+    let mut fastest_ms = u64::MAX;
+    for frame_no in 0..100u8 {
+        render_walking_bird(font, framebuffer, 12 + (frame_no % 4) as i32 * 48, frame_no % 4);
+        let started = timer.elapsed_ms();
+        let outcome = display.present_experimental_fc(framebuffer, scratch)?;
+        let elapsed = timer.elapsed_ms().saturating_sub(started).max(1);
+        if outcome != baobab_welcome::display_service::PresentOutcome::PartialRefresh {
+            return Err(DisplayServiceError::Controller(baobab_welcome::epaper::ControllerError::InvalidState));
+        }
+        total_ms += elapsed;
+        fastest_ms = fastest_ms.min(elapsed);
+        if frame_no % 10 == 9 {
+            log::info!("[WELCOME-BIO-LAB] frames={} present_ms={} wall_ms={}",
+                frame_no + 1, total_ms, timer.elapsed_ms().saturating_sub(total_start));
+        }
+    }
+    let wall_ms = timer.elapsed_ms().saturating_sub(total_start).max(1);
+    let average = (10_000_000 / wall_ms) as u32;
+    let maximum = (100_000 / fastest_ms) as u32;
+    log::info!("[WELCOME-BIO-LAB] 100 frames present_ms={} wall_ms={} sustained_fps_x100={} max_present_fps_x100={}",
+        total_ms, wall_ms, average, maximum);
+    render_fps_result(font, framebuffer, average, maximum);
+    display.present_diagnostic_d7(framebuffer)?;
+    Ok((average, maximum))
 }
 
 pub fn run_animation_benchmark(
