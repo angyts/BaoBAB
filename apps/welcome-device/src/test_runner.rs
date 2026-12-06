@@ -42,17 +42,14 @@ pub fn run_bio_performance_test(
     log::warn!("[WELCOME-BIO-TEST] BIO 500kHz transport qualification starting");
     let started = timer.elapsed_ms();
     display.controller_mut()
-        .initialize_fast()
+        .initialize_diagnostic(framebuffer.as_bytes())
         .map_err(DisplayServiceError::Controller)?;
-    log::info!("[WELCOME-BIO-TEST] B1/91 fast initialization elapsed_ms={}",
+    log::info!("[WELCOME-BIO-TEST] controller-only init (no optical refresh) elapsed_ms={}",
         timer.elapsed_ms().saturating_sub(started));
 
     let started = timer.elapsed_ms();
-    display.controller_mut()
-        .refresh_fast_partial(framebuffer.as_bytes())
-        .map_err(DisplayServiceError::Controller)?;
-    display.commit_external_partial(framebuffer)?;
-    log::info!("[WELCOME-BIO-TEST] C7 full-frame transfer+BUSY elapsed_ms={}",
+    display.present_diagnostic_d7(framebuffer)?;
+    log::info!("[WELCOME-BIO-TEST] D7 full-frame base refresh elapsed_ms={}",
         timer.elapsed_ms().saturating_sub(started));
 
     // Exercise PC2 bidirectional readback and verify both 4,000-byte planes.
