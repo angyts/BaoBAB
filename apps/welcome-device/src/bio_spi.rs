@@ -242,7 +242,7 @@ impl BioSpiIo {
                 let _ = bio.de_init_core(core);
                 let _ = bio.setup_io_config(IoConfig {
                     mode: IoConfigMode::ClearOnly,
-                    mapped: BIO_PIN_MASK,
+                    mapped: BIO_UNMAP_MASK,
                     ..IoConfig::default()
                 });
                 let _ = bio.release_resources(grant.grant_id);
