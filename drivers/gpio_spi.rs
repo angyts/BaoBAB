@@ -94,8 +94,9 @@ impl SoftSpiIo for GpioSpiIo {
         Ok(self.io.get_gpio_pin_value(IoxPort::PC,2)==IoxValue::High)
     }
     fn transfer_bytes(&mut self,bytes:&[u8],_half_period_us:u32)->Result<(),TransportError>{
-        // Exact per-pin PC2/PC0 sequence from the e1da675 physically qualified
-        // baseline. Set MOSI while SCK is low, then pulse SCK high and low.
+        // Exact per-pin PC2/PC0 transfer body restored from the c5083830
+        // checkpoint (same source as the e1da675 physically qualified baseline).
+        // Set MOSI while SCK is low, then pulse SCK high and low.
         self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         for &byte in bytes {
             for bit in (0..8).rev() {
