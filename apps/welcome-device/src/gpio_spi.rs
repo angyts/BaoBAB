@@ -123,7 +123,7 @@ impl SoftSpiIo for GpioSpiIo {
     fn record_normal_refresh_completed(&mut self){self.last_full=Some(self.timer.elapsed_ms());}
 
     fn normal_refresh_timestamp(&self) -> Option<u64> {
-        self.last_normal_refresh_completed_ms
+        self.last_full
     }
 
     fn set_normal_refresh_timestamp(&mut self, timestamp: Option<u64>) {
