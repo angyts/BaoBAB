@@ -1,0 +1,53 @@
+//! Explicit local diagnostics. No arbitrary memory or secret access.
+use baobab_welcome::diagnostics::{DiagnosticReport, EvidenceKind, TestId, TestStatus, TEST_INVENTORY};
+use ticktimer::Ticktimer;
+
+pub fn run(timer: &Ticktimer) -> DiagnosticReport {
+    let mut report = DiagnosticReport::new(timer.elapsed_ms());
+    for id in TEST_INVENTORY {
+        let started = timer.elapsed_ms();
+        report.begin(id).expect("unique diagnostic inventory");
+        let result = match id {
+            TestId::CpuArithmetic => {
+                let a = core::hint::black_box(0x1234u32);
+                Some(a.wrapping_mul(3) == 0x369c && a.rotate_left(4) == 0x12340)
+            }
+            TestId::CpuControlFlow => {
+                let mut sum = 0u32;
+                for i in 0..core::hint::black_box(16u32) {
+                    if i & 1 == 0 { sum += i; }
+                }
+                Some(sum == 56)
+            }
+            TestId::SchedulerIpc => {
+                let before = timer.elapsed_ms();
+                Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms() >= before)
+            }
+            TestId::SramScratch | TestId::SramWalkingBits => {
+                let mut scratch = std::vec![0u32; 256];
+                let mut ok = true;
+                for bit in 0..32 {
+                    let pattern = 1u32 << bit;
+                    for (i, slot) in scratch.iter_mut().enumerate() {
+                        *slot = core::hint::black_box(if i & 1 == 0 { pattern } else { !pattern });
+                    }
+                    for (i, slot) in scratch.iter().enumerate() {
+                        ok &= core::hint::black_box(*slot) == if i & 1 == 0 { pattern } else { !pattern };
+                    }
+                }
+                scratch.fill(0);
+                Some(ok)
+            }
+            _ => None,
+        };
+        let (status, evidence, code) = match result {
+            Some(true) => (TestStatus::Pass, EvidenceKind::SoftwareReported, 0),
+            Some(false) => (TestStatus::Fail, EvidenceKind::SoftwareReported, 1),
+            None => (TestStatus::Unavailable, EvidenceKind::None, 2),
+        };
+        report.finish(id, status, evidence, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32, code).expect("valid local outcome");
+        log::info!("[WELCOME-REPORT] {:?}: {:?} evidence={:?}", id, status, evidence);
+    }
+    report.finish_report(timer.elapsed_ms());
+    report
+}
