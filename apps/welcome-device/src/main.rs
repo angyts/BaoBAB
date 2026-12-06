@@ -283,7 +283,7 @@ fn main() -> ! {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
             Ok(None) => {
-                let action = match button_matrix.next() {
+                let action = match button_matrix.next(&ticktimer) {
                     Some(baobab_welcome::input_events::InputDelivery::Button(event)) if event.down => Some(event.mask),
                     Some(baobab_welcome::input_events::InputDelivery::Cancelled { overflow }) => {
                         log::warn!("[WELCOME-INPUT] cancelled; overflow={}", overflow);
