@@ -43,6 +43,22 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 let mut haptic = crate::haptic_api::Haptic::new();
                 Some(haptic.probe().is_ok())
             }
+            TestId::TrngAvailability | TestId::TrngBoundedOutput => {
+                // Pinned getrandom Xous scalar protocol: GetTrng=0, count=2.
+                // Conditioned service output only; never log returned words.
+                let result = xous_names::XousNames::new().and_then(|names| {
+                    let cid = names.request_connection_blocking("_TRNG manager_")?;
+                    let rounds = if id == TestId::TrngAvailability { 1 } else { 8 };
+                    for _ in 0..rounds {
+                        match xous::send_message(cid, xous::Message::new_blocking_scalar(0, 2, 0, 0, 0))? {
+                            xous::Result::Scalar2(_, _) => {},
+                            _ => return Ok(false),
+                        }
+                    }
+                    Ok(true)
+                });
+                Some(result.unwrap_or(false))
+            }
             _ => None,
         };
         let (status, evidence, code) = match result {
