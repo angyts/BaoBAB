@@ -118,6 +118,7 @@ fn unmap_our_bio_pins() -> IoConfig {
     IoConfig {
         mode: IoConfigMode::ClearOnly,
         mapped: BIO_UNMAP_MASK,
+        sync_bypass: DATA_MASK | CS_MASK,
         ..IoConfig::default()
     }
 }
