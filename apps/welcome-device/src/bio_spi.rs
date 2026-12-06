@@ -325,13 +325,13 @@ impl BioSpiIo {
         let sequence = self.bio_completion_sequence;
         let start = self.ticktimer.elapsed_ms();
         #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-BIO-FIFO {}] waiting for BIO completion token", sequence);
+        log::trace!("[WELCOME-BIO-FIFO {}] waiting for BIO completion token", sequence);
         loop {
             if self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) != 0 {
                 let token = self.rx.csr.r(bio_bdma::SFR_RXF2);
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
                 #[cfg(feature = "debug-boot")]
-                log::debug!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
+                log::trace!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
                 if token != 0x00a5 {
                     log::error!("[WELCOME-BIO-FIFO {}] unexpected token {:#x}", sequence, token);
                     return Err(TransportError::Io);
@@ -351,6 +351,11 @@ impl BioSpiIo {
     /// Host-to-BIO FIFO1 is eight words deep. Never write a full FIFO:
     /// writes are direct MMIO, not blocking Xous IPC, and overflow loses bytes.
     fn push_fifo1(&mut self, word: u32) -> Result<(), TransportError> {
+        // Fast path: avoid a Ticktimer IPC for every byte when FIFO has room.
+        if self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL1) < 8 {
+            self.tx.csr.wo(bio_bdma::SFR_TXF1, word);
+            return Ok(());
+        }
         let start = self.ticktimer.elapsed_ms();
         let mut spins = 0u32;
         loop {
@@ -450,7 +455,7 @@ impl BioSpiIo {
         } else if control == 1 {
             self.wait_bio_completion()?;
             if let Some(start) = self.transaction_started_ms.take() {
-                log::info!("[WELCOME-BIO-SPI] CS transaction completed in {}ms",
+                log::trace!("[WELCOME-BIO-SPI] CS transaction completed in {}ms",
                     self.ticktimer.elapsed_ms().saturating_sub(start));
             }
         }
@@ -502,7 +507,7 @@ impl SoftSpiIo for BioSpiIo {
     fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError> {
         self.current_dc_data = data_mode;
         #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-SPI] DC={}", if data_mode { "DATA" } else { "COMMAND" });
+        log::trace!("[WELCOME-SPI] DC={}", if data_mode { "DATA" } else { "COMMAND" });
         self.iox.set_gpio_pin_value(
             IoxPort::PB,
             2,
@@ -611,7 +616,7 @@ impl SoftSpiIo for BioSpiIo {
             // the CS control words 0 and 1 consumed by the BIO program.
             self.push_fifo1(0x100 | byte as u32)?;
         }
-        log::info!("[WELCOME-BIO-SPI] queued {} bytes in {}ms",
+        log::trace!("[WELCOME-BIO-SPI] queued {} bytes in {}ms",
             bytes.len(), self.ticktimer.elapsed_ms().saturating_sub(start));
         Ok(())
     }
