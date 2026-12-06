@@ -283,6 +283,8 @@ fn main() -> ! {
     // Diagnostics remain explicit and synchronous.
     let mut pending_public_frame = false;
     let mut visible_screen_index = screen_index;
+    let mut visible_page = current_page;
+    let mut visible_known = display.as_ref().map_or(false, |d| d.controller().state() == ControllerState::Ready);
     loop {
         let message = match xous::try_receive_message(control_sid) {
             Ok(Some(message)) => message,
@@ -329,7 +331,7 @@ fn main() -> ! {
                             baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
                             pending_public_frame = true;
                         }
-                    } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && !pending_public_frame {
+                    } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && visible_known && !pending_public_frame {
                         if let Some(active) = display.as_mut() {
                             button_matrix.reset();
                             match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
@@ -337,6 +339,7 @@ fn main() -> ! {
                                 Err(error) => { last_error_code = display_error_code(error); }
                             }
                             button_matrix.reset();
+                            visible_known = false;
                         }
                     }
                     log::info!("[WELCOME-INPUT] action complete elapsed_ms={}", ticktimer.elapsed_ms().saturating_sub(action_started_ms));
@@ -350,8 +353,8 @@ fn main() -> ! {
                         if !active.requires_full_refresh() || cooldown_ready {
                             pending_public_frame = false;
                             match active.present(&framebuffer, &mut scratch) {
-                                Ok(outcome) => { visible_screen_index = screen_index; last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
-                                Err(error) => { screen_index = visible_screen_index; last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
+                                Ok(outcome) => { visible_screen_index = screen_index; visible_page = current_page; visible_known = true; last_error_code = 0; log::info!("[WELCOME-PRESENT] {:?}", outcome); }
+                                Err(error) => { screen_index = visible_screen_index; current_page = visible_page; visible_known = false; last_error_code = display_error_code(error); log::error!("[WELCOME-PRESENT] {:?}", error); }
                             }
                         }
                     }
@@ -384,7 +387,13 @@ fn main() -> ! {
         };
         if message.body.id() != CONTROL_STATUS {
             last_activity_ms = ticktimer.elapsed_ms();
-            if message.body.id() != CONTROL_BUTTON_RAW { button_matrix.reset(); pending_public_frame = false; }
+            if message.body.id() != CONTROL_BUTTON_RAW {
+                button_matrix.reset();
+                if pending_public_frame { screen_index = visible_screen_index; current_page = visible_page; }
+                pending_public_frame = false;
+                // Explicit control operations may replace the optical image.
+                visible_known = false;
+            }
         }
         match message.body.id() {
             CONTROL_DISPLAY_SLEEP => {
@@ -510,6 +519,8 @@ fn main() -> ! {
                     Ok(outcome) => {
                         screen_index = next_index;
                         visible_screen_index = next_index;
+                        visible_page = next_page;
+                        visible_known = true;
                         current_page = next_page;
                         last_error_code = 0;
                         log::info!("[WELCOME-CONTROL] screen {} page {:?} refresh completed: {:?}", screen_index, current_page, outcome);
