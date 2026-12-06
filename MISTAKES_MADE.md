@@ -238,3 +238,12 @@ The user requested one final screen-driver iteration. Candidate `e1da6751c56db25
 This is the final FPS iteration for this screen-driver workstream. Do not chase 3 FPS by bypassing BUSY or changing unqualified LUT/voltage/timing. FC BUSY takes about 357–362ms, already longer than the 333.3ms frame budget for 3 FPS. Host software optimization alone cannot overcome that floor while retaining FC. A faster result requires a separate manufacturer-supported waveform and physical qualification, or a different panel.
 
 The BIO run is write-only qualification. It does not qualify BIO PC2 RAM readback, complete resource teardown/failure cleanup, authoritative HAL pin leasing, long-run ghosting/endurance, power/temperature margins, or production trusted-service integration. The 100-update test is a bounded opt-in laboratory exception; normal policy remains five partial updates and the normal F7 cooldown remains unchanged. See `docs/performance/BIO_Epaper_SPI.md` for the complete evidence record and future research/test backlog.
+
+
+## Passive System Information boot presentation (2026-12-06)
+
+The Welcome app previously registered its control endpoint and rendered the Device System Information framebuffer but deliberately left the panel untouched until an explicit console activation. The product decision is now explicit: the passive, read-only System Information page is the sole permitted boot-time display operation. This is ordinary UI, not a diagnostic.
+
+Implementation: after registering `_BaoBaB Welcome Control_` and rendering the existing landscape page, Welcome constructs the physically qualified GPIO/IOX transport and attempts exactly one normal F7 presentation. It does not select BIO, scan buttons, run RAM patterns, invoke TRNG/crypto, or run any peripheral tests at boot. The display owner is retained even if the first presentation fails so `app status welcome` and `epaper retry` can inspect/recover it. If transport creation itself fails, the process remains resident with a recorded transport error and the USB console remains available. There is no automatic retry loop.
+
+The default remains GPIO because it is the physically qualified baseline; BIO is an explicit lab backend and is not promoted to default by the 2.46 FPS write-path benchmark. This source change does not prove the new boot-time System Information page is physically visible. Require portable host tests, clean pinned target build, combined app inventory and artifact hashes before flash, then separately record the board's visual result.
