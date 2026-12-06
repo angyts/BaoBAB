@@ -9,6 +9,7 @@ extern crate std;
 pub mod display;
 pub mod epaper;
 pub mod display_service;
+pub mod display_schedule;
 pub mod softspi;
 pub mod pin_lease;
 pub mod input_events;
