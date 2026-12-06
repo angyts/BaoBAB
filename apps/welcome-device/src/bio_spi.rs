@@ -564,7 +564,7 @@ impl SoftSpiIo for BioSpiIo {
         let start = self.ticktimer.elapsed_ms();
         let initial = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
         #[cfg(feature = "debug-boot")]
-        log::debug!(
+        log::trace!(
             "[WELCOME-BUSY {}] wait PB4={} timeout={}ms initial={}",
             sequence, if high { "HIGH" } else { "LOW" }, timeout_ms, initial
         );
