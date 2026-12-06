@@ -236,7 +236,7 @@ impl BioSpiIo {
         if let Err(error) = bio.setup_io_config(IoConfig {
             mode: IoConfigMode::SetOnly,
             mapped: BIO_PIN_MASK,
-            snap_outputs: Some(core),
+            snap_outputs: None,
             sync_bypass: DATA_MASK | CS_MASK,
             ..IoConfig::default()
         }) {
@@ -423,7 +423,7 @@ impl BioSpiIo {
         self.bio.setup_io_config(IoConfig {
             mode: IoConfigMode::SetOnly,
             mapped: BIO_PIN_MASK,
-            snap_outputs: Some(self.core),
+            snap_outputs: None,
             sync_bypass: DATA_MASK | CS_MASK,
             ..IoConfig::default()
         }).map_err(|_| TransportError::Io)?;

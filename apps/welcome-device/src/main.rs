@@ -118,7 +118,13 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
         Err(error) => {
             log::error!("[WELCOME-BIO] BIO transport creation failed; restoring GPIO fallback: {:?}", error);
             match create_display() {
-                Ok(fallback) => *display = Some(fallback),
+                Ok(mut fallback) => {
+                    fallback.controller_mut()
+                        .transport_mut()
+                        .io_mut()
+                        .set_normal_refresh_timestamp(cooldown);
+                    *display = Some(fallback);
+                }
                 Err(fallback_error) => log::error!("[WELCOME-BIO] GPIO fallback creation also failed: {:?}", fallback_error),
             }
             Err(error)
