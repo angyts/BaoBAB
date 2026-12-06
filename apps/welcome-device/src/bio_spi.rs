@@ -33,6 +33,8 @@ const DATA_MASK: u32 = 1 << BIO_DATA;
 const CS_MASK: u32 = 1 << BIO_CS;
 const SPI_QUANTUM_HZ: u32 = 1_000_000; // two quanta per bit => 500kHz, matching MicroPython SoftSPI
 const FIFO_TIMEOUT_MS: u64 = 2_000;
+const _: () = assert!(BIO_PIN_MASK == ((1 << 16) | (1 << 18) | (1 << 19)));
+const _: () = assert!(SPI_QUANTUM_HZ / 2 == 500_000);
 const CONTROL_FLUSH: u32 = 2;
 const BIO_UNMAP_MASK: u32 = !BIO_PIN_MASK;
 
@@ -385,6 +387,7 @@ impl BioSpiIo {
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::Low);
         self.gpio_mode = true;
+        self.transaction_started_ms = None;
         Ok(())
     }
 
