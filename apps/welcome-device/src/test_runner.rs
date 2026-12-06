@@ -153,18 +153,23 @@ pub fn run_confirmed_test_menu(
     let matrix = ButtonMatrix::new();
     let mut debouncer = Debouncer::new();
     let started = timer.elapsed_ms();
-    let mut gesture = baobab_welcome::NavigationGesture::default();
     debouncer.cancel(timer.elapsed_ms());
+    let mut select_pressed = false;
     let mut confirmed = false;
     while timer.elapsed_ms().saturating_sub(started) < 30_000 {
         let raw = matrix.scan_raw(timer);
         if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
-            gesture.cancel();
+            select_pressed = false;
             debouncer.cancel(timer.elapsed_ms());
         } else if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
-            if gesture.stable(stable) == Some(Button::Select as u16) {
+            if stable == Button::Select as u16 {
+                select_pressed = true;
+                log::info!("[WELCOME-TEST] physical Select press accepted; release to confirm");
+            } else if stable == 0 && select_pressed {
                 confirmed = true;
                 break;
+            } else if stable != 0 {
+                select_pressed = false;
             }
         }
         let _ = timer.sleep_ms(3);
