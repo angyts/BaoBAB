@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - name: Run portable Welcome tests
         run: cargo test -p baobab-welcome
 
@@ -47,6 +47,23 @@ jobs:
           git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
           git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
           test -z "$(git -C ../xous-core-clean status --porcelain)"
+      - name: Install pinned Xous target sysroot without GitHub API lookup
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET="riscv32imac-unknown-xous-elf"
+          TOOLCHAIN_URL="https://github.com/betrusted-io/rust/releases/download/1.100.1.1/riscv32imac-unknown-xous_1.100.1.zip"
+          EXPECTED_SHA256="49a7041ca01aacaefe2907e6e390cf2472d9eb3097bb181b68d717fb9c95c5c3"
+          ACTUAL_RUST="$(rustc --version | awk '{print $2}')"
+          test "$ACTUAL_RUST" = "1.100.1"
+          curl --fail --location --retry 3 "$TOOLCHAIN_URL" --output /tmp/xous-target.zip
+          echo "$EXPECTED_SHA256  /tmp/xous-target.zip" | sha256sum --check -
+          SYSROOT="$(rustc --print sysroot)"
+          unzip -q -o /tmp/xous-target.zip -d "$SYSROOT"
+          test -f "$SYSROOT/lib/rustlib/$TARGET/RUST_VERSION"
+          test "$(cat "$SYSROOT/lib/rustlib/$TARGET/RUST_VERSION")" = "$ACTUAL_RUST"
+          echo "Installed pinned Xous target sysroot for rustc $ACTUAL_RUST"
+
       - name: Build clean kernel, Welcome and diagnostic console image
         run: |
           XOUS_CORE_DIR="../xous-core-clean" \
