@@ -75,6 +75,16 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 log::info!("[WELCOME-IDENTITY] Xous={} Welcome={} source=local-version-API; not attestation", version, env!("CARGO_PKG_VERSION"));
                 Some(!version.to_string().trim().is_empty())
             }
+            TestId::Rtc => {
+                // Pinned Xous libstd wall-clock service is backed by PL031.
+                // Read only; never set time or alarms.
+                let before = std::time::SystemTime::now();
+                let slept = timer.sleep_ms(1100).is_ok();
+                let delta = std::time::SystemTime::now().duration_since(before);
+                let ok = slept && delta.as_ref().map_or(false, |d| d.as_millis() >= 900 && d.as_millis() <= 3000);
+                log::info!("[WELCOME-RTC] backend=Xous/PL031 wall-clock delta_ms={:?}; epoch accuracy not tested", delta.map(|d| d.as_millis()));
+                Some(ok)
+            }
             TestId::SchedulerIpc => {
                 let before = timer.elapsed_ms();
                 Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms().saturating_sub(before) >= 2)
