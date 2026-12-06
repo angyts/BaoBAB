@@ -70,6 +70,11 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 log::info!("[WELCOME-CRYPTO] software modular arithmetic backend=CPU elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), value == 445);
                 None
             }
+            TestId::FirmwareIdentity => {
+                let version = timer.get_version();
+                log::info!("[WELCOME-IDENTITY] Xous={} Welcome={} source=local-version-API; not attestation", version, env!("CARGO_PKG_VERSION"));
+                Some(!version.to_string().trim().is_empty())
+            }
             TestId::SchedulerIpc => {
                 let before = timer.elapsed_ms();
                 Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms().saturating_sub(before) >= 2)
@@ -118,7 +123,7 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
             None => (TestStatus::Unavailable, EvidenceKind::None, 2),
         };
         report.finish(id, status, evidence, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32, code).expect("valid local outcome");
-        log::info!("[WELCOME-REPORT] {:?}: {:?} evidence={:?}", id, status, evidence);
+        log::info!("[WELCOME-REPORT] {:?}: {:?} evidence={:?} elapsed_ms={}", id, status, evidence, timer.elapsed_ms().saturating_sub(started));
     }
     report.finish_report(timer.elapsed_ms());
 }
