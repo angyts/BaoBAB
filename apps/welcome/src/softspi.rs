@@ -110,6 +110,9 @@ impl<I: SoftSpiIo> SoftSpiTransport<I> {
         &self.io
     }
 
+    pub fn io_mut(&mut self) -> &mut I { &mut self.io }
+
+
     pub fn io_mut(&mut self) -> &mut I {
         &mut self.io
     }
