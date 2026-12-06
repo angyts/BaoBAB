@@ -8,7 +8,7 @@ Use monochrome baobab tree and bird artwork, landscape device screens and portra
 
 ## Welcome diagnostic sequence
 1. Welcome and firmware version.
-2. Fly the bird: detect each joystick direction, centre and physical button press/release.
+2. Fly the bird: the first screen is a small interactive monochrome bird playground. Up flies/jumps, Down squats, Select eats, the four diagonal contacts move wings/feet, and Left/Right navigate between Welcome screens. The device UI shows no diagnostic counters; the USB console records each debounced button gesture. All nine press/release contacts remain part of the explicit button qualification report.
 3. Shake the tree: haptic driver response plus human confirmation.
 4. Day/night: black, white, checkerboard and supported refresh modes; human confirmation.
 5. Balance the bird: accelerometer/gyroscope if fitted, verify axis changes and gravity; unsupported sensors explicitly marked.
