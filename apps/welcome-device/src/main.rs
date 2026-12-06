@@ -284,6 +284,8 @@ fn main() -> ! {
     const DISPLAY_IDLE_MS: u64 = 180_000;
     let mut last_activity_ms = ticktimer.elapsed_ms();
     let mut observed_buttons = 0u16;
+    let mut released_buttons = 0u16;
+    let mut pending_button_press = 0u16;
     let button_matrix = input_worker::InputWorker::start();
     // Public navigation may be deferred while the normal F7 cooldown runs.
     // Diagnostics remain explicit and synchronous.
@@ -299,8 +301,27 @@ fn main() -> ! {
             Ok(Some(message)) => message,
             Ok(None) => {
                 let action = match button_matrix.next(&ticktimer) {
-                    Some(baobab_welcome::input_events::InputDelivery::Button(event)) if event.down => Some(event.mask),
+                    Some(baobab_welcome::input_events::InputDelivery::Button(event)) => {
+                        if event.down {
+                            pending_button_press = event.mask;
+                            Some(event.mask)
+                        } else {
+                            if pending_button_press == event.mask {
+                                released_buttons |= event.mask;
+                                if released_buttons == 0x1ff && report.get(TestId::Buttons).map(|r| r.status) != Some(TestStatus::Pass) {
+                                    if report.start_attempt(TestId::Buttons).is_ok() {
+                                        let _ = report.finish(TestId::Buttons, TestStatus::Pass, EvidenceKind::HardwareReadback, 0, 0);
+                                        report_counts = report.counts();
+                                        log::info!("[WELCOME-BUTTONS] all nine physical press/release pairs observed");
+                                    }
+                                }
+                            }
+                            pending_button_press = 0;
+                            None
+                        }
+                    },
                     Some(baobab_welcome::input_events::InputDelivery::Cancelled { overflow }) => {
+                        pending_button_press = 0;
                         log::warn!("[WELCOME-INPUT] cancelled; overflow={}", overflow);
                         None
                     }
@@ -309,7 +330,7 @@ fn main() -> ! {
                 if let Some(mask) = action {
                     let action_started_ms = ticktimer.elapsed_ms();
                     observed_buttons |= mask;
-                    log::info!("[WELCOME-INPUT] debounced press mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, observed_buttons == 0x1ff);
+                    log::info!("[WELCOME-INPUT] debounced press mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, released_buttons == 0x1ff);
                     use button_matrix::Button;
                     if mask == Button::Left as u16 || mask == Button::Right as u16 {
                         let next_index = if mask == Button::Left as u16 {
