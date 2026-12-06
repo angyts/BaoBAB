@@ -94,19 +94,15 @@ impl SoftSpiIo for GpioSpiIo {
         Ok(self.io.get_gpio_pin_value(IoxPort::PC,2)==IoxValue::High)
     }
     fn transfer_bytes(&mut self,bytes:&[u8],_half_period_us:u32)->Result<(),TransportError>{
-        // Restore the exact PC2/PC0 IOX bank-write sequence from the
-        // physically exercised Xous vendor V4 adapter (v5, 2026-12-04).
-        // The combined masked write updates MOSI and holds SCK low atomically;
-        // the following writes generate the high/low clock pulse.
-        // PC2 is MOSI/DIN; PC0 is SCK. This is the known-good baseline,
-        // not a new waveform or speed optimization.
-        const MOSI_MASK: u16 = 1 << 2;
+        // Exact per-pin PC2/PC0 sequence from the e1da675 physically qualified
+        // baseline. Set MOSI while SCK is low, then pulse SCK high and low.
+        self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         for &byte in bytes {
             for bit in (0..8).rev() {
-                let data = if byte & (1 << bit) != 0 { MOSI_MASK } else { 0 };
-                self.io.set_gpio_bank_value(IoxPort::PC, data, MOSI_MASK | 1);
-                self.io.set_gpio_bank_value(IoxPort::PC, 1, 1);
-                self.io.set_gpio_bank_value(IoxPort::PC, 0, 1);
+                let data = if byte & (1 << bit) != 0 { IoxValue::High } else { IoxValue::Low };
+                self.io.set_gpio_pin_value(IoxPort::PC, 2, data);
+                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::High);
+                self.io.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
             }
         }
         Ok(())
