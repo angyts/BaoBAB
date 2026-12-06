@@ -57,6 +57,7 @@ const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_BUTTON_RAW: usize = 16;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
 const CONTROL_INTEGRITY: usize = 18;
+const CONTROL_USB_ECHO: usize = 19;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -516,6 +517,13 @@ fn main() -> ! {
             }
         }
         match message.body.id() {
+            CONTROL_USB_ECHO => {
+                if let Some(scalar) = message.body.scalar_message() {
+                    reply_best_effort(message.sender, scalar.arg1, 0x4242);
+                } else {
+                    reply_best_effort(message.sender, 0, 0);
+                }
+            }
             CONTROL_INTEGRITY => {
                 integrity::run(&ticktimer, &mut report);
                 let counts = report.counts();
