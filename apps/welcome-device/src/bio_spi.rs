@@ -286,8 +286,8 @@ impl BioSpiIo {
             bio,
             grant,
             core,
-            _tx_handle: tx_handle,
-            _rx_handle: rx_handle,
+            _tx_handle: Some(tx_handle),
+            _rx_handle: Some(rx_handle),
             tx,
             rx,
             iox,
@@ -624,6 +624,10 @@ impl Drop for BioSpiIo {
         self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
         self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::High);
+        // Drop FIFO mappings while the BIO connection and resource grant are
+        // still alive, then release the shared lease.
+        self._tx_handle.take();
+        self._rx_handle.take();
         let _ = self.bio.release_resources(self.grant.grant_id);
     }
 }
