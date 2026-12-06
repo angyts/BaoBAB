@@ -483,9 +483,9 @@ fn main() -> ! {
                     _ => current_page,
                 };
                 match next_index {
-                    0 => baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, 0),
-                    4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
-                    _ => render_system_info(&snapshot, next_page, &font, &mut framebuffer),
+                    0 => { baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, 0); }
+                    4 => { baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer); }
+                    _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
                 }
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
