@@ -43,11 +43,22 @@ pub fn run(timer: &Ticktimer) -> DiagnosticReport {
                 let mut haptic = crate::haptic_api::Haptic::new();
                 Some(haptic.probe().is_ok())
             }
+            TestId::MotionSensor => {
+                match crate::motion::sample(timer) {
+                    Ok(values) => {
+                        log::info!("[WELCOME-MOTION] accel={:?} gyro={:?}", &values[..3], &values[4..]);
+                        // One sample does not establish axis movement or calibration.
+                        None
+                    }
+                    Err(_) => Some(false),
+                }
+            }
             _ => None,
         };
         let (status, evidence, code) = match result {
             Some(true) => (TestStatus::Pass, EvidenceKind::SoftwareReported, 0),
             Some(false) => (TestStatus::Fail, EvidenceKind::SoftwareReported, 1),
+            None if id == TestId::MotionSensor => (TestStatus::Inconclusive, EvidenceKind::HardwareReadback, 3),
             None => (TestStatus::Unavailable, EvidenceKind::None, 2),
         };
         report.finish(id, status, evidence, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32, code).expect("valid local outcome");
