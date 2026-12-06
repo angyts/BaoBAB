@@ -229,3 +229,12 @@ The FC region/activation/post-rewrite messages were also emitted at Debug level 
 ## Third physical BIO FC benchmark and remaining log overhead (2026-12-06)
 
 Candidate `6d21f82` passed 104 portable tests and the clean combined target build; the user flashed apps-only and visually confirmed the 100-frame animation. Log result: 100 frames, `present_ms=40918`, `wall_ms=40938`, sustained 2.44 FPS, max 2.45 FPS; BIO retained. This is a modest increase from 2.37 FPS, not 3 FPS. The log still contained one Debug-level `[WELCOME-BUSY] wait PB4=...` message for each BUSY wait (hundreds per run), despite completion logs already Trace. Corrected in `db81308` by demoting the entry message to Trace. Do not attribute that change to the already-tested 2.44 FPS image; it needs the next build and physical comparison.
+
+
+## Final BIO e-paper write-path benchmark (2026-12-06)
+
+The user requested one final screen-driver iteration. Candidate `e1da6751c56db251e7c62ea7f85f55aaafa8ea02` passed 104 host tests, the pinned Xous target build and combined detached-app packaging. The candidate contained both detached apps, all candidate hashes passed, and the loader was byte-identical to the known-good backup. Only apps.uf2 was flashed. User visually confirmed the 100-frame animation/result. Device log: 100 frames, `present_ms=40622`, `wall_ms=40642`, average 2.46 FPS, maximum 2.46 FPS, BIO test PASS. The per-wait PB4 Debug log flood was absent after `db81308`.
+
+This is the final FPS iteration for this screen-driver workstream. Do not chase 3 FPS by bypassing BUSY or changing unqualified LUT/voltage/timing. FC BUSY takes about 357–362ms, already longer than the 333.3ms frame budget for 3 FPS. Host software optimization alone cannot overcome that floor while retaining FC. A faster result requires a separate manufacturer-supported waveform and physical qualification, or a different panel.
+
+The BIO run is write-only qualification. It does not qualify BIO PC2 RAM readback, complete resource teardown/failure cleanup, authoritative HAL pin leasing, long-run ghosting/endurance, power/temperature margins, or production trusted-service integration. The 100-update test is a bounded opt-in laboratory exception; normal policy remains five partial updates and the normal F7 cooldown remains unchanged. See `docs/performance/BIO_Epaper_SPI.md` for the complete evidence record and future research/test backlog.
