@@ -225,12 +225,9 @@ fn main() -> ! {
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 06] rendering landscape Device information framebuffer");
     let mut current_page = SystemInfoPage::Device;
-    let summary = render_system_info(
-        &snapshot,
-        current_page,
-        &font,
-        &mut framebuffer,
-    );
+    // First screen offers the button test without starting it automatically.
+    let mut screen_index = 0u8;
+    baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer);
     let mut scratch = [0u8; FRAME_BYTES];
 
     // Passive System Information is the one intentional boot-time display
@@ -262,7 +259,6 @@ fn main() -> ! {
             None
         }
     };
-    let _ = summary;
     log::info!("[WELCOME] Startup sequence finished; entering control loop");
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 09] application remains resident; console remains available");
@@ -296,19 +292,38 @@ fn main() -> ! {
                 if let Some(mask) = action {
                     use button_matrix::Button;
                     if mask == Button::Left as u16 || mask == Button::Right as u16 {
-                        let next = if mask == Button::Left as u16 { current_page.previous() } else { current_page.next() };
+                        let next_index = if mask == Button::Left as u16 {
+                            (screen_index + 4) % 5
+                        } else { (screen_index + 1) % 5 };
+                        let next_page = match next_index {
+                            1 => SystemInfoPage::Device,
+                            2 => SystemInfoPage::Software,
+                            3 => SystemInfoPage::MemoryAndProvenance,
+                            _ => current_page,
+                        };
                         if let Some(active) = display.as_mut() {
-                            render_system_info(&snapshot, next, &font, &mut framebuffer);
+                            match next_index {
+                                0 => baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer),
+                                4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
+                                _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
+                            }
                             match active.present(&framebuffer, &mut scratch) {
-                                Ok(_) => { current_page = next; last_error_code = 0; }
+                                Ok(_) => { screen_index = next_index; current_page = next_page; last_error_code = 0; }
                                 Err(error) => { last_error_code = display_error_code(error); }
                             }
                         }
                     } else if mask == Button::Select as u16 {
                         if let Some(active) = display.as_mut() {
-                            match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
-                                Ok(_) => { last_error_code = 0; }
-                                Err(error) => { last_error_code = display_error_code(error); }
+                            if screen_index == 0 {
+                                match test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, SystemInfoPage::Device, &ticktimer) {
+                                    Ok(_) => { screen_index = 1; current_page = SystemInfoPage::Device; last_error_code = 0; }
+                                    Err(error) => { last_error_code = display_error_code(error); }
+                                }
+                            } else if screen_index == 4 {
+                                match test_runner::run_confirmed_test_menu(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &ticktimer) {
+                                    Ok(_) => { screen_index = 1; current_page = SystemInfoPage::Device; last_error_code = 0; }
+                                    Err(error) => { last_error_code = display_error_code(error); }
+                                }
                             }
                         }
                     }
@@ -372,6 +387,7 @@ fn main() -> ! {
             }
             CONTROL_ACTIVATE => {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
+                screen_index = match current_page { SystemInfoPage::Device => 1, SystemInfoPage::Software => 2, SystemInfoPage::MemoryAndProvenance => 3 };
                 // Restore the normal Welcome page when explicitly launched
                 // after a diagnostic pattern or a previous display fault.
                 render_system_info(&snapshot, current_page, &font, &mut framebuffer);
@@ -427,6 +443,7 @@ fn main() -> ! {
                         continue;
                     }
                 };
+                screen_index = match current_page { SystemInfoPage::Device => 1, SystemInfoPage::Software => 2, SystemInfoPage::MemoryAndProvenance => 3 };
                 render_system_info(&snapshot, current_page, &font, &mut framebuffer);
                 log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
                 if let Err(error) = ensure_display(&mut display) {
