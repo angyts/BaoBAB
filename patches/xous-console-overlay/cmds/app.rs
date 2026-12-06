@@ -20,6 +20,7 @@ const CONTROL_SECURE_CLEAN: usize = 12;
 const CONTROL_GHOST_TEST: usize = 13;
 const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
+const CONTROL_DISPLAY_SLEEP: usize = 17;
 
 pub struct AppCmd;
 
@@ -61,6 +62,10 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 write!(ret, "welcome: {}; PB4_BUSY={}; TX_FIFO={}; RX_FIFO={}; last_error={}",
                     Self::state_name(state), diag & 1, (diag >> 8) & 0xff,
                     (diag >> 16) & 0xff, (diag >> 24) & 0xff).unwrap();
+            }
+            ("sleep", "display") => {
+                let (state, result) = Self::request(CONTROL_DISPLAY_SLEEP, 0)?;
+                write!(ret, "display sleep returned {}; result={}", Self::state_name(state), result).unwrap();
             }
             ("start", "welcome") => {
                 let (state, diag) = Self::request(CONTROL_ACTIVATE, 0)?;
@@ -120,7 +125,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
                 write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
             }
-            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [clean display] [test menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
         }
         Ok(Some(ret))
     }
