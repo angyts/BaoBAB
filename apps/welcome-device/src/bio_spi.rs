@@ -95,8 +95,8 @@ pub struct BioSpiIo {
     grant: ResourceGrant,
     core: bao1x_api::bio::BioCore,
     // Keep the FIFO mappings alive for the lifetime of the CSR wrappers.
-    _tx_handle: bao1x_api::bio::CoreHandle,
-    _rx_handle: bao1x_api::bio::CoreHandle,
+    _tx_handle: Option<bao1x_api::bio::CoreHandle>,
+    _rx_handle: Option<bao1x_api::bio::CoreHandle>,
     tx: CoreCsr,
     rx: CoreCsr,
     iox: IoxHal,
