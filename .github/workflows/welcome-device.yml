@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@stable
       - name: Run portable Welcome tests
         run: cargo test -p baobab-welcome
 
@@ -47,6 +47,15 @@ jobs:
           git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
           git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
           test -z "$(git -C ../xous-core-clean status --porcelain)"
+      - name: Install pinned Xous Rust compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup component add rustfmt --toolchain 1.100.1
+          echo "RUSTUP_TOOLCHAIN=1.100.1" >> "$GITHUB_ENV"
+          rustc --version
+
       - name: Install pinned Xous target sysroot without GitHub API lookup
         shell: bash
         run: |
