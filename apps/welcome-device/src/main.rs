@@ -17,6 +17,7 @@ mod display_io;
 mod button_matrix;
 mod test_runner;
 mod input_worker;
+mod integrity;
 
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
@@ -49,6 +50,7 @@ const CONTROL_BIO_TEST: usize = 14;
 const CONTROL_GPIO_TEST: usize = 15;
 const CONTROL_BUTTON_RAW: usize = 16;
 const CONTROL_DISPLAY_SLEEP: usize = 17;
+const CONTROL_INTEGRITY: usize = 18;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -405,6 +407,12 @@ fn main() -> ! {
             }
         }
         match message.body.id() {
+            CONTROL_INTEGRITY => {
+                let report = integrity::run(&ticktimer);
+                let counts = report.counts();
+                log::info!("[WELCOME-REPORT] pass={} fail={} unavailable={}", counts.pass, counts.fail, counts.unavailable);
+                reply_best_effort(message.sender, counts.pass as usize, (counts.fail as usize) | ((counts.unavailable as usize) << 8));
+            }
             CONTROL_DISPLAY_SLEEP => {
                 let result = match display.as_mut() {
                     Some(active) => active.sleep_idle().map_err(display_error_code),
