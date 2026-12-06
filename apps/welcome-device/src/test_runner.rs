@@ -327,7 +327,6 @@ pub fn run_button_test(
 ) -> Result<(), DisplayServiceError> {
     ensure_ready(display, framebuffer, scratch)?;
     log::warn!("[WELCOME-BUTTONS] bounded 30-second matrix test; no more than four live display updates");
-    let matrix = ButtonMatrix::new();
     let mut debouncer = Debouncer::new();
     render_button_test(font, framebuffer, 0, false);
     display.present_diagnostic_d7(framebuffer)?;
@@ -369,7 +368,6 @@ pub fn run_button_test(
                 if rendered_updates < 4 {
                     render_button_test(font, framebuffer, stable, false);
                     if let Err(error) = display.present(framebuffer, scratch) {
-                        matrix.release();
                         return Err(error);
                     }
                     rendered_updates += 1;
@@ -382,7 +380,6 @@ pub fn run_button_test(
         }
         let _ = timer.sleep_ms(3);
     }
-    matrix.release();
     let complete = observed.buttons_complete();
     log::info!("[WELCOME-BUTTONS] all nine press/release pairs: {}", if complete { "PASS" } else { "INCONCLUSIVE" });
     render_system_info(snapshot, page, font, framebuffer);
