@@ -332,6 +332,47 @@ impl<T: Transport> Controller<T> {
         }
     }
 
+    /// Initialize controller registers and both RAM planes without an optical
+    /// refresh. This matches the tested MicroPython init() + gx_fast_full()
+    /// flow: the caller explicitly chooses D7 (or another qualified waveform)
+    /// after initialization. No normal F7 cooldown is consumed here.
+    pub fn initialize_diagnostic(&mut self, frame: &[u8]) -> Result<(), ControllerError> {
+        if !matches!(self.state, ControllerState::Uninitialized | ControllerState::Sleeping) {
+            return Err(ControllerError::InvalidState);
+        }
+        if frame.len() != crate::display::FRAME_BYTES {
+            return Err(ControllerError::PayloadLength);
+        }
+        self.state = ControllerState::Refreshing;
+        let result = (|| {
+            self.transport.hardware_reset().map_err(ControllerError::Transport)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.send_command(0x12)?;
+            self.transport.wait_idle().map_err(ControllerError::Transport)?;
+            self.send_command(0x01)?;
+            self.send_data(&[0xf9, 0x00, 0x00])?;
+            self.send_command(CMD_DATA_ENTRY_MODE)?;
+            self.send_data(&[0x03])?;
+            self.set_full_window()?;
+            self.send_command(0x24)?;
+            self.send_data(frame)?;
+            self.send_command(0x26)?;
+            self.send_data(frame)?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                self.state = ControllerState::Ready;
+                self.partial_updates_since_full = 0;
+                Ok(())
+            }
+            Err(error) => {
+                self.state = ControllerState::Fault;
+                Err(error)
+            }
+        }
+    }
+
     /// Reproduce MicroPython init_fast(): B1 and 91 are internal short
     /// waveform setup activations, not visible refreshes. Their BUSY assertion
     /// is optional but any observed assertion must be followed by release.
