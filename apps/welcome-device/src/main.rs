@@ -283,6 +283,7 @@ fn main() -> ! {
             Ok(None) => {
                 // Scan through the one persistent Welcome-owned matrix.
                 // Test routines use this same instance synchronously.
+                let raw = button_matrix.scan_raw(&ticktimer);
                 let now = ticktimer.elapsed_ms();
                 let action = if button_matrix::ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
                     gesture.cancel();
@@ -387,10 +388,8 @@ fn main() -> ! {
                 reply_best_effort(message.sender, state, last_error_code);
             }
             CONTROL_BUTTON_RAW => {
-                // The Welcome event loop is the only matrix owner in this image.
-                let matrix = button_matrix::ButtonMatrix::new();
+                // Console diagnostics sample the same serialized matrix owner.
                 let raw = button_matrix.scan_raw(&ticktimer);
-                drop(matrix);
                 reply_best_effort(message.sender, raw as usize, button_matrix::ButtonMatrix::ambiguous(raw) as usize);
             }
             CONTROL_STATUS => {
@@ -528,7 +527,7 @@ fn main() -> ! {
                 } else {
                     match test_runner::run_button_test(
                         display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
-                        &font, &snapshot, current_page, &ticktimer,
+                        &font, &snapshot, current_page, &button_matrix, &ticktimer,
                     ) {
                         Ok(()) => last_error_code = 0,
                         Err(error) => {
