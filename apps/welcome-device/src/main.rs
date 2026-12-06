@@ -198,7 +198,7 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
 
 fn ensure_display(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
     if display.is_none() {
-        log::info!("[WELCOME-CONTROL] creating GPIO fallback display transport on explicit request");
+        log::info!("[WELCOME-CONTROL] creating default BIO display transport on explicit request");
         *display = Some(create_display()?);
     }
     Ok(())
@@ -245,7 +245,7 @@ fn main() -> ! {
     snapshot.signature_status = InfoField::unavailable();
 
     // Register the control endpoint before acquiring display hardware. If
-    // GPIO/IOX setup fails, the console can still query status and retry.
+    // BIO or GPIO transport setup fails, the console can still query status and retry.
     let xns = xous_names::XousNames::new().expect("Xous names unavailable");
     let control_sid = xns
         .register_name(WELCOME_CONTROL_SERVER, None)
@@ -264,11 +264,11 @@ fn main() -> ! {
 
     // Passive System Information is the one intentional boot-time display
     // operation. It performs no diagnostics or security tests. Use the
-    // physically qualified GPIO/IOX backend; BIO remains an explicit lab
-    // selection until its complete readback/lifecycle gates are qualified.
+    // owner-approved BIO development backend; GPIO remains the explicit
+    // fallback while BIO readback/lifecycle qualification remains outstanding.
     let mut last_error_code = 0usize;
     #[cfg(feature = "debug-boot")]
-    log::debug!("[WELCOME-BOOT 07] acquiring qualified GPIO display transport");
+    log::debug!("[WELCOME-BOOT 07] acquiring BIO display transport");
     let mut display: Option<WelcomeDisplay> = match create_display() {
         Ok(mut owner) => {
             #[cfg(feature = "debug-boot")]
@@ -287,7 +287,7 @@ fn main() -> ! {
         }
         Err(error) => {
             last_error_code = transport_error_code(error);
-            log::error!("[WELCOME-BOOT FAIL] GPIO display transport unavailable: {:?}", error);
+            log::error!("[WELCOME-BOOT FAIL] display transport unavailable: {:?}", error);
             None
         }
     };
