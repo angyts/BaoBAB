@@ -100,3 +100,10 @@ Two host-side overhead reductions are staged for the next target/physical qualif
 - Per-region, FC activation and post-activation rewrite diagnostics in `epaper.rs` are now Trace-only. With `debug-boot`, the default log level is Debug, so these per-frame messages previously generated logging traffic on every refresh. Trace output remains available when explicitly enabled.
 
 PB2/DC remains on IOX. The repository's source audit documents contradictory PB BIO mapping helpers in pinned Xous `bcfdca404`; do not attempt BIO control of PB2 until resolved against RTL and physical readback. No SPI clock, waveform, BUSY polarity, or refresh budget was changed. These source changes have not yet been target-built or measured on hardware.
+
+
+## Third physical 100-frame FC laboratory run (2026-12-06)
+
+Candidate BaoBAB revision: `6d21f82b3114484193f76b2717a4d287a67292e4`; pinned Xous `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`. The user confirmed the 100-frame animation looked correct. Device log: `present_ms=40918`, `wall_ms=40938`, sustained `2.44 FPS`, maximum individual presentation `2.45 FPS`; final BIO test status PASS. Compared with the preceding 2.37 FPS run, this is +0.07 FPS (about 3%). This candidate included reduced Ticktimer deadline IPC during PB4 polling and Trace-level FC region/activation logging. It did **not** yet demote the per-wait PB4 entry message: the uploaded log still contains hundreds of `DBG [WELCOME-BUSY] wait PB4=...` records. Commit `db81308` demotes that remaining per-wait message to Trace; this is a source-only follow-up, not part of the just-tested image.
+
+The test's 100 FC refreshes completed and the user visually confirmed the animation. The result remains write-only BIO qualification; it does not qualify BIO RAM readback, resource teardown, or 3 FPS. Preserve 500kHz and the FC sequence.
