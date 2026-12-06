@@ -129,12 +129,7 @@ fn create_display() -> Result<WelcomeDisplay, TransportError> {
     }
 }
 
-fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
-    let ticktimer = Ticktimer::new().map_err(|_| TransportError::Io)?;
-    let io = DisplayIo::bio(ticktimer)?;
-    log::info!("[WELCOME] selected BIO FIFO-backed SPI transport");
-    Ok(DisplayService::new(SoftSpiTransport::new(io)))
-}
+
 
 fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
     let cooldown = display.as_ref()
