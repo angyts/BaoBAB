@@ -35,7 +35,7 @@ OVERLAY_FILES = [
 # so unrelated local edits in the pinned Xous checkout are never overwritten.
 UPGRADEABLE_OVERLAY_BLOBS = {
     "src/cmds/buttons.rs": {"59482419340018a6dd992efe6de7701a2c7ae1ab", "70da54c3617783475bd1786750aebef8229f28c0"},
-    "src/cmds/app.rs": {"65bb41252c93635ca4ccd8c6d2f84b030ed42eea", "db6ff012e186d355dd16530bdb859a72706f0157", "2c765d3144e3564b1978b10dfade3241c399a336", "a5b8a229c50e863a5f775defeac9418054024e12", "a281902d7c9abeb908e78b0246de8f42d4c9ee04", "f2f06a8afc43b11c10c53433528ee6572b61311e"},
+    "src/cmds/app.rs": {"65bb41252c93635ca4ccd8c6d2f84b030ed42eea", "db6ff012e186d355dd16530bdb859a72706f0157", "2c765d3144e3564b1978b10dfade3241c399a336", "a5b8a229c50e863a5f775defeac9418054024e12", "a281902d7c9abeb908e78b0246de8f42d4c9ee04", "f2f06a8afc43b11c10c53433528ee6572b61311e", "f31073196233994601e1b9214f029b0e96a12cfb"},
 }
 
 EXPECTED_STATUS = {
