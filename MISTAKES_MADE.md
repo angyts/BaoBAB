@@ -206,3 +206,8 @@ Correction: the BaoBAB overlay changes only that per-keypress record to Trace, k
 The archived `KNOWN_GOOD_SOFTSPI_2026-11-28.md` explicitly initializes PC0/SCK low, PC2/DIN low, PC3/CS high, PB2/DC low and PB3/RESET high. The portable Rust `SoftSpiTransport::hardware_reset()` previously drove DC and DIN high before pulsing RESET, and `BioSpiIo::new()` initialized PB2/DC high. That was an unnecessary mismatch with the known-good electrical idle state.
 
 Correction: the Rust reset path now sets DC and DIN low before reset, the BIO adapter initializes PB2 low, and its tracked initial DC mode is Command. A mock test asserts the DC/DIN levels. This does not prove physical SPI operation; CI and board qualification remain required.
+
+
+## Experimental BIO SPI audit (2026-12-06)
+
+At the pinned Xous revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9, libs/bio-lib/src/lib.rs documents x23 as clear-on-zero and x31 as core ID plus elapsed clocks. The experimental assembly incorrectly used positive clear masks and returned x31 while the host expected fixed tokens. Corrected complemented masks and explicit 0xA5 completion. Duplicate GPIO diagnostics also prevented compilation. Local target build passed after these corrections; 102 portable tests passed before the assembly changes, not hardware qualification. Global output snapping is shared (libs/bao1x-hal/src/bio_hw.rs); do not enable it for this driver. Preserve F7 timestamp on fallback. First BIO benchmark deliberately excludes hybrid RAM readback, whose CS continuity remains unqualified. Retain ownership on controller fault or failed shutdown rather than automatically switching. Cleanup failure paths and physical timing remain unverified. No production security or hardware success claimed.
