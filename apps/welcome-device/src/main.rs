@@ -308,6 +308,10 @@ fn main() -> ! {
                             _ => current_page,
                         };
                         if let Some(active) = display.as_mut() {
+                            let waking_from_sleep = active.controller().state() == ControllerState::Sleeping;
+                            if waking_from_sleep {
+                                log::info!("[WELCOME-WAKE] display was in deep sleep; reinitializing controller and establishing a new full-refresh base");
+                            }
                             match next_index {
                                 0 => baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer),
                                 4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
@@ -487,6 +491,9 @@ fn main() -> ! {
                     continue;
                 }
                 let active = display.as_mut().unwrap();
+                if active.controller().state() == ControllerState::Sleeping {
+                    log::info!("[WELCOME-WAKE] console page request waking display from deep sleep; full-refresh base required");
+                }
                 match active.present(&framebuffer, &mut scratch) {
                     Ok(outcome) => {
                         screen_index = next_index;
