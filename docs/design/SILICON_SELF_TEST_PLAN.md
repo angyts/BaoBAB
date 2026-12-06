@@ -170,3 +170,7 @@ This is a test plan, not a claim that all listed blocks are currently supported 
 ## Memory isolation acceptance
 
 Use two disposable unprivileged processes and a supervisor. Test only synthetic canaries in dedicated test pages. Verify private mappings remain isolated, authorized lending works and access after return is denied. A fault is evidence only if the supervisor observes the expected fault and the owner confirms its canary is unchanged. Never probe live kernel, wallet or arbitrary physical memory. Protected mapping denial tests require a documented reserved test region and verified kernel permission semantics. Record unsupported cases as UNAVAILABLE. Do not run fault probes in Welcome itself.
+
+### Pinned kernel mapping audit
+
+At Xous revision `bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9`, `kernel/src/syscall.rs` MapMemory rejects non-kernel virtual addresses at or above USER_AREA_END and delegates physical ownership to `kernel/src/mem.rs` map_range/claim_page. Successful explicit main-memory physical mappings are zeroed by the syscall. Therefore a negative ownership test must use only a disposable synthetic page, never a live application page. An unexpected successful mapping is a failure even without reading it. Do not infer that all unclaimed peripheral mappings are forbidden. Source review is not runtime evidence.
