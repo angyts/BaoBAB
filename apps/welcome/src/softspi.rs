@@ -15,6 +15,9 @@ pub trait SoftSpiIo {
     fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
     /// Record completion only after BUSY assertion and release have both succeeded.
     fn record_normal_refresh_completed(&mut self) {}
+    /// Preserve normal refresh cooldown across explicit backend switches.
+    fn normal_refresh_timestamp(&self) -> Option<u64> { None }
+    fn set_normal_refresh_timestamp(&mut self, _timestamp: Option<u64>) {}
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError>;
     fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError>;
     fn set_sck(&mut self, high: bool) -> Result<(), TransportError>;
