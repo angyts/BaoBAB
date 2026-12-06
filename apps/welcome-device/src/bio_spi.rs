@@ -47,8 +47,10 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "mv x7, x17",
     "mv x26, x4",       // constrain all BIO GPIO operations to claimed pins
     "mv x24, x4",       // configure SCK, DATA and CS as outputs
-    "mv x23, x5",       // SCK idle low
-    "mv x23, x6",       // DATA idle low
+    "xori x10, x5, -1",
+    "mv x23, x10",       // SCK idle low
+    "xori x10, x6, -1",
+    "mv x23, x10",       // DATA idle low
     "mv x22, x7",       // CS idle high
     "10:",              // transaction command loop
     "mv x8, x17",       // fetch next host word
@@ -59,13 +61,16 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "beq x8, x13, 25f", // control 2: drain queued bytes, keep CS asserted
     // control 1: release CS and return a completion token
     "mv x22, x7",
-    "mv x18, x31",
+    "addi x13, x0, 0xa5",
+    "mv x18, x13",
     "j 10b",
     "25:",
-    "mv x18, x31",      // transfer-complete token; CS remains low
+    "addi x13, x0, 0xa5",
+    "mv x18, x13",      // transfer-complete token; CS remains low
     "j 10b",
     "20:",
-    "mv x23, x7",       // CS low
+    "xori x10, x7, -1",
+    "mv x23, x10",       // CS low
     "mv x20, x0",       // CS setup quantum
     "j 10b",
     "30:",
@@ -78,12 +83,14 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "mv x22, x6",       // DATA high
     "j 60f",
     "50:",
-    "mv x23, x6",       // DATA low
+    "xori x10, x6, -1",
+    "mv x23, x10",       // DATA low
     "60:",
     "mv x20, x0",       // data setup; SCK is low
     "mv x22, x5",       // rising edge: panel samples DATA
     "mv x20, x0",       // high phase
-    "mv x23, x5",       // falling edge
+    "xori x10, x5, -1",
+    "mv x23, x10",       // falling edge
     "srli x14, x14, 1",
     "addi x15, x15, -1",
     "bne x15, x0, 40b",
