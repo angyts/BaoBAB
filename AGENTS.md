@@ -34,7 +34,7 @@ Read [handoff](docs/design/EPAPER_HANDOFF.md), [API spec](docs/design/EPAPER_RUS
 - Rust PC2 bidirectional register read and explicit app test ram are implemented in source: sample SDA while SCK high before falling, discard 0x27 dummy byte, verify 8 patterns across 0x24/0x26 and restore framebuffer. This has host-mock and pinned target-build coverage; the 8/8 RAM test has passed on the physical panel, including framebuffer restore.
 - Rust source now contains opt-in B1/91 fast init + C7 partial and reset-based FF partial APIs/console tests. These compile/host tests are not physical qualification. Do not add them to the default all-tests sequence until the exact image quality is checked on the panel.
 - Rust DisplayService::secure_clean now performs black/white F7, verifies both planes all-FF through PC2, powers off, zeroizes framebuffer/snapshot/scratch/readback and latches SecurityFault on failure. It is a software prototype only: power loss can leave pigment visible; do not claim forensic erasure or cleanup of external copies. Hardware qualification with dummy data is mandatory.
-- Still outstanding from MicroPython: QR generation/scan, long-duration ghosting/endurance and stress testing, and continuous physical-button page navigation. Track each as not implemented until verified.
+- Still outstanding from MicroPython: QR generation/scan and long-duration ghosting/endurance/stress testing. Continuous physical-button navigation is now integrated in source but remains unqualified on hardware; do not mark it physically verified until all nine contacts and visible latency are measured.
 
 
 ## E-paper hardware-lab postmortem and practices that worked (2026-12-05)
