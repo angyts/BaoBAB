@@ -17,8 +17,9 @@ pub const CMD_MASTER_ACTIVATION: u8 = 0x20;
 pub const PARTIAL_UPDATE_CONTROL: u8 = 0xfc;
 pub const FULL_UPDATE_CONTROL: u8 = 0xf7;
 pub const FAST_FULL_UPDATE_CONTROL: u8 = 0xd7;
-/// Manufacturer-manual normal-refresh interval recorded in the MicroPython baseline.
-pub const MIN_NORMAL_REFRESH_INTERVAL_MS: u64 = 180_000;
+/// Development firmware: owner explicitly accepts panel wear risk.
+/// Historical conservative interval was 180_000 ms; restore for qualified production policy.
+pub const MIN_NORMAL_REFRESH_INTERVAL_MS: u64 = 0;
 /// Force a normal F7 full refresh after this many consecutive FC/fast updates.
 pub const MAX_CONSECUTIVE_PARTIAL_UPDATES: u8 = 5;
 
@@ -59,7 +60,7 @@ pub trait Transport {
     fn wait_busy_release(&mut self) -> Result<(), TransportError> { self.wait_busy_cycle() }
     /// Optional short BUSY pulse used only by the vendor fast-init B1/91 stages.
     fn wait_busy_optional(&mut self) -> Result<(), TransportError> { self.wait_busy_cycle() }
-    /// Wait until the 180-second normal-refresh interval has elapsed. Mock transports may no-op.
+    /// Wait until the configured normal-refresh interval has elapsed. Mock transports may no-op.
     fn wait_normal_refresh_interval(&mut self) -> Result<(), TransportError> { Ok(()) }
     /// Record a normal F7 refresh only after strict BUSY assertion and release succeeded.
     fn record_normal_refresh_completed(&mut self) {}
@@ -461,11 +462,11 @@ impl<T: Transport> Controller<T> {
     }
 
     /// Qualified normal full refresh. The MicroPython reference enforces a
-    /// 180-second interval between completed normal F7 refreshes. This is
+    /// configured interval between completed normal F7 refreshes. This is
     /// intentionally distinct from the experimental FC partial and D7 modes.
     fn activate_normal_full(&mut self) -> Result<(), ControllerError> {
         #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-EPD] waiting for idle and 180-second normal F7 cooldown");
+        log::debug!("[WELCOME-EPD] waiting for idle and configured normal F7 interval");
         self.transport.wait_idle().map_err(ControllerError::Transport)?;
         self.transport.wait_normal_refresh_interval().map_err(ControllerError::Transport)?;
         self.send_command(CMD_DISPLAY_UPDATE_CONTROL)?;
