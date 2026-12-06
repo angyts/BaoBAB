@@ -268,7 +268,9 @@ fn main() -> ! {
     // activate/retry it; no hardware self-tests run automatically.
     // Idle shutdown is intentionally conservative: keep the partial base
     // during interaction, then use the qualified power-off/sleep sequence.
-    const DISPLAY_IDLE_MS: u64 = 60_000;
+    // Align automatic deep sleep with the conservative 180s normal F7 interval.
+    // This avoids a short idle sleep followed by a long cooldown-blocked wake.
+    const DISPLAY_IDLE_MS: u64 = 180_000;
     let mut last_activity_ms = ticktimer.elapsed_ms();
     let mut gesture = baobab_welcome::NavigationGesture::default();
     let mut observed_buttons = 0u16;
