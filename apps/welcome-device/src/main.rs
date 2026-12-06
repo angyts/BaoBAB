@@ -16,7 +16,7 @@ mod test_runner;
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};
 use baobab_welcome::display_service::{DisplayService, DisplayServiceError};
 use baobab_welcome::epaper::{ControllerError, ControllerState, TransportError};
-use baobab_welcome::softspi::SoftSpiTransport;
+use baobab_welcome::softspi::{SoftSpiIo, SoftSpiTransport};
 use baobab_welcome::system_info::{InfoField, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
     render_system_info, GlyphBitmap, GlyphSource, TextStyle,
@@ -99,6 +99,8 @@ fn create_bio_display() -> Result<WelcomeDisplay, TransportError> {
 }
 
 fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
+    let cooldown = display.as_ref()
+        .and_then(|old| old.controller().transport().io().normal_refresh_timestamp());
     if let Some(mut old) = display.take() {
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
@@ -108,7 +110,11 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
         drop(old);
     }
     match create_bio_display() {
-        Ok(next) => { *display = Some(next); Ok(()) }
+        Ok(mut next) => {
+            next.controller_mut().transport_mut().io_mut().set_normal_refresh_timestamp(cooldown);
+            *display = Some(next);
+            Ok(())
+        }
         Err(error) => {
             log::error!("[WELCOME-BIO] BIO transport creation failed; restoring GPIO fallback: {:?}", error);
             match create_display() {
@@ -121,6 +127,8 @@ fn replace_with_bio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpor
 }
 
 fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), TransportError> {
+    let cooldown = display.as_ref()
+        .and_then(|old| old.controller().transport().io().normal_refresh_timestamp());
     if let Some(mut old) = display.take() {
         if old.controller().state() == ControllerState::Ready {
             if let Err(error) = old.controller_mut().power_off_and_sleep() {
@@ -129,7 +137,9 @@ fn replace_with_gpio(display: &mut Option<WelcomeDisplay>) -> Result<(), Transpo
         }
         drop(old);
     }
-    *display = Some(create_display()?);
+    let mut next = create_display()?;
+    next.controller_mut().transport_mut().io_mut().set_normal_refresh_timestamp(cooldown);
+    *display = Some(next);
     Ok(())
 }
 
