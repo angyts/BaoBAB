@@ -1,6 +1,6 @@
 //! Qualified Dabao 2x5 nine-button matrix scanner.
-//! Construct only during an explicit button-test session. Exclusive ownership
-//! of PB1/PB5/PC1/PC7/PC9/PC12/PB14 is required.
+//! Construct once in the Welcome owner process and reuse for navigation and
+//! explicit tests. Exclusive ownership of PB1/PB5/PC1/PC7/PC9/PC12/PB14 is required.
 use bao1x_api::{IoSetup, IoGpio, IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue};
 use ticktimer::Ticktimer;
 const ROWS: [(IoxPort,u8);2] = [(IoxPort::PB,5),(IoxPort::PB,1)];
