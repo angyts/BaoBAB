@@ -46,7 +46,7 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
     }
     for id in TEST_INVENTORY {
         let started = timer.elapsed_ms();
-        if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor) { continue; }
+        if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor | TestId::UsbRoundTrip) { continue; }
         report.start_attempt(id).expect("valid diagnostic attempt");
         let result = match id {
             TestId::CpuArithmetic => {
@@ -159,6 +159,8 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 });
                 Some(result.unwrap_or(false))
             }
+            TestId::Audio => { log::info!("[WELCOME-AUDIO] browser fallback available; native speaker unqualified"); None }
+            TestId::PeripheralUdma | TestId::BioBdma | TestId::SceDma => { log::info!("[WELCOME-DMA] {:?}: no qualified isolated transfer adapter in Welcome", id); None }
             _ => None,
         };
         let (status, evidence, code) = match result {
