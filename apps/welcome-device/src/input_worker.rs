@@ -6,6 +6,7 @@ use ticktimer::Ticktimer;
 
 struct State {
     raw: u16,
+    sampled_at: Option<u64>,
     queue: InputQueue<32>,
     reset_requested: bool,
 }
@@ -15,7 +16,7 @@ pub struct InputWorker {
 impl InputWorker {
     pub fn start() -> Self {
         let state = Arc::new(Mutex::new(State {
-            raw: 0x200, queue: InputQueue::new(), reset_requested: true,
+            raw: 0x200, sampled_at: None, queue: InputQueue::new(), reset_requested: true,
         }));
         let shared = Arc::clone(&state);
         std::thread::spawn(move || {
@@ -27,6 +28,7 @@ impl InputWorker {
                 let now = timer.elapsed_ms();
                 if let Ok(mut state) = shared.lock() {
                     state.raw = raw;
+                    state.sampled_at = Some(now);
                     if state.reset_requested {
                         state.reset_requested = false;
                         debounce.cancel(now);
@@ -43,8 +45,10 @@ impl InputWorker {
         });
         Self { state }
     }
-    pub fn scan_raw(&self, _timer: &Ticktimer) -> u16 {
-        self.state.lock().map(|s| s.raw).unwrap_or(0x200)
+    pub fn scan_raw(&self, timer: &Ticktimer) -> u16 {
+        self.state.lock().ok().and_then(|s| {
+            s.sampled_at.filter(|at| timer.elapsed_ms().saturating_sub(*at) <= 100).map(|_| s.raw)
+        }).unwrap_or(0x200)
     }
     pub fn next(&self) -> Option<InputDelivery> {
         self.state.lock().ok()?.queue.next_delivery()
