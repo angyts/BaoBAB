@@ -53,6 +53,9 @@ impl SoftSpiIo for DisplayIo {
     fn read_data_input(&mut self)->Result<bool,TransportError>{
         match self {Self::Gpio(io)=>io.read_data_input(),Self::Bio(io)=>io.read_data_input()}
     }
+    fn wait_transfer_complete(&mut self)->Result<(),TransportError>{
+        match self {Self::Gpio(io)=>io.wait_transfer_complete(),Self::Bio(io)=>io.wait_transfer_complete()}
+    }
     fn transfer_bytes(&mut self,bytes:&[u8],half_period_us:u32)->Result<(),TransportError>{
         match self {Self::Gpio(io)=>io.transfer_bytes(bytes,half_period_us),Self::Bio(io)=>io.transfer_bytes(bytes,half_period_us)}
     }
