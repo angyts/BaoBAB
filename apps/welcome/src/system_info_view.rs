@@ -75,11 +75,15 @@ pub fn render_system_info<F: GlyphSource>(
     frame.clear(Color::White);
 
     let title = match page {
-        SystemInfoPage::Device => "SYSTEM INFO / DEVICE",
-        SystemInfoPage::Software => "SYSTEM INFO / SOFTWARE",
-        SystemInfoPage::MemoryAndProvenance => "SYSTEM INFO / MEMORY",
+        SystemInfoPage::Device => "BaoBaB / Device",
+        SystemInfoPage::Software => "BaoBaB / Software",
+        SystemInfoPage::MemoryAndProvenance => "BaoBaB / Memory",
     };
     let mut glyph_count = draw_text(frame, font, LEFT_MARGIN, HEADER_Y, title, TextStyle::Friendly, 1);
+    // Small original monochrome baobab silhouette, separate from final artwork.
+    for (x, y, w, h) in [(232, 9, 4, 9), (226, 6, 16, 4), (229, 3, 10, 5), (224, 17, 20, 1)] {
+        frame.fill_rect(x, y, w, h, Color::Black);
+    }
     draw_hline(frame, DIVIDER_Y, LEFT_MARGIN, WIDTH as i32 - RIGHT_MARGIN, Color::Black);
 
     let rows: [(&str, RowValue<'_>); 5] = match page {
