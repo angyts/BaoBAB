@@ -462,65 +462,44 @@ fn main() -> ! {
                     reply_best_effort(message.sender, usize::MAX, 0);
                     continue;
                 };
-                current_page = match scalar.arg1 {
-                    0 => current_page.next(),
-                    1 => current_page.previous(),
+                let next_index = match scalar.arg1 {
+                    0 => (screen_index + 1) % 5,
+                    1 => (screen_index + 4) % 5,
                     _ => {
-                        reply_best_effort(message.sender, usize::MAX, 0 );
+                        reply_best_effort(message.sender, usize::MAX, 0);
                         continue;
                     }
                 };
-                screen_index = match current_page { SystemInfoPage::Device => 1, SystemInfoPage::Software => 2, SystemInfoPage::MemoryAndProvenance => 3 };
-                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
-                log::info!("[WELCOME-CONTROL] page changed to {:?}", current_page);
+                let next_page = match next_index {
+                    1 => SystemInfoPage::Device,
+                    2 => SystemInfoPage::Software,
+                    3 => SystemInfoPage::MemoryAndProvenance,
+                    _ => current_page,
+                };
+                match next_index {
+                    0 => baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, 0),
+                    4 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
+                    _ => render_system_info(&snapshot, next_page, &font, &mut framebuffer),
+                }
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
-                    reply_best_effort(message.sender, 0, last_error_code << 24 );
+                    reply_best_effort(message.sender, 0, last_error_code << 24);
                     continue;
                 }
                 let active = display.as_mut().unwrap();
                 match active.present(&framebuffer, &mut scratch) {
                     Ok(outcome) => {
+                        screen_index = next_index;
+                        current_page = next_page;
                         last_error_code = 0;
-                        log::info!("[WELCOME-CONTROL] page refresh completed: {:?}", outcome);
-                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0 );
+                        log::info!("[WELCOME-CONTROL] screen {} page {:?} refresh completed: {:?}", screen_index, current_page, outcome);
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), 0);
                     }
                     Err(error) => {
                         last_error_code = display_error_code(error);
                         log::error!("[WELCOME-CONTROL] page refresh failed: {:?}", error);
-                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24 );
+                        reply_best_effort(message.sender, controller_state_code(active.controller().state()), last_error_code << 24);
                     }
-                }
-            }
-            CONTROL_TEST_MENU => {
-                if let Err(error) = ensure_display(&mut display) {
-                    last_error_code = transport_error_code(error);
-                    if let Err(reply_error) = xous::return_scalar2(message.sender, 0, last_error_code << 24) {
-                        log::warn!("[WELCOME-CONTROL] test-menu transport reply failed: {:?}", reply_error);
-                    }
-                    continue;
-                }
-                match test_runner::run_confirmed_test_menu(
-                    display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
-                    &font, &snapshot, current_page, &button_matrix, &ticktimer,
-                ) {
-                    Ok(test_runner::TestMenuOutcome::TimedOut) => {
-                        last_error_code = 0;
-                        log::info!("[WELCOME-TEST] confirmation timed out; no tests were run");
-                    }
-                    Ok(test_runner::TestMenuOutcome::Completed { average_fps_x100, maximum_fps_x100 }) => {
-                        last_error_code = 0;
-                        log::info!("[WELCOME-TEST] full suite and animation completed; average={} max={} (x100 FPS)",
-                            average_fps_x100, maximum_fps_x100);
-                    }
-                    Err(error) => {
-                        last_error_code = display_error_code(error);
-                        log::error!("[WELCOME-TEST] confirmed test suite failed: {:?}", error);
-                    }
-                }
-                let state = controller_state_code(display.as_ref().unwrap().controller().state());
-                if let Err(reply_error) = xous::return_scalar2(message.sender, state, last_error_code) {
-                    log::warn!("[WELCOME-CONTROL] test-menu reply failed: {:?}", reply_error);
                 }
             }
             CONTROL_BUTTON_TEST => {
