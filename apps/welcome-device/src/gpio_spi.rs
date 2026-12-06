@@ -127,7 +127,7 @@ impl SoftSpiIo for GpioSpiIo {
     }
 
     fn set_normal_refresh_timestamp(&mut self, timestamp: Option<u64>) {
-        self.last_normal_refresh_completed_ms = timestamp;
+        self.last_full = timestamp;
     }
 }
 impl Drop for GpioSpiIo {
