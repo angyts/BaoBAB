@@ -2,7 +2,7 @@ name: BaoBaB Welcome device build
 
 on:
   push:
-    branches: [main]
+    branches: [main, perf/bio-epaper-spi]
     paths:
       - "apps/welcome/**"
       - "apps/welcome-device/**"
