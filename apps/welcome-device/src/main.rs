@@ -290,8 +290,9 @@ fn main() -> ! {
     let mut pending_public_frame = false;
     let mut visible_screen_index = screen_index;
     let mut visible_page = current_page;
-    let mut report_counts = baobab_welcome::diagnostics::StatusCounts::default();
-    report_counts.not_run = baobab_welcome::diagnostics::TEST_INVENTORY.len() as u8;
+    use baobab_welcome::diagnostics::{DiagnosticReport, TestId, TestStatus, EvidenceKind};
+    let mut report = DiagnosticReport::with_inventory(ticktimer.elapsed_ms());
+    let mut report_counts = report.counts();
     let mut visible_known = display.as_ref().map_or(false, |d| d.controller().state() == ControllerState::Ready);
     loop {
         let message = match xous::try_receive_message(control_sid) {
@@ -344,19 +345,31 @@ fn main() -> ! {
                     } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         let mut trace = String::new();
+                        let started = ticktimer.elapsed_ms();
                         let result = haptic_api::Haptic::new().pulse(32, 100, &mut trace);
+                        if report.start_attempt(TestId::Haptic).is_ok() {
+                            let _ = report.finish(TestId::Haptic, if result.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail }, EvidenceKind::SoftwareReported, ticktimer.elapsed_ms().saturating_sub(started) as u32, if result.is_ok() { 0 } else { 1 });
+                        }
+                        report_counts = report.counts();
                         log::info!("[WELCOME-HAPTIC] bounded pulse result={:?}; human confirmation still required", result);
                         button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
                         button_matrix.reset();
-                        match motion::sample(&ticktimer) {
+                        let started = ticktimer.elapsed_ms();
+                        let sample = motion::sample(&ticktimer);
+                        if report.start_attempt(TestId::MotionSensor).is_ok() {
+                            let _ = report.finish(TestId::MotionSensor, if sample.is_ok() { TestStatus::Inconclusive } else { TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
+                        }
+                        report_counts = report.counts();
+                        match sample {
                             Ok(values) => log::info!("[WELCOME-MOTION] accel={:?} gyro={:?}; axis qualification pending", &values[..3], &values[4..]),
                             Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
                         }
                         button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 8 && visible_screen_index == 8 && visible_known && !pending_public_frame {
                         button_matrix.reset();
-                        report_counts = integrity::run(&ticktimer).counts();
+                        integrity::run(&ticktimer, &mut report);
+                        report_counts = report.counts();
                         screen_index = 9;
                         baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
@@ -436,7 +449,7 @@ fn main() -> ! {
         }
         match message.body.id() {
             CONTROL_INTEGRITY => {
-                let report = integrity::run(&ticktimer);
+                integrity::run(&ticktimer, &mut report);
                 let counts = report.counts();
                 report_counts = counts;
                 log::info!("[WELCOME-REPORT] pass={} fail={} unavailable={}", counts.pass, counts.fail, counts.unavailable);
