@@ -236,6 +236,7 @@ fn main() -> ! {
     // operation. It performs no diagnostics or security tests. Use the
     // physically qualified GPIO/IOX backend; BIO remains an explicit lab
     // selection until its complete readback/lifecycle gates are qualified.
+    let mut last_error_code = 0usize;
     #[cfg(feature = "debug-boot")]
     log::debug!("[WELCOME-BOOT 07] acquiring qualified GPIO display transport");
     let mut display: Option<WelcomeDisplay> = match create_display() {
@@ -248,21 +249,17 @@ fn main() -> ! {
                     Some(owner)
                 }
                 Err(error) => {
+                    last_error_code = display_error_code(error);
                     log::error!("[WELCOME-BOOT FAIL] initial System Information presentation failed: {:?}", error);
                     Some(owner)
                 }
             }
         }
         Err(error) => {
+            last_error_code = transport_error_code(error);
             log::error!("[WELCOME-BOOT FAIL] GPIO display transport unavailable: {:?}", error);
             None
         }
-    };
-    let mut last_error_code = match display.as_ref() {
-        Some(owner) if owner.controller().state() == ControllerState::Ready => 0,
-        Some(owner) if owner.controller().state() == ControllerState::Fault => 5,
-        Some(_) => 0,
-        None => 2,
     };
     let _ = summary;
     log::info!("[WELCOME] Startup sequence finished; entering control loop");
