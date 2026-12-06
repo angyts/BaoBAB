@@ -224,3 +224,8 @@ The 2.37 FPS 100-frame FC benchmark was visually confirmed by the user. Do not m
 Instead, a low-risk experiment reduces Ticktimer IPC in the PB4 BUSY wait loop. PB4 is still sampled every 1ms; elapsed-time deadline IPC is checked every eight polls, bounding additional timeout overshoot to seven 1ms polling intervals. Physical BUSY assertion and release checks remain mandatory; no electrical timing, pin mapping, waveform or refresh policy changed. Commit `8b56f345` is source-only until the target build and physical timing are requalified. Do not claim an FPS gain before the next board run.
 
 The FC region/activation/post-rewrite messages were also emitted at Debug level in every frame when `debug-boot` set the global log level to Debug. They are now Trace-only, preserving detailed diagnostics when explicitly enabled without sending routine per-frame log IPC during normal qualification. Commit `e2d281e`; no measured performance gain until the next physical run.
+
+
+## Third physical BIO FC benchmark and remaining log overhead (2026-12-06)
+
+Candidate `6d21f82` passed 104 portable tests and the clean combined target build; the user flashed apps-only and visually confirmed the 100-frame animation. Log result: 100 frames, `present_ms=40918`, `wall_ms=40938`, sustained 2.44 FPS, max 2.45 FPS; BIO retained. This is a modest increase from 2.37 FPS, not 3 FPS. The log still contained one Debug-level `[WELCOME-BUSY] wait PB4=...` message for each BUSY wait (hundreds per run), despite completion logs already Trace. Corrected in `db81308` by demoting the entry message to Trace. Do not attribute that change to the already-tested 2.44 FPS image; it needs the next build and physical comparison.
