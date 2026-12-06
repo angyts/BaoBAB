@@ -643,3 +643,25 @@ mod tests {
         assert_eq!(decimal_u32(u32::MAX, &mut output), "4294967295");
     }
 }
+
+
+/// Compact development menu. Five rows fit the physical 250x122 panel.
+/// The selection marker avoids inverting large regions on every key press.
+pub fn render_navigation_menu<F: GlyphSource>(
+    font: &F, frame: &mut Framebuffer, title: &str,
+    entries: &[&str], selected: usize,
+) {
+    frame.clear(Color::White);
+    draw_text(frame, font, 5, 3, title, TextStyle::Friendly, 1);
+    draw_hline(frame, 19, 5, 245, Color::Black);
+    let first = selected.saturating_sub(4);
+    for (row, (index, entry)) in entries.iter().enumerate().skip(first).take(5).enumerate() {
+        let y = 23 + row as i32 * 16;
+        if index == selected {
+            draw_text(frame, font, 5, y, ">", TextStyle::Monospace, 1);
+        }
+        draw_text(frame, font, 20, y, entry, TextStyle::Friendly, 1);
+    }
+    draw_hline(frame, 103, 5, 245, Color::Black);
+    draw_text(frame, font, 5, 106, "UP/DN  OK  LEFT:BACK", TextStyle::Monospace, 1);
+}
