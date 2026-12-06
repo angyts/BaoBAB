@@ -9,15 +9,20 @@ pub struct InputQueue<const N: usize> {
     previous: u16,
     armed: bool,
     overflow: bool,
+    cancelled: bool,
 }
 impl<const N: usize> InputQueue<N> {
     pub const fn new() -> Self {
-        Self { entries: [None; N], head: 0, len: 0, previous: 0, armed: false, overflow: false }
+        Self { entries: [None; N], head: 0, len: 0, previous: 0, armed: false, overflow: false, cancelled: false }
     }
     /// On focus change or ambiguous input discard pending events and require neutral.
     pub fn reset(&mut self) {
         self.entries = [None; N]; self.head = 0; self.len = 0;
-        self.previous = 0; self.armed = false;
+        self.previous = 0; self.armed = false; self.cancelled = true;
+    }
+    /// Clients must discard any in-progress gesture when this is set.
+    pub fn take_cancelled(&mut self) -> bool {
+        core::mem::replace(&mut self.cancelled, false)
     }
     pub fn take_overflow(&mut self) -> bool {
         core::mem::replace(&mut self.overflow, false)
@@ -67,6 +72,17 @@ mod tests {
         q.sample(0,false); q.sample(8,false); q.reset();
         q.sample(8,false); assert_eq!(q.pop(),None);
         q.sample(0,false); q.sample(8,false); assert!(q.pop().is_some());
+    }
+    #[test] fn ambiguous_input_notifies_client_after_delivered_press() {
+        let mut q = InputQueue::<4>::new();
+        q.sample(0,false); q.sample(8,false);
+        assert_eq!(q.pop(),Some(InputEvent{mask:8,down:true}));
+        q.sample(9,true);
+        assert!(q.take_cancelled());
+        assert!(!q.take_cancelled());
+        assert_eq!(q.pop(),None);
+        q.sample(8,false); q.sample(0,false);
+        assert_eq!(q.pop(),None);
     }
     #[test] fn zero_capacity_is_safe() {
         let mut q = InputQueue::<0>::new();
