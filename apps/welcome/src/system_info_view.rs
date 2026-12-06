@@ -557,6 +557,24 @@ mod tests {
     }
 
     #[test]
+    fn one_hundred_lab_bird_frames_are_visually_distinct_and_in_bounds() {
+        let mut previous = Framebuffer::default();
+        let mut current = Framebuffer::default();
+        render_walking_bird(&TestFont, &mut previous, 5, 0);
+        for frame_no in 1..100u8 {
+            render_walking_bird(
+                &TestFont,
+                &mut current,
+                5 + frame_no as i32 * 2,
+                frame_no,
+            );
+            assert_ne!(previous.as_bytes(), current.as_bytes(), "frame {frame_no} repeated");
+            assert_eq!(current.pixel(249, 121), Some(Color::White));
+            core::mem::swap(&mut previous, &mut current);
+        }
+    }
+
+    #[test]
     fn decimal_formatter_handles_zero_and_maximum() {
         let mut output = [0u8; 10];
         assert_eq!(decimal_u32(0, &mut output), "0");
