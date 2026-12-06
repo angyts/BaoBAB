@@ -20,3 +20,23 @@ pub fn sample(timer: &Ticktimer) -> Result<[i16; 7], ()> {
     if !matches!(bus.i2c_write(ADDRESS, 0x6b, &power), Ok(I2cResult::Ack(1))) { return Err(()); }
     result
 }
+
+ /// Bounded movement smoke test at the documented default +/-2g range.
+ /// This is not calibration or full per-axis qualification.
+pub fn movement(timer: &Ticktimer) -> Result<bool, ()> {
+    let mut bus = I2c::new();
+    let mut config = [0u8; 1];
+    if !matches!(bus.i2c_read(ADDRESS, 0x1c, &mut config, false), Ok(I2cResult::Ack(1))) || config[0] & 0x18 != 0 { return Err(()); }
+    let first = sample(timer)?;
+    let mut gravity_seen = false;
+    let mut movement_seen = false;
+    for _ in 0..20 {
+        let values = sample(timer)?;
+        let norm: i64 = values[..3].iter().map(|&v| i64::from(v)*i64::from(v)).sum();
+        gravity_seen |= norm >= 11468i64.pow(2) && norm <= 21299i64.pow(2);
+        movement_seen |= (0..3).any(|i| (i32::from(values[i])-i32::from(first[i])).abs() >= 4096);
+        timer.sleep_ms(100).map_err(|_| ())?;
+    }
+    log::info!("[WELCOME-MOTION] gravity_range_seen={} movement_seen={}", gravity_seen, movement_seen);
+    Ok(gravity_seen && movement_seen)
+}
