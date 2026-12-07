@@ -57,7 +57,7 @@ impl InputClient {
         }
     }
 
-    pub fn raw_only(&self) -> Option<RawInputGuard<'_>> {
+    pub fn try_raw_only(&self) -> Option<RawInputGuard<'_>> {
         if self.request(api::OP_INPUT_RAW_BEGIN) == Some(0) {
             Some(RawInputGuard { client: self })
         } else {
