@@ -6,10 +6,13 @@
 #[cfg(test)]
 extern crate std;
 
+#[path = "../../../drivers/display/framebuffer.rs"]
 pub mod display;
+#[path = "../../../drivers/display/controller.rs"]
 pub mod epaper;
 pub mod display_service;
 pub mod display_schedule;
+#[path = "../../../drivers/display/softspi.rs"]
 pub mod softspi;
 pub mod pin_lease;
 pub mod input_events;
