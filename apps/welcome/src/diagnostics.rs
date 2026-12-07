@@ -127,7 +127,7 @@ impl TestRecord {
             id,
             status: TestStatus::NotRun,
             evidence: EvidenceKind::None,
-            test_version: 1,
+            test_version: if matches!(id, TestId::CpuArithmetic | TestId::CpuControlFlow | TestId::SramScratch | TestId::SramWalkingBits | TestId::BioResourceRelease | TestId::Rtc) { 2 } else { 1 },
             duration_ms: 0,
             error_code: 0,
             attempts: 0,
