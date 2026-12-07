@@ -10,6 +10,9 @@ struct State {
     queue: InputQueue<32>,
     reset_requested: bool,
     raw_only: bool,
+    diagnostic_completed: u16,
+    diagnostic_pressed: u16,
+    diagnostic_armed: bool,
 }
 pub struct InputWorker {
     state: Arc<Mutex<State>>,
@@ -17,7 +20,7 @@ pub struct InputWorker {
 impl InputWorker {
     pub fn start() -> Self {
         let state = Arc::new(Mutex::new(State {
-            raw: 0x200, sampled_at: None, queue: InputQueue::new(), reset_requested: true, raw_only: false,
+            raw: 0x200, sampled_at: None, queue: InputQueue::new(), reset_requested: true, raw_only: false, diagnostic_completed: 0, diagnostic_pressed: 0, diagnostic_armed: false,
         }));
         let shared = Arc::clone(&state);
         std::thread::spawn(move || {
@@ -31,7 +34,22 @@ impl InputWorker {
                     state.raw = raw;
                     state.sampled_at = Some(now);
                     if state.raw_only {
-                        debounce.cancel(now);
+                        if state.reset_requested || ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
+                            state.reset_requested = false;
+                            state.diagnostic_armed = false;
+                            state.diagnostic_pressed = 0;
+                            debounce.cancel(now);
+                        } else if let Some(stable) = debounce.update(raw, now) {
+                            if stable == 0 {
+                                if state.diagnostic_armed {
+                                    state.diagnostic_completed |= state.diagnostic_pressed;
+                                }
+                                state.diagnostic_pressed = 0;
+                                state.diagnostic_armed = true;
+                            } else if state.diagnostic_armed {
+                                state.diagnostic_pressed = stable & 0x1ff;
+                            }
+                        }
                     } else if state.reset_requested {
                         state.reset_requested = false;
                         debounce.cancel(now);
@@ -70,10 +88,16 @@ impl InputWorker {
     pub fn raw_only(&self) -> RawInputGuard<'_> {
         if let Ok(mut state) = self.state.lock() {
             state.raw_only = true;
+            state.diagnostic_completed = 0;
+            state.diagnostic_pressed = 0;
+            state.diagnostic_armed = false;
             state.queue.reset();
             state.reset_requested = true;
         }
         RawInputGuard { worker: self }
+    }
+    pub fn diagnostic_completed(&self) -> u16 {
+        self.state.lock().map(|s| s.diagnostic_completed).unwrap_or(0)
     }
     pub fn reset(&self) {
         if let Ok(mut state) = self.state.lock() {
