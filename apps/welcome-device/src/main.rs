@@ -60,6 +60,9 @@ const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
 const CONTROL_MMU: usize = 20;
 const CONTROL_MMU_FINISH: usize = 21;
+const CONTROL_AUDIO_START: usize = 22;
+const CONTROL_AUDIO_RESULT: usize = 23;
+const CLIENT_AUDIO_TIMEOUT_MS: u64 = 30_000;
 
 pub(crate) struct BlitstrGlyphs;
 
@@ -300,9 +303,25 @@ fn main() -> ! {
     use baobab_welcome::diagnostics::{DiagnosticReport, TestId, TestStatus, EvidenceKind};
     let mut report = DiagnosticReport::with_inventory(ticktimer.elapsed_ms());
     let mut report_counts = report.counts();
+    let mut next_audio_request_id = 0u32;
+    let mut pending_audio: Option<(u32, u64)> = None;
     let mut mmu_page: Option<(xous::MemoryRange, u64)> = None;
     let mut visible_known = display.as_ref().map_or(false, |d| d.controller().state() == ControllerState::Ready);
     loop {
+        if let Some((request_id, started)) = pending_audio {
+            if ticktimer.elapsed_ms().saturating_sub(started) >= CLIENT_AUDIO_TIMEOUT_MS {
+                let elapsed = ticktimer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32;
+                if report.finish(TestId::ClientAudio, TestStatus::Inconclusive, EvidenceKind::None, elapsed, 1).is_ok() {
+                    log::warn!("[WELCOME-AUDIO] client audio request {} timed out; recorded INCONCLUSIVE", request_id);
+                    report_counts = report.counts();
+                }
+                pending_audio = None;
+                if screen_index == 7 {
+                    baobab_welcome::system_info_view::render_audio_result(&font, &mut framebuffer, "No companion response");
+                    pending_public_frame = true;
+                }
+            }
+        }
         if mmu_page.as_ref().map_or(false, |(_, start)| ticktimer.elapsed_ms().saturating_sub(*start) >= 5000) {
             if let Some((page, _)) = mmu_page.take() { if xous::unmap_memory(page).is_err() { log::error!("[WELCOME-MMU] timeout cleanup failed"); } }
         }
@@ -454,6 +473,18 @@ fn main() -> ! {
                         pending_public_frame = true;
                         visible_known = false;
                         button_matrix.reset();
+                    } else if mask == Button::Select as u16 && screen_index == 7 && visible_screen_index == 7 && visible_known && !pending_public_frame {
+                        if pending_audio.is_some() {
+                            log::warn!("[WELCOME-AUDIO] client audio test already pending");
+                        } else {
+                            next_audio_request_id = next_audio_request_id.wrapping_add(1).max(1);
+                            if report.start_attempt(TestId::ClientAudio).is_ok() {
+                                pending_audio = Some((next_audio_request_id, ticktimer.elapsed_ms()));
+                                log::info!("BAOBAB/1 EVENT AUDIO_PLAY {} birdsong", next_audio_request_id);
+                                baobab_welcome::system_info_view::render_audio_waiting(&font, &mut framebuffer, "Waiting for browser companion");
+                                pending_public_frame = true;
+                            }
+                        }
                     } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         let started = ticktimer.elapsed_ms();
@@ -647,6 +678,48 @@ fn main() -> ! {
                 // Console diagnostics sample the same serialized matrix owner.
                 let raw = button_matrix.scan_raw(&ticktimer);
                 reply_best_effort(message.sender, raw as usize, button_matrix::ButtonMatrix::ambiguous(raw) as usize);
+            }
+            CONTROL_AUDIO_START => {
+                if pending_audio.is_some() {
+                    reply_best_effort(message.sender, 0, CLIENT_AUDIO_TIMEOUT_MS as usize);
+                } else {
+                    next_audio_request_id = next_audio_request_id.wrapping_add(1).max(1);
+                    if report.start_attempt(TestId::ClientAudio).is_ok() {
+                        pending_audio = Some((next_audio_request_id, ticktimer.elapsed_ms()));
+                        log::info!("BAOBAB/1 EVENT AUDIO_PLAY {} birdsong", next_audio_request_id);
+                        reply_best_effort(message.sender, next_audio_request_id as usize, CLIENT_AUDIO_TIMEOUT_MS as usize);
+                    } else {
+                        reply_best_effort(message.sender, 0, 0);
+                    }
+                }
+            }
+            CONTROL_AUDIO_RESULT => {
+                let scalar = message.body.scalar_message();
+                let id = scalar.map(|m| m.arg1 as u32).unwrap_or(0);
+                let status = scalar.map(|m| m.arg2).unwrap_or(0);
+                let accepted = if let Some((expected, started)) = pending_audio {
+                    if id == expected {
+                        let (outcome, evidence, error_code) = match status {
+                            1 => (TestStatus::Pass, EvidenceKind::HumanConfirmed, 0),
+                            2 => (TestStatus::Fail, EvidenceKind::HumanConfirmed, 2),
+                            3 => (TestStatus::Inconclusive, EvidenceKind::None, 3),
+                            _ => (TestStatus::Inconclusive, EvidenceKind::None, 4),
+                        };
+                        let elapsed = ticktimer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32;
+                        let ok = report.finish(TestId::ClientAudio, outcome, evidence, elapsed, error_code).is_ok();
+                        if ok {
+                            pending_audio = None;
+                            report_counts = report.counts();
+                            log::info!("[WELCOME-AUDIO] client audio request {} result={:?} evidence={:?}", id, outcome, evidence);
+                            if screen_index == 7 {
+                                baobab_welcome::system_info_view::render_audio_result(&font, &mut framebuffer, match outcome { TestStatus::Pass => "Sound heard", TestStatus::Fail => "No sound heard", _ => "Audio inconclusive" });
+                                pending_public_frame = true;
+                            }
+                        }
+                        ok
+                    } else { false }
+                } else { false };
+                reply_best_effort(message.sender, accepted as usize, 0);
             }
             CONTROL_STATUS => {
                 let (state, busy_high, tx_level, rx_level) = match display.as_ref() {
