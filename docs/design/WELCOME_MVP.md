@@ -12,7 +12,7 @@ Use monochrome baobab tree and bird artwork, landscape device screens and portra
 3. Shake the tree: haptic driver response plus human confirmation.
 4. Day/night: black, white, checkerboard and supported refresh modes; human confirmation.
 5. Balance the bird: accelerometer/gyroscope if fitted, verify axis changes and gravity; unsupported sensors explicitly marked.
-6. Birdsong: bounded low-volume audio test and human confirmation.
+6. Birdsong: request client-side browser playback through the USB companion and require human confirmation. Record this as ClientAudio evidence; it does not qualify the BaoBaB native speaker, amplifier or codec. Native audio output remains subject to separate bench verification and must stay unavailable until physically qualified.
 7. Know your roots: read-only device identity, version, available memory, bounded SRAM test, TRNG basic health checks, RTC and expected peripheral responses, USB round trip if connected.
 8. Results: pass, fail, skipped, unavailable, pending; continue after failures, allow reruns. No simulated results represented as physical measurements.
 
