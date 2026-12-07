@@ -1,10 +1,5 @@
-"""BaoBAB engineering instructions for AI coding agents.
+# Engineering guidelines
 
-Read this before proposing hardware, firmware, wiring or build changes.
-These rules derive from the November 2026 Dabao bring-up failures.
-"""
-
-GUIDELINES = """
 1. MANUFACTURER FIRST
 Read the exact board schematic, pinout, datasheet, errata and manufacturer
 manual before writing code or proposing soldering. Identify the exact revision;
@@ -83,7 +78,3 @@ keep experiments separate, preserve rollback, and commit only authorized work.
 Document failed experiments and corrections, not only successes. Do not turn
 uncertain wiring into a confirmed plan. A deadline is not a reason to fabricate
 confidence. Reuse first, implement last.
-"""
-
-if __name__ == "__main__":
-    print(GUIDELINES.strip())
