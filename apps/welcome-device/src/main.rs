@@ -247,8 +247,9 @@ fn main() -> ! {
     log::debug!("[WELCOME-BOOT 06] rendering landscape BaoBaB bird playground");
     let mut current_page = SystemInfoPage::Device;
     // First screen is the passive bird playground; gestures drive poses.
-    let mut screen_index = 0u8;
-    baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer);
+    let mut screen_index = 10u8;
+    let mut menu_selection = 0usize;
+    baobab_welcome::system_info_view::render_navigation_menu(&font, &mut framebuffer, "BaoBaB / Welcome", &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"], 0);
     let mut scratch = [0u8; FRAME_BYTES];
 
     // Passive System Information is the one intentional boot-time display
@@ -340,37 +341,45 @@ fn main() -> ! {
                     observed_buttons |= mask;
                     log::info!("[WELCOME-INPUT] debounced press mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, released_buttons == 0x1ff);
                     use button_matrix::Button;
-                    if mask == Button::Left as u16 || mask == Button::Right as u16 {
-                        let next_index = if mask == Button::Left as u16 {
-                            (screen_index + 9) % 10
-                        } else { (screen_index + 1) % 10 };
-                        let next_page = match next_index {
-                            1 => SystemInfoPage::Device,
-                            2 => SystemInfoPage::Software,
-                            3 => SystemInfoPage::MemoryAndProvenance,
-                            _ => current_page,
+                    if screen_index == 10 || screen_index == 11 || screen_index == 12 {
+                        let entries: &[&str] = match screen_index {
+                            10 => &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"],
+                            11 => &["Device", "Software", "Memory"],
+                            _ => &["Buttons", "Haptic", "Display", "Motion", "Audio"],
                         };
-                        if let Some(active) = display.as_mut() {
-                            let waking_from_sleep = active.controller().state() == ControllerState::Sleeping;
-                            if waking_from_sleep {
-                                log::info!("[WELCOME-WAKE] display was in deep sleep; reinitializing controller and establishing a new full-refresh base");
-                            }
-                            match next_index {
-                                0 => baobab_welcome::system_info_view::render_button_offer(&font, &mut framebuffer),
-                                5 => baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer),
-                                9 => baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts),
-                                4 | 6 | 7 | 8 => baobab_welcome::system_info_view::render_diagnostic_stage(&font, &mut framebuffer, next_index),
-                                _ => { render_system_info(&snapshot, next_page, &font, &mut framebuffer); }
-                            }
-                            screen_index = next_index;
-                            current_page = next_page;
-                            pending_public_frame = true;
+                        if mask == Button::Up as u16 { menu_selection = (menu_selection + entries.len() - 1) % entries.len(); }
+                        else if mask == Button::Down as u16 { menu_selection = (menu_selection + 1) % entries.len(); }
+                        else if mask == Button::Left as u16 { screen_index = 10; menu_selection = 0; }
+                        else if mask == Button::Select as u16 {
+                            screen_index = match screen_index {
+                                10 => [0, 11, 12, 8, 9][menu_selection],
+                                11 => [1, 2, 3][menu_selection],
+                                _ => [13, 4, 5, 6, 7][menu_selection],
+                            };
+                            menu_selection = 0;
                         }
+                        render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
+                    } else if mask == Button::Left as u16 {
+                        screen_index = match screen_index { 1..=3 => 11, 4..=7 | 13 => 12, _ => 10 };
+                        menu_selection = 0;
+                        render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
                     } else if screen_index == 0 {
+                        baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
+                        pending_public_frame = true;
+                    } else if mask == Button::Select as u16 && screen_index == 13 && visible_screen_index == 13 && visible_known && !pending_public_frame {
+                        button_matrix.reset();
                         if let Some(active) = display.as_mut() {
-                            baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, mask);
-                            pending_public_frame = true;
+                            if let Err(error) = test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
+                                last_error_code = display_error_code(error);
+                            }
                         }
+                        button_matrix.reset();
+                        screen_index = 12;
+                        menu_selection = 0;
+                        render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
                     } else if mask == Button::Select as u16 && screen_index == 4 && visible_screen_index == 4 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         let mut trace = String::new();
@@ -596,10 +605,11 @@ fn main() -> ! {
             }
             CONTROL_ACTIVATE => {
                 log::info!("[WELCOME-CONTROL] explicit activation/retry requested by console");
-                screen_index = match current_page { SystemInfoPage::Device => 1, SystemInfoPage::Software => 2, SystemInfoPage::MemoryAndProvenance => 3 };
+                screen_index = 10;
+                menu_selection = 0;
                 // Restore the normal Welcome page when explicitly launched
                 // after a diagnostic pattern or a previous display fault.
-                render_system_info(&snapshot, current_page, &font, &mut framebuffer);
+                render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                     log::error!("[WELCOME-CONTROL] display transport retry failed: {:?}", error);
@@ -615,6 +625,8 @@ fn main() -> ! {
                 match result {
                     Ok(outcome) => {
                         last_error_code = 0;
+                        visible_screen_index = screen_index;
+                        visible_known = true;
                         log::info!("[WELCOME-CONTROL] activation completed: {:?}", outcome);
                         reply_best_effort(
                             message.sender,
@@ -929,9 +941,7 @@ fn main() -> ! {
                 reply_best_effort(message.sender, usize::MAX, 0 );
             }
         }
-        if message.body.id() != CONTROL_STATUS {
-
-        }
+        if message.body.id() != CONTROL_STATUS { button_matrix.reset(); pending_button_press = 0; }
     }
 }
 
@@ -969,5 +979,24 @@ fn display_error_code(error: DisplayServiceError) -> usize {
         DisplayServiceError::Controller(ControllerError::InvalidState) => 5,
         DisplayServiceError::Controller(ControllerError::InvalidRegion) => 6,
         DisplayServiceError::Controller(ControllerError::PayloadLength) => 7,
+    }
+}
+
+fn render_navigation_screen(
+    screen: u8, selection: usize, snapshot: &SystemInfoSnapshot<'_>,
+    font: &BlitstrGlyphs, frame: &mut Framebuffer,
+    counts: baobab_welcome::diagnostics::StatusCounts,
+) {
+    use baobab_welcome::system_info_view::*;
+    match screen {
+        10 => render_navigation_menu(font, frame, "BaoBaB / Welcome", &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"], selection),
+        11 => render_navigation_menu(font, frame, "System information", &["Device", "Software", "Memory"], selection),
+        12 => render_navigation_menu(font, frame, "Hardware tests", &["Buttons", "Haptic", "Display", "Motion", "Audio"], selection),
+        13 => render_navigation_menu(font, frame, "Button test", &["Select: start", "Left: back"], 0),
+        0 => render_button_offer(font, frame),
+        1..=3 => { render_system_info(snapshot, match screen { 1 => SystemInfoPage::Device, 2 => SystemInfoPage::Software, _ => SystemInfoPage::MemoryAndProvenance }, font, frame); }
+        5 => render_test_menu(font, frame),
+        9 => render_diagnostic_results(font, frame, counts),
+        _ => render_diagnostic_stage(font, frame, screen),
     }
 }
