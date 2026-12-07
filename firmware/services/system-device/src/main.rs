@@ -47,6 +47,18 @@ fn dispatch_input(
             input.reset();
             (api::STATUS_OK, 0)
         }
+        // These handlers remain inactive until sender ownership and
+        // abandoned-session cleanup are enforced by the receive loop.
+        (api::OP_INPUT_RAW_BEGIN, Some(input)) => {
+            input.begin_raw();
+            (api::STATUS_OK, 0)
+        }
+        (api::OP_INPUT_RAW_END, Some(input)) => {
+            input.end_raw();
+            (api::STATUS_OK, 0)
+        }
+        (api::OP_INPUT_DIAGNOSTIC_COMPLETED, Some(input)) =>
+            (api::STATUS_OK, input.diagnostic_completed() as usize),
         _ => (api::STATUS_UNSUPPORTED, 0),
     }
 }
