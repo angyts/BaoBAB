@@ -60,17 +60,8 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
             continue;
         }
         let result = match id {
-            TestId::CpuArithmetic => {
-                let a = core::hint::black_box(0x1234u32);
-                Some(a.wrapping_mul(3) == 0x369c && a.rotate_left(4) == 0x12340)
-            }
-            TestId::CpuControlFlow => {
-                let mut sum = 0u32;
-                for i in 0..core::hint::black_box(16u32) {
-                    if i & 1 == 0 { sum += i; }
-                }
-                Some(sum == 56)
-            }
+            TestId::CpuArithmetic => Some(baobab_welcome::silicon_smoke::arithmetic()),
+            TestId::CpuControlFlow => Some(baobab_welcome::silicon_smoke::control_flow()),
             TestId::CryptoModularArithmeticKat => {
                 // Software integer modular arithmetic only; no SCE PKE claim.
                 // Keep the hardware diagnostic unavailable until a supported API exists.
@@ -124,18 +115,25 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                         let released = bio.release_resources(grant.grant_id).is_ok();
                         ok &= released;
                         if !released { break; }
+                        match bio.claim_resources(&spec) {
+                            Ok(second) => { if bio.release_resources(second.grant_id).is_err() { ok = false; break; } }
+                            Err(_) => { checked -= 1; }
+                        }
                     }
                 }
                 log::info!("[WELCOME-BIO] backend=HAL resource manager core grants checked={} release_ok={}; no core execution tested", checked, ok);
-                if checked == 0 { None } else { Some(ok) }
+                if !ok { Some(false) } else if checked == 4 { Some(true) } else { None }
             }
             TestId::Rtc => {
                 // Pinned Xous libstd wall-clock service is backed by PL031.
                 // Read only; never set time or alarms.
+                let mono_before = timer.elapsed_ms();
                 let before = std::time::SystemTime::now();
                 let slept = timer.sleep_ms(1100).is_ok();
                 let delta = std::time::SystemTime::now().duration_since(before);
-                let ok = slept && delta.as_ref().map_or(false, |d| d.as_millis() >= 900 && d.as_millis() <= 3000);
+                let mono_delta = timer.elapsed_ms().saturating_sub(mono_before);
+                let ok = slept && mono_delta >= 1100 && delta.as_ref().map_or(false, |d| d.as_millis() >= 900 && d.as_millis() <= 3000 && d.as_millis().abs_diff(mono_delta as u128) <= 1100);
+                log::info!("[WELCOME-RTC] monotonic_delta_ms={}", mono_delta);
                 log::info!("[WELCOME-RTC] backend=Xous/PL031 wall-clock delta_ms={:?}; epoch accuracy not tested", delta.map(|d| d.as_millis()));
                 Some(ok)
             }
@@ -144,18 +142,10 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
                 Some(timer.sleep_ms(2).is_ok() && timer.elapsed_ms().saturating_sub(before) >= 2)
             }
             TestId::SramScratch | TestId::SramWalkingBits => {
-                let mut scratch = std::vec![0u32; 256];
-                let mut ok = true;
-                for bit in 0..32 {
-                    let pattern = 1u32 << bit;
-                    for (i, slot) in scratch.iter_mut().enumerate() {
-                        *slot = core::hint::black_box(if i & 1 == 0 { pattern } else { !pattern });
-                    }
-                    for (i, slot) in scratch.iter().enumerate() {
-                        ok &= core::hint::black_box(*slot) == if i & 1 == 0 { pattern } else { !pattern };
-                    }
-                }
-                scratch.fill(0);
+                let mut scratch = Box::new([0u32; baobab_welcome::silicon_smoke::WORDS]);
+                let walking = id == TestId::SramWalkingBits;
+                let ok = baobab_welcome::silicon_smoke::memory_patterns(&mut scratch, walking);
+                log::info!("[WELCOME-SRAM] allocated_bytes=1024 rounds={} pass={}; not full physical SRAM coverage", if walking { 64 } else { 6 }, ok);
                 Some(ok)
             }
             TestId::I2cDevicePresence => {
