@@ -1,5 +1,7 @@
 # BaoBAB 🐾
 
+** For agents [read this](/AGENTS.md)
+
 **The hardware wallet that argues with you before you lose your crypto.**
 
 BaoBAB is an experimental, open-source, simulation-first defensive Ethereum signing device for the [Baochip-1x / Dabao](https://baochip.github.io/baochip-1x/) running Xous.
