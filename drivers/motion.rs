@@ -24,6 +24,10 @@ pub fn sample(timer: &Ticktimer) -> Result<[i16; 7], ()> {
  /// Bounded movement smoke test at the documented default +/-2g range.
  /// This is not calibration or full per-axis qualification.
 pub fn movement(timer: &Ticktimer) -> Result<bool, ()> {
+    movement_with_progress(timer, |_, _, _, _| {})
+}
+
+pub fn movement_with_progress(timer: &Ticktimer, mut progress: impl FnMut(u8, bool, u8, u8)) -> Result<bool, ()> {
     let mut bus = I2c::new();
     let mut config = [0u8; 1];
     if !matches!(bus.i2c_read(ADDRESS, 0x1c, &mut config, false), Ok(I2cResult::Ack(1))) || config[0] & 0x18 != 0 { return Err(()); }
@@ -33,7 +37,7 @@ pub fn movement(timer: &Ticktimer) -> Result<bool, ()> {
     let mut gyro_axes = 0u8;
     let mut gyro_config = [0u8;1];
     if !matches!(bus.i2c_read(ADDRESS, 0x1b, &mut gyro_config, false), Ok(I2cResult::Ack(1))) || gyro_config[0] & 0x18 != 0 { return Err(()); }
-    for _ in 0..40 {
+    for step in 0..40u8 {
         let values = sample(timer)?;
         let norm: i64 = values[..3].iter().map(|&v| i64::from(v)*i64::from(v)).sum();
         gravity_seen |= norm >= 11468i64.pow(2) && norm <= 21299i64.pow(2);
@@ -41,6 +45,7 @@ pub fn movement(timer: &Ticktimer) -> Result<bool, ()> {
             if (i32::from(values[i])-i32::from(first[i])).abs() >= 4096 { accel_axes |= 1 << i; }
             if (i32::from(values[i+4])-i32::from(first[i+4])).abs() >= 2620 { gyro_axes |= 1 << i; }
         }
+        if (step + 1) % 10 == 0 { progress(step + 1, gravity_seen, accel_axes, gyro_axes); }
         timer.sleep_ms(100).map_err(|_| ())?;
     }
     log::info!("[WELCOME-MOTION] gravity_range_seen={} accel_axes={:03b} gyro_axes={:03b}", gravity_seen, accel_axes, gyro_axes);
