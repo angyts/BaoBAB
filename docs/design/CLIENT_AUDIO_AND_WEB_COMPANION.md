@@ -17,7 +17,7 @@ The initial client sound is a short original synthesized bird-call sequence gene
 The client audio result is strictly separate from native BaoBaB speaker hardware qualification.
 
 ## Protocol
-See `companion/web/PROTOCOL.md`. The Vue app can parse HELLO and AUDIO_PLAY events and return a bounded result. Device-side event emission, response routing through the console command dispatcher and structured report integration are still required before end-to-end UAT. The client code must not be considered a working firmware integration until those pieces are implemented and tested.
+See `companion/web/PROTOCOL.md`. The Vue app can parse HELLO and AUDIO_PLAY events and return a bounded result. Device-side event emission, response routing through the custom console overlay, and structured report integration are now implemented in source. They remain uncompiled and require end-to-end UAT. The client code must not be considered a working firmware integration until those pieces are implemented and tested.
 
 ## Cloudflare R2 deployment
 The GitHub Actions workflow builds and tests `companion/web/`. If all four repository secrets exist, it uploads `dist/` to the configured R2 bucket:
