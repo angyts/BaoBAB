@@ -77,9 +77,19 @@ impl InputWorker {
             Ok(state) => state,
             Err(_) => return Some(InputDelivery::Cancelled { overflow: false }),
         };
-        if state.sampled_at.map_or(true, |at| now.saturating_sub(at) > 100) {
-            state.queue.reset();
-            state.reset_requested = true;
+        // The worker may not have produced its first sample yet during boot.
+        // Do not manufacture repeated cancellation events while waiting for it.
+        let sampled_at = match state.sampled_at {
+            Some(at) => at,
+            None => return None,
+        };
+        if now.saturating_sub(sampled_at) > 100 {
+            // Request one reset per stale interval. Repeated main-loop polls
+            // must not continually enqueue Cancelled and starve fresh gestures.
+            if !state.reset_requested {
+                state.queue.reset();
+                state.reset_requested = true;
+            }
             return state.queue.next_delivery();
         }
         state.queue.next_delivery()
