@@ -3,6 +3,11 @@
 
 use baobab_system_api as api;
 
+// Compile the relocated input implementation without acquiring GPIO ownership.
+#[path = "../../../drivers/buttons/matrix.rs"]
+mod button_matrix;
+mod input_worker;
+
 fn main() -> ! {
     log_server::init_wait().expect("log service unavailable");
     let names = xous_names::XousNames::new().expect("names unavailable");
