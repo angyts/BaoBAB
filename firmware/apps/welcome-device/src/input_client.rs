@@ -6,7 +6,12 @@ pub struct InputClient {
     cid: xous::CID,
 }
 
+// Compatibility constructor for the eventual Welcome worker replacement.
 impl InputClient {
+    pub fn start() -> Self {
+        Self::connect().expect("resident input service unavailable")
+    }
+
     pub fn connect() -> Option<Self> {
         let names = xous_names::XousNames::new().ok()?;
         let cid = names.request_connection_blocking(api::SERVER_NAME).ok()?;
