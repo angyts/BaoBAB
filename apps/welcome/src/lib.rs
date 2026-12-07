@@ -14,6 +14,7 @@ pub mod softspi;
 pub mod pin_lease;
 pub mod input_events;
 pub mod diagnostics;
+pub mod silicon_smoke;
 pub mod system_info;
 pub mod system_info_view;
 pub mod menu;
