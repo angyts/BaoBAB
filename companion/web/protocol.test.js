@@ -12,7 +12,7 @@ test('ignores unrelated serial output', () => {
   assert.equal(parseCompanionLine('[console] ver xous'), null);
 });
 test('formats allowed results and rejects invalid fields', () => {
-  assert.equal(formatAudioResult('req_42', 'PASS'), 'BAOBAB/1 AUDIO_RESULT req_42 PASS');
+  assert.equal(formatAudioResult('req_42', 'PASS'), 'app audio-result req_42 PASS');
   assert.throws(() => formatAudioResult('bad id', 'PASS'));
   assert.throws(() => formatAudioResult('id', 'MAYBE'));
 });
