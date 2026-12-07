@@ -17,6 +17,7 @@ mod display_io;
 mod button_matrix;
 mod test_runner;
 mod input_worker;
+mod input_client;
 mod integrity;
 #[path = "../../../drivers/bio/diagnostics.rs"]
 mod bio_diagnostic;
