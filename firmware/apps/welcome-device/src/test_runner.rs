@@ -325,7 +325,10 @@ pub fn run_button_test(
     matrix: &crate::input_worker::InputWorker,
     timer: &Ticktimer,
 ) -> Result<bool, DisplayServiceError> {
-    let _raw_input = matrix.raw_only();
+    let Some(_raw_input) = matrix.try_raw_only() else {
+        log::warn!("[WELCOME-BUTTONS] input diagnostic unavailable");
+        return Ok(false);
+    };
     ensure_ready(display, framebuffer, scratch)?;
     log::warn!("[WELCOME-BUTTONS] bounded 60-second matrix test; persistent completed-key indicators");
     render_button_test(font, framebuffer, 0, false);
