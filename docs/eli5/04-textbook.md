@@ -216,3 +216,118 @@ For every assumption ask: what code enforces it? what test exercises it? what ev
 ABI: binary calling/layout contract. API: source or protocol contract. IPC: interprocess communication. HAL: hardware abstraction layer. MMIO: memory-mapped I/O. GPIO: general-purpose input/output. BIO: Baochip programmable I/O subsystem. RAII: resource lifetime tied to object lifetime. UAT: user acceptance testing. UF2: block-based firmware file format. PID: process identifier. CID: connection identifier. SID: server identifier. Invariant: property that must always hold. Fail closed: refuse operation when required safety conditions cannot be established.
 
 Read the Rust Book alongside chapters 1–7 of this guide, then its concurrency and advanced sections. For embedded-specific concepts consult the local getting-started-baochip repository and pinned Xous sources. The Rust Reference is for exact language rules; the standard library and core docs explain methods. This textbook is a guided first pass, not a line-by-line audit of all source or upstream dependencies.
+
+
+## 16. Your first graphical debugger on macOS
+
+The red dots in C IDEs are breakpoints. Rust compiles to native machine code and can use LLDB or GDB, just as C can. Debug information maps machine instructions back to source, variables and types. rust-analyzer is a language server (navigation, types, diagnostics); CodeLLDB is a debugger adapter. They complement each other.
+
+Before the flight install VS Code and the extensions rust-lang.rust-analyzer and vadimcn.vscode-lldb. In Extensions (Cmd+Shift+X), search those exact IDs. Alternatively, if the code command is installed:
+
+```sh
+code --install-extension rust-lang.rust-analyzer
+code --install-extension vadimcn.vscode-lldb
+code .
+```
+
+If macOS lacks its command-line developer tools, install them while online with xcode-select --install. Open the repository root, trust only your own reviewed workspace, and let indexing finish. Do not update the pinned firmware toolchain merely for debugging. Check that the extensions and debugger actually launch offline before departure.
+
+Open firmware/apps/welcome/src/menu.rs. Find the test home_and_hardware_hierarchy. Click the gutter beside let mut m=MenuModel::new(); (red dot). Click Debug above the test, not Run. If CodeLens is absent, use the command palette (Cmd+Shift+P), Rust Analyzer: Debug, and select the test. Enable Debug: Allow Breakpoints Everywhere if necessary. A solid red breakpoint normally means bound; hollow/grey can indicate no matching executable instruction or missing symbols.
+
+| Control | Default VS Code key | Meaning |
+|---|---|---|
+| Continue | F5 | run until next breakpoint or exit |
+| Step over | F10 | execute current line without entering calls |
+| Step into | F11 | enter a called function |
+| Step out | Shift+F11 | run until current function returns |
+| Toggle breakpoint | F9 | add/remove stop location |
+| Stop | Shift+F5 | end debug session |
+
+Mac keyboards may need Fn; use toolbar if keys conflict. The highlighted line generally indicates the next source statement, not necessarily an already executed one. One source line may map to several machine instructions. Optimized code can reorder or eliminate variables.
+
+Variables shows local state; Watch evaluates expressions; Call Stack shows active callers; Threads shows execution contexts; Debug Console accepts debugger commands. Inspect fields rather than invoking arbitrary functions in a live target. A conditional breakpoint stops only when a predicate holds, useful for a rare queue state. A logpoint records a message without a normal stop, but still has overhead.
+
+Reference: https://code.visualstudio.com/docs/languages/rust#_debugging and https://github.com/vadimcn/codelldb . The instructions are usable offline once installed.
+
+## 17. Laboratory: debug BaoBaB without the Baochip
+
+The root workspace contains portable libraries, not a normal desktop BaoBaB application. cargo run from the root is therefore not the right starting point. Unit tests provide executable entry points.
+
+```sh
+cargo test --locked -p baobab-welcome home_and_hardware_hierarchy -- --nocapture
+cargo test --locked -p baobab-system-core ordered_press_release -- --nocapture
+```
+
+Add --offline before the package option after caching dependencies. Use the Debug CodeLens above each test for graphical debugging.
+
+Lab A: menu. Break inside MenuModel::down. Step into entries(), inspect self.page, then step out. Inspect n and self.selected before and after the modulo assignment. Repeat for select(). Predict the returned MenuAction before stepping. Follow back() and investigate the parent selection assignment described in chapter 2.
+
+Lab B: queue. Open firmware/services/system/input/events.rs and debug ordered_press_release. Break inside sample(). Watch mask, self.previous, self.armed, self.head and self.len. Expected sequence: neutral arms queue (len 0); mask 4 inserts press (len 1); repeated 4 changes nothing; neutral inserts release (len 2). Step into pop() and watch Option::take remove an entry. Debug overflow_discards_pending_and_requires_neutral next; predict the state before each call. A conditional breakpoint on self.len == N can help, though generic constants may not be visible in the debugger.
+
+Lab C: cancellation. Debug cancellation_precedes_new_events. Verify that the cancellation is delivered before the new button event. Explain why this matters to a physical approval gesture. These tests exercise portable logic, not actual GPIO or Xous IPC.
+
+If the debugger stops on the wrong test, check the selected executable and filter. If it never stops, ensure the test really runs (cargo test ... -- --list), the source matches the binary, and debug symbols are present. Default Cargo test builds usually contain debug info; release builds may optimize it away. Do not modify shared profiles without review.
+
+## 18. Terminal debugging with LLDB
+
+You can debug without an editor. Build a test executable without running it:
+
+```sh
+cargo test --locked -p baobab-welcome --lib --no-run
+```
+
+Cargo prints the actual executable path (usually target/debug/deps/baobab_welcome-HASH). Copy that path, not the literal HASH placeholder. Run rust-lldb with it. If the wrapper is unavailable, try lldb with the same executable; Rust-specific formatting may differ.
+
+```text
+(lldb) settings set target.run-args menu::tests::home_and_hardware_hierarchy --exact --nocapture --test-threads=1
+(lldb) breakpoint set --file menu.rs --name down
+(lldb) breakpoint list
+(lldb) run
+(lldb) frame variable
+(lldb) bt
+(lldb) next
+(lldb) step
+(lldb) finish
+(lldb) continue
+(lldb) quit
+```
+
+If the name breakpoint does not resolve, use breakpoint set --file menu.rs --line NUMBER with the actual line of down's executable body. Confirm the exact test name using the executable with --list; zero tests means the filter did not match. frame variable shows locals; bt shows backtrace; thread list lists threads; frame select N changes selected stack frame. LLDB can inspect registers and memory, but do not write memory or call functions on a security-sensitive device merely to experiment.
+
+GDB has similar commands (break, run, next, step, finish, print, backtrace); rust-gdb wraps it with Rust formatting when available. On macOS prefer LLDB rather than spending time configuring GDB signing.
+
+## 19. Compiler errors, panics and logs
+
+A compiler error occurs before execution. Read the first error, its code, primary span and notes. E0425 means unresolved name; E0308 means mismatched types; E0382 often means use after move; E0502 means conflicting borrows. Run rustc --explain E0382 offline. Do not silence errors by cloning everything, adding unsafe, or changing lifetimes arbitrarily. Understand the ownership contract.
+
+```sh
+cargo check --locked --workspace
+cargo clippy --locked --workspace --all-targets
+RUST_BACKTRACE=1 cargo test --locked -p baobab-welcome -- --nocapture
+```
+
+Clippy suggestions are not proof of correctness. RUST_BACKTRACE=full can show more frames on supported host builds. A panic is not the same as Err: a panic may unwind or abort depending on target/profile. A Result is a normal recoverable outcome. Embedded panic reporting depends on runtime support.
+
+Host debugging example: dbg!(&value) prints file, line and Debug representation without moving value; dbg!(value) may move it. println! and eprintln! are useful in std host code; no_std firmware cannot assume they exist. Use the project's log facade on target. log::debug!, info!, warn!, error! express severity; filtering depends on logger configuration. Never log keys, signing material or sensitive user data. Do not add logging inside timing-critical loops or interrupt handlers.
+
+Test failures: assert_eq! reports expected/actual values; run one named test, reproduce, minimize, inspect state, then add a regression test. For intermittent failures, capture inputs, timestamps and state transitions; a debugger may alter scheduling. git bisect can narrow a regression between known good and bad commits in a separate clean worktree; do not bisect by repeatedly flashing unknown firmware.
+
+## 20. Debugging actual Baochip/Xous firmware
+
+A Mac executable and a Baochip RISC-V executable are different architectures. LLDB on the Mac cannot simply launch the target binary. A target debugger needs compatible hardware or a remote stub, access permissions, correct symbols and target support. JTAG is a possible hardware debug interface in general; this guide has not established that the current Baochip board, provisioning state and pinned Xous build permit it. Do not enable debug access, alter boot/fuses, bypass isolation or attach an unverified probe.
+
+Start with existing serial console logs and explicit diagnostics. On the Mac list devices with ls /dev/cu.usbmodem* and connect using tio /dev/cu.usbmodemYOUR_DEVICE (replace with actual path). Ctrl-T then Q exits tio. Save logs, record firmware commit, build hash, board revision and exact reproduction steps. Use existing console commands documented in the Welcome README, not invented commands. Never confuse serial logging with an interactive CPU debugger.
+
+For a freeze, ask: is the process waiting for IPC, a lock, a timer, a hardware BUSY signal, or a reply? Is another process still responding? Capture last completed operation and first missing operation. Instrument only bounded state transitions, preferably outside timing-sensitive paths. For input, distinguish no event, cancellation, invalid reply and transport failure. For display, distinguish RAM rendering, command transfer, BUSY assertion/release and actual pigment change. A logic analyzer or oscilloscope can verify electrical timing where software logs cannot.
+
+Stopping a target can break timing, leave a bus asserted, expire a lease, stall another process or invalidate physical tests. A breakpoint is not neutral observation. Preserve exclusive ownership and cleanup. For future source-level target debugging, first verify manufacturer documentation and exact debug lifecycle, upstream Xous support, symbol files and process address mappings; use a disposable development device only with explicit approval. Do not assume a generic OpenOCD recipe works here.
+
+## 21. Debugging as an audit discipline
+
+Use a ladder: static reading -> host unit test -> debugger -> mock transport -> pinned target build -> bounded physical UAT. Choose the lowest layer that can reproduce the problem. Record hypothesis, expected observation, actual observation, conclusion and next experiment. Change one variable at a time.
+
+Example: a button press does not navigate. First prove MenuModel changes state with a host test. Next prove queue emits correct event and cancellation ordering. Then inspect IPC encoding and decoding. Only then investigate worker sampling and wiring. If a display animation freezes, separate UI scheduling from display controller busy waits and transport failures. A successful IPC acknowledgement is not proof of hardware output.
+
+Exercise: create an audit note for a suspected issue in MenuModel::back without changing firmware. Include a reproducible host test idea, breakpoint location, expected selected index and observed selected index. Distinguish a confirmed behavior from a confirmed requirement violation.
+
+Before boarding, actually run one graphical test debug session with Wi-Fi disabled. If it works, you have a complete offline laboratory. The commands and examples in these chapters were checked against representative repository source and official tooling documentation, but have not been executed on your Mac or on physical Baochip hardware.
