@@ -63,6 +63,33 @@ fn dispatch_input(
     }
 }
 
+// Development-only diagnostic ownership. Identity comes from the Xous
+// message envelope, never from scalar arguments.
+#[derive(Default)]
+struct RawSession {
+    owner: Option<xous::PID>,
+}
+
+impl RawSession {
+    fn begin(&mut self, sender: xous::MessageSender) -> bool {
+        match (self.owner, sender.pid()) {
+            (None, Some(pid)) => {
+                self.owner = Some(pid);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn owns(&self, sender: xous::MessageSender) -> bool {
+        matches!((self.owner, sender.pid()), (Some(owner), Some(pid)) if owner == pid)
+    }
+
+    fn clear(&mut self) {
+        self.owner = None;
+    }
+}
+
 fn main() -> ! {
     log_server::init_wait().expect("log service unavailable");
     let names = xous_names::XousNames::new().expect("names unavailable");
