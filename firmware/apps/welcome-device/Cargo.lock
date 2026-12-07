@@ -73,6 +73,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "baobab-system-api"
+version = "0.1.0"
+
+[[package]]
 name = "baobab-system-core"
 version = "0.1.0"
 dependencies = [
@@ -96,6 +100,7 @@ dependencies = [
  "aes",
  "bao1x-api",
  "bao1x-hal",
+ "baobab-system-api",
  "baobab-system-core",
  "baobab-welcome",
  "blitstr2",
