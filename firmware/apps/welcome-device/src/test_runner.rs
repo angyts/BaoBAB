@@ -4,7 +4,7 @@
 //! owns one test sequence, returns a structured error, and never sends IPC to
 //! the Welcome server itself. The caller owns the single reply to the original
 //! console request.
-use crate::button_matrix::{Button, ButtonMatrix, Debouncer};
+use baobab_system_core::buttons::{Button, Debouncer, ambiguous};
 use crate::{BlitstrGlyphs, WelcomeDisplay};
 use baobab_welcome::display::{Color, Framebuffer, FRAME_BYTES, HEIGHT, WIDTH};
 use baobab_welcome::display_service::DisplayServiceError;
@@ -158,7 +158,7 @@ pub fn run_confirmed_test_menu(
     let mut confirmed = false;
     while timer.elapsed_ms().saturating_sub(started) < 30_000 {
         let raw = matrix.scan_raw(timer);
-        if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1 {
+        if ambiguous(raw) || raw.count_ones() > 1 {
             select_pressed = false;
             debouncer.cancel(timer.elapsed_ms());
         } else if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
