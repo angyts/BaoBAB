@@ -13,8 +13,6 @@ mod gpio_spi;
 mod bio_spi;
 #[path = "../../../drivers/display/display_io.rs"]
 mod display_io;
-#[path = "../../../drivers/buttons/matrix.rs"]
-mod button_matrix;
 mod test_runner;
 mod input_worker;
 mod input_client;
@@ -361,7 +359,7 @@ fn main() -> ! {
                     let action_started_ms = ticktimer.elapsed_ms();
                     observed_buttons |= mask;
                     log::info!("[WELCOME-INPUT] debounced press mask={:03x} observed={:03x} all_nine={}", mask, observed_buttons, released_buttons == 0x1ff);
-                    use button_matrix::Button;
+                    use baobab_system_core::buttons::Button;
                     if screen_index == 10 || screen_index == 11 || screen_index == 12 {
                         let entries: &[&str] = match screen_index {
                             10 => &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"],
@@ -690,7 +688,7 @@ fn main() -> ! {
             CONTROL_BUTTON_RAW => {
                 // Console diagnostics sample the same serialized matrix owner.
                 let raw = button_matrix.scan_raw(&ticktimer);
-                reply_best_effort(message.sender, raw as usize, button_matrix::ButtonMatrix::ambiguous(raw) as usize);
+                reply_best_effort(message.sender, raw as usize, baobab_system_core::buttons::ambiguous(raw) as usize);
             }
             CONTROL_AUDIO_START => {
                 if pending_audio.is_some() {
