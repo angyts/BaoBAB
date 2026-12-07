@@ -11,7 +11,7 @@ use baobab_welcome::display_service::DisplayServiceError;
 use baobab_welcome::epaper::ControllerState;
 use baobab_welcome::system_info::{SystemInfoPage, SystemInfoSnapshot};
 use baobab_welcome::system_info_view::{
-    render_button_test, render_fps_result, render_ghost_pattern, render_panel_smoke_pattern,
+    render_button_test, render_button_test_complete, render_fps_result, render_ghost_pattern, render_panel_smoke_pattern,
     render_system_info, render_test_menu, render_walking_bird,
 };
 use ticktimer::Ticktimer;
@@ -345,9 +345,31 @@ pub fn run_button_test(
     }
     let complete = matrix.diagnostic_completed() == 0x1ff;
     log::info!("[WELCOME-BUTTONS] all nine press/release pairs: {}", if complete { "PASS" } else { "INCONCLUSIVE" });
-    render_system_info(snapshot, page, font, framebuffer);
-    let outcome = display.present_diagnostic_d7(framebuffer)?;
-    log::info!("[WELCOME-BUTTONS] test ended; information page restored with D7: {:?}", outcome);
+    render_button_test_complete(font, framebuffer, complete);
+    display.present_interactive(framebuffer, scratch)?;
+
+    // Require a fresh SELECT press and release after the result screen appears.
+    // The raw-only input worker continues scanning independently of e-paper
+    // refreshes; this local debouncer avoids reusing the last diagnostic key.
+    let confirm_started = timer.elapsed_ms();
+    let mut confirm_debouncer = Debouncer::new();
+    let mut neutral_seen = false;
+    let mut select_pressed = false;
+    while timer.elapsed_ms().saturating_sub(confirm_started) < 30_000 {
+        let raw = matrix.scan_raw(timer);
+        if raw & !0x1ff != 0 || raw.count_ones() > 1 {
+            confirm_debouncer.cancel(timer.elapsed_ms());
+        } else if let Some(stable) = confirm_debouncer.update(raw, timer.elapsed_ms()) {
+            if stable == 0 {
+                if select_pressed { break; }
+                neutral_seen = true;
+            } else if neutral_seen && stable == Button::Select as u16 {
+                select_pressed = true;
+            }
+        }
+        let _ = timer.sleep_ms(10);
+    }
+    log::info!("[WELCOME-BUTTONS] completion screen dismissed by SELECT or 30-second timeout");
     Ok(complete)
 }
 
