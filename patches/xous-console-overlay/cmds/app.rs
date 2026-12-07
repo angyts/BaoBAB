@@ -25,6 +25,8 @@ const CONTROL_INTEGRITY: usize = 18;
 const CONTROL_USB_ECHO: usize = 19;
 const CONTROL_MMU: usize = 20;
 const CONTROL_MMU_FINISH: usize = 21;
+const CONTROL_AUDIO_START: usize = 22;
+const CONTROL_AUDIO_RESULT: usize = 23;
 
 pub struct AppCmd;
 static PCM: std::sync::Mutex<([i16;4000], usize, usize)> = std::sync::Mutex::new(([0;4000],0,0));
@@ -34,6 +36,15 @@ impl AppCmd {
         let xns = XousNames::new()?;
         let cid = xns.request_connection_blocking(WELCOME_CONTROL_SERVER)?;
         match xous::send_message(cid, Message::new_blocking_scalar(opcode, arg1, 0, 0, 0))? {
+            xous::Result::Scalar2(first, second) => Ok((first, second)),
+            _ => Err(xous::Error::InternalError),
+        }
+    }
+
+    fn request2(opcode: usize, arg1: usize, arg2: usize) -> Result<(usize, usize), xous::Error> {
+        let xns = XousNames::new()?;
+        let cid = xns.request_connection_blocking(WELCOME_CONTROL_SERVER)?;
+        match xous::send_message(cid, Message::new_blocking_scalar(opcode, arg1, arg2, 0, 0))? {
             xous::Result::Scalar2(first, second) => Ok((first, second)),
             _ => Err(xous::Error::InternalError),
         }
@@ -128,6 +139,19 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                     write!(ret, "usage: app test usb <hex-u32>").unwrap();
                 }
             }
+            ("test", "audio") => {
+                let (request_id, timeout_ms) = Self::request(CONTROL_AUDIO_START, 0)?;
+                if request_id == 0 { write!(ret, "audio test busy; an earlier request is still pending").unwrap(); }
+                else { write!(ret, "client birdsong requested id={}; keep browser companion connected and confirm playback there (timeout={}ms)", request_id, timeout_ms).unwrap(); }
+            }
+            ("audio-result", request_id) => {
+                let id = request_id.parse::<u32>().ok();
+                let status = match tokens.next().unwrap_or("") { "PASS" => Some(1), "FAIL" => Some(2), "INCONCLUSIVE" => Some(3), _ => None };
+                if let (Some(id), Some(status)) = (id, status) {
+                    let (accepted, _) = Self::request2(CONTROL_AUDIO_RESULT, id as usize, status)?;
+                    write!(ret, "client audio result id={} accepted={}", id, accepted == 1).unwrap();
+                } else { write!(ret, "usage: app audio-result <request-id> PASS|FAIL|INCONCLUSIVE").unwrap(); }
+            }
             ("test", "integrity") => {
                 let (pass, packed) = Self::request(CONTROL_INTEGRITY, 0)?;
                 write!(ret, "integrity: pass={} fail={} unavailable={}", pass, packed & 0xff, (packed >> 8) & 0xff).unwrap();
@@ -194,7 +218,7 @@ impl<'a> ShellCmdApi<'a> for AppCmd {
                 let (state, result) = Self::request(CONTROL_ANIMATION_TEST, 0)?;
                 write!(ret, "animation benchmark returned {}; result={}", Self::state_name(state), result).unwrap();
             }
-            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test integrity|mmu|usb <hex-u32>|menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation]").unwrap(); }
+            _ => { write!(ret, "app [list] [status welcome] [start welcome] [page next|prev] [sleep display] [clean display] [test audio|integrity|mmu|usb <hex-u32>|menu|display|bio|gpio|ff|fast|ghost|ram|buttons|animation] [audio-result <id> PASS|FAIL|INCONCLUSIVE]").unwrap(); }
         }
         Ok(Some(ret))
     }
