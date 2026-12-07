@@ -39,6 +39,32 @@ impl InputClient {
         }
     }
 
+    pub fn scan_raw(&self, _timer: &ticktimer::Ticktimer) -> u16 {
+        match self.request(api::OP_INPUT_SCAN_RAW) {
+            Some(value) if value <= 0x3ff => value as u16,
+            _ => 0x200,
+        }
+    }
+
+    pub fn reset(&self) {
+        let _ = self.request(api::OP_INPUT_RESET);
+    }
+
+    pub fn diagnostic_completed(&self) -> u16 {
+        match self.request(api::OP_INPUT_DIAGNOSTIC_COMPLETED) {
+            Some(value) if value <= 0x1ff => value as u16,
+            _ => 0,
+        }
+    }
+
+    pub fn raw_only(&self) -> Option<RawInputGuard<'_>> {
+        if self.request(api::OP_INPUT_RAW_BEGIN) == Some(0) {
+            Some(RawInputGuard { client: self })
+        } else {
+            None
+        }
+    }
+
     fn request(&self, op: usize) -> Option<usize> {
         match xous::try_send_message(
             self.cid,
@@ -47,5 +73,15 @@ impl InputClient {
             Ok(xous::Result::Scalar2(status, value)) if status == api::STATUS_OK => Some(value),
             _ => None,
         }
+    }
+}
+
+pub struct RawInputGuard<'a> {
+    client: &'a InputClient,
+}
+
+impl Drop for RawInputGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.client.request(api::OP_INPUT_RAW_END);
     }
 }
