@@ -353,7 +353,7 @@ pub fn run_button_test(
     // refreshes; this local debouncer avoids reusing the last diagnostic key.
     let confirm_started = timer.elapsed_ms();
     let mut confirm_debouncer = Debouncer::new();
-    let mut neutral_seen = false;
+    let mut neutral_seen = matrix.scan_raw(timer) == 0;
     let mut select_pressed = false;
     while timer.elapsed_ms().saturating_sub(confirm_started) < 30_000 {
         let raw = matrix.scan_raw(timer);
