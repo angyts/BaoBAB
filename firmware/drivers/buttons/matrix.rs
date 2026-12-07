@@ -5,8 +5,6 @@ use bao1x_api::{IoSetup, IoGpio, IoxDir, IoxDriveStrength, IoxEnable, IoxFunctio
 use ticktimer::Ticktimer;
 const ROWS: [(IoxPort,u8);2] = [(IoxPort::PB,5),(IoxPort::PB,1)];
 const COLS: [(IoxPort,u8);5] = [(IoxPort::PC,12),(IoxPort::PC,9),(IoxPort::PC,7),(IoxPort::PC,1),(IoxPort::PB,14)];
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
-#[repr(u16)]
 pub use baobab_system_core::buttons::{
     Button,
     BUTTONS,

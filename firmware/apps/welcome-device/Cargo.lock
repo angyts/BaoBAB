@@ -96,6 +96,7 @@ dependencies = [
  "aes",
  "bao1x-api",
  "bao1x-hal",
+ "baobab-system-core",
  "baobab-welcome",
  "blitstr2",
  "hmac",
