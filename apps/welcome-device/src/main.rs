@@ -360,6 +360,11 @@ fn main() -> ! {
                         }
                         render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
+                    } else if (1..=3).contains(&screen_index) && (mask == Button::Right as u16 || mask == Button::Down as u16 || mask == Button::Up as u16) {
+                        screen_index = if mask == Button::Up as u16 { if screen_index == 1 { 3 } else { screen_index - 1 } } else { if screen_index == 3 { 1 } else { screen_index + 1 } };
+                        current_page = match screen_index { 1 => SystemInfoPage::Device, 2 => SystemInfoPage::Software, _ => SystemInfoPage::MemoryAndProvenance };
+                        render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
                     } else if screen_index == 9 && (mask == Button::Select as u16 || mask == Button::Right as u16) {
                         screen_index = 14;
                         menu_selection = 0;
