@@ -68,6 +68,7 @@ fn dispatch_input(
 #[derive(Default)]
 struct RawSession {
     owner: Option<xous::PID>,
+    last_activity_ms: u64,
 }
 
 impl RawSession {
@@ -85,8 +86,21 @@ impl RawSession {
         matches!((self.owner, sender.pid()), (Some(owner), Some(pid)) if owner == pid)
     }
 
+    // Inactivity lease; the receive loop must check this even when idle.
+    const LEASE_MS: u64 = 5_000;
+
+    fn touch(&mut self, now_ms: u64) {
+        self.last_activity_ms = now_ms;
+    }
+
+    fn expired(&self, now_ms: u64) -> bool {
+        self.owner.is_some()
+            && now_ms.saturating_sub(self.last_activity_ms) >= Self::LEASE_MS
+    }
+
     fn clear(&mut self) {
         self.owner = None;
+        self.last_activity_ms = 0;
     }
 }
 
