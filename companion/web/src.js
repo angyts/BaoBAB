@@ -1,4 +1,4 @@
-import { createApp, ref, onBeforeUnmount } from 'vue';
+import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
 
