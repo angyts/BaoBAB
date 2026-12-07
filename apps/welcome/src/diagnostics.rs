@@ -6,7 +6,7 @@
 
 pub const MAX_TEST_RECORDS: usize = 56;
 pub const REPORT_SCHEMA_VERSION: u16 = 1;
-pub const TEST_INVENTORY: [TestId; 52] = [
+pub const TEST_INVENTORY: [TestId; 53] = [
             TestId::CpuArithmetic, TestId::SchedulerIpc, TestId::SramScratch,
             TestId::RramReadOnly, TestId::TrngAvailability, TestId::TrngHealthStatus,
             TestId::CryptoHashKat, TestId::CryptoHmacKat, TestId::CryptoAesKat,
@@ -22,7 +22,7 @@ pub const TEST_INVENTORY: [TestId; 52] = [
             TestId::UsbPermissionRevocation, TestId::I2cDevicePresence,
             TestId::TrngBoundedOutput, TestId::CryptoSha256Kat, TestId::CryptoHmacSha256Kat,
             TestId::CryptoEd25519Kat, TestId::CryptoModularArithmeticKat,
-            TestId::SceDma, TestId::SoftwareSha256, TestId::SoftwareHmac, TestId::SoftwareAes, TestId::SoftwareKeccak, TestId::SoftwareSecp256k1,
+            TestId::SceDma, TestId::SoftwareSha256, TestId::SoftwareHmac, TestId::SoftwareAes, TestId::SoftwareKeccak, TestId::SoftwareSecp256k1, TestId::ClientAudio,
         ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +81,8 @@ pub enum TestId {
     SoftwareAes = 50,
     SoftwareKeccak = 51,
     SoftwareSecp256k1 = 52,
+    /// Browser-hosted audio confirmed by the user; not native speaker qualification.
+    ClientAudio = 53,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
