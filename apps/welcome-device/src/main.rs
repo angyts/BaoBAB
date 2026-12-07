@@ -360,6 +360,24 @@ fn main() -> ! {
                         }
                         render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
+                    } else if screen_index == 9 && (mask == Button::Select as u16 || mask == Button::Right as u16) {
+                        screen_index = 14;
+                        menu_selection = 0;
+                        render_result_detail(&report, menu_selection, &font, &mut framebuffer);
+                        pending_public_frame = true;
+                    } else if screen_index == 14 {
+                        if mask == Button::Left as u16 {
+                            screen_index = 9;
+                            render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                        } else {
+                            let n = report.len();
+                            if n != 0 {
+                                if mask == Button::Up as u16 { menu_selection = (menu_selection + n - 1) % n; }
+                                else if mask == Button::Down as u16 || mask == Button::Right as u16 { menu_selection = (menu_selection + 1) % n; }
+                            }
+                            render_result_detail(&report, menu_selection, &font, &mut framebuffer);
+                        }
+                        pending_public_frame = true;
                     } else if mask == Button::Left as u16 {
                         screen_index = match screen_index { 1..=3 => 11, 4..=7 | 13 => 12, _ => 10 };
                         menu_selection = 0;
@@ -1034,4 +1052,27 @@ fn render_navigation_screen(
         9 => render_diagnostic_results(font, frame, counts),
         _ => render_diagnostic_stage(font, frame, screen),
     }
+}
+
+fn render_result_detail(
+    report: &baobab_welcome::diagnostics::DiagnosticReport,
+    index: usize, font: &BlitstrGlyphs, frame: &mut Framebuffer,
+) {
+    use baobab_welcome::system_info_view::{draw_text, TextStyle};
+    use baobab_welcome::display::Color;
+    frame.clear(Color::White);
+    draw_text(frame, font, 5, 3, "Diagnostic detail", TextStyle::Friendly, 1);
+    frame.fill_rect(5, 19, 240, 1, Color::Black);
+    if let Some(record) = report.records().nth(index) {
+        let name = format!("{:?}", record.id);
+        // Split long identifiers at character boundaries (Debug enum names are ASCII).
+        let split = name.len().min(24);
+        draw_text(frame, font, 5, 23, &name[..split], TextStyle::Friendly, 1);
+        draw_text(frame, font, 5, 37, &name[split..], TextStyle::Friendly, 1);
+        draw_text(frame, font, 5, 51, &format!("{:?}", record.status), TextStyle::Monospace, 1);
+        draw_text(frame, font, 5, 65, &format!("{:?}", record.evidence), TextStyle::Friendly, 1);
+        draw_text(frame, font, 5, 79, &format!("{} ms / err {}", record.duration_ms, record.error_code), TextStyle::Monospace, 1);
+        draw_text(frame, font, 5, 93, &format!("{}/{}  tries {}", index+1, report.len(), record.attempts), TextStyle::Monospace, 1);
+    }
+    draw_text(frame, font, 5, 108, "UP/DN  LEFT:BACK", TextStyle::Monospace, 1);
 }
