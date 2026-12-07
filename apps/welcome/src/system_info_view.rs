@@ -699,3 +699,30 @@ pub fn render_motion_progress<F: GlyphSource>(font: &F, frame: &mut Framebuffer,
     frame.fill_rect(5,101,240 * i32::from(step.min(40)) / 40,3,Color::Black);
     draw_text(frame,font,5,108,"SAMPLING: PLEASE WAIT",TextStyle::Monospace,1);
 }
+
+pub fn render_audio_menu<F: GlyphSource>(font: &F, frame: &mut Framebuffer) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Birdsong",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,35,"Connect the browser companion.",TextStyle::Friendly,1);
+    draw_text(frame,font,5,53,"Press SELECT to play computer audio.",TextStyle::Friendly,1);
+    draw_text(frame,font,5,75,"This does not test a native speaker.",TextStyle::Friendly,1);
+    draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
+}
+
+pub fn render_audio_waiting<F: GlyphSource>(font: &F, frame: &mut Framebuffer, message: &str) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Birdsong",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,40,"Browser playback requested.",TextStyle::Friendly,1);
+    draw_text(frame,font,5,60,message,TextStyle::Friendly,1);
+    draw_text(frame,font,5,108,"WAITING FOR CONFIRMATION",TextStyle::Monospace,1);
+}
+
+pub fn render_audio_result<F: GlyphSource>(font: &F, frame: &mut Framebuffer, message: &str) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Birdsong result",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,48,message,TextStyle::Friendly,1);
+    draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
+}
