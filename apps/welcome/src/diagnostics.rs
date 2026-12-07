@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(short, [0xa5; 8]);
         let mut buf = [0u8; 7 + MAX_TEST_RECORDS * 12];
         assert_eq!(report.encode_results(&mut buf), Some(7 + 53 * 12));
-        assert_eq!(&buf[..7], b"BBRP\x01\x00\x34");
+        assert_eq!(&buf[..7], b"BBRP\x01\x00\x35");
         assert_eq!(buf[8], TestStatus::NotRun as u8);
     }
 
