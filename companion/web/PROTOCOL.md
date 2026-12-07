@@ -36,7 +36,7 @@ Request IDs are 1–32 ASCII letters, digits, underscore or hyphen. Only one aud
 
 ## Required device-side work before end-to-end use
 
-The Vue client and parser are implemented, but this protocol is not yet wired into the running firmware/console:
+The Vue client parser is implemented, but this protocol is not yet wired into the running firmware/console:
 1. Welcome firmware must emit the HELLO response and AUDIO_PLAY event when the explicit Birdsong diagnostic starts.
 2. The serial console command dispatcher must recognize the AUDIO_RESULT response and forward the bounded result to the Welcome control service. Ordinary unknown console commands cannot safely be assumed to route to the Welcome app.
 3. Welcome must validate the request ID, accept one response for the outstanding request only, enforce a timeout, and record PASS/FAIL/INCONCLUSIVE with HumanConfirmed evidence.
