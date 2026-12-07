@@ -313,6 +313,7 @@ fn main() -> ! {
                 let elapsed = ticktimer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32;
                 if report.finish(TestId::ClientAudio, TestStatus::Inconclusive, EvidenceKind::None, elapsed, 1).is_ok() {
                     log::warn!("[WELCOME-AUDIO] client audio request {} timed out; recorded INCONCLUSIVE", request_id);
+                    log::info!("BAOBAB/1 EVENT AUDIO_EXPIRED {}", request_id);
                     report_counts = report.counts();
                 }
                 pending_audio = None;
