@@ -8,6 +8,25 @@ use baobab_system_api as api;
 mod button_matrix;
 mod input_worker;
 
+// Input requests use the discovery protocol version and reserved zero arguments.
+// An absent worker must never be reported as a successful physical sample.
+fn dispatch_input(
+    op: usize,
+    version: usize,
+    reserved: [usize; 3],
+    worker: Option<&input_worker::InputWorker>,
+    timer: &ticktimer::Ticktimer,
+) -> (usize, usize) {
+    if version != api::VERSION || reserved != [0; 3] {
+        return (api::STATUS_INVALID, 0);
+    }
+    match (op, worker) {
+        (api::OP_INPUT_SCAN_RAW, Some(input)) =>
+            (api::STATUS_OK, input.scan_raw(timer) as usize),
+        _ => (api::STATUS_UNSUPPORTED, 0),
+    }
+}
+
 fn main() -> ! {
     log_server::init_wait().expect("log service unavailable");
     let names = xous_names::XousNames::new().expect("names unavailable");
