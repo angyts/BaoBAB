@@ -324,7 +324,7 @@ pub fn run_button_test(
     page: SystemInfoPage,
     matrix: &crate::input_worker::InputWorker,
     timer: &Ticktimer,
-) -> Result<(), DisplayServiceError> {
+) -> Result<bool, DisplayServiceError> {
     let _raw_input = matrix.raw_only();
     ensure_ready(display, framebuffer, scratch)?;
     log::warn!("[WELCOME-BUTTONS] bounded 60-second matrix test; persistent completed-key indicators");
@@ -385,7 +385,7 @@ pub fn run_button_test(
     render_system_info(snapshot, page, font, framebuffer);
     let outcome = display.present_diagnostic_d7(framebuffer)?;
     log::info!("[WELCOME-BUTTONS] test ended; information page restored with D7: {:?}", outcome);
-    Ok(())
+    Ok(complete)
 }
 
 pub fn run_ghost_test(
