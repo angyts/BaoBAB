@@ -130,7 +130,7 @@ pub fn render_system_info<F: GlyphSource>(
         SystemInfoPage::Software => "2/3",
         SystemInfoPage::MemoryAndProvenance => "3/3",
     };
-    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "LEFT: BACK", TextStyle::Monospace, 1);
+    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "UP:PREV DN/RT:NEXT LT:BACK", TextStyle::Monospace, 1);
     glyph_count += draw_text(
         frame,
         font,
@@ -405,7 +405,7 @@ pub fn render_diagnostic_results<F: GlyphSource>(font: &F, frame: &mut Framebuff
         draw_text(frame,font,col+91,y,decimal_u32(*value as u32,&mut digits),TextStyle::Monospace,1);
     }
     draw_hline(frame,103,5,245,Color::Black);
-    draw_text(frame,font,5,106,"LEFT: HOME",TextStyle::Monospace,1);
+    draw_text(frame,font,5,106,"OK:DETAILS LEFT:HOME",TextStyle::Monospace,1);
 }
 
 pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
