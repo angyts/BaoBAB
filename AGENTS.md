@@ -19,3 +19,11 @@ Read [engineering guidelines](docs/ENGINEERING_GUIDELINES.md), [lessons learned]
 
 ## Historical evidence
 [Archived agent notes](docs/research/AGENT_HISTORY.md) preserve prior instructions and candidate hashes verbatim; some statements are superseded. Consult current source and dated UAT records for actual status.
+
+## Agent execution recovery
+
+- If an approved implementation repeatedly produces acknowledgements or plans without actual tool calls, edits or commits, treat this as an execution stall. Do not repeat the same response or request approval already granted.
+- Break the remaining work into micro-steps: one small source edit or file per commit where practical. Read the exact current source, execute the smallest useful change, verify the tool result and report the actual commit hash. Keep intermediate changes compilable where possible; explicitly prohibit flashing incomplete ownership cutovers.
+- If a tool rejects a request, inspect its arguments and retry a corrected operation when safe. If progress still stalls, request explicit human intervention with the exact pending edit, command, missing evidence or error. Do not invent a technical blocker or claim work was performed.
+- Record completed micro-steps and the next actionable step in HANDOFF.md while a migration is ongoing. Use owner-provided compiler results to resume work; distinguish compilation from physical qualification.
+- Observed 2026-12-07: the input-service migration repeatedly stalled during larger coordinated requests, then progressed through small single-file commits and owner build feedback. The underlying cause was not established. Use this recovery pattern rather than abandoning an approved architecture or repeatedly restating the plan.
