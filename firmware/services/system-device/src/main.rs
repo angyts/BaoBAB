@@ -16,14 +16,30 @@ fn dispatch_input(
     reserved: [usize; 3],
     worker: Option<&input_worker::InputWorker>,
     timer: &ticktimer::Ticktimer,
+    sender: xous::MessageSender,
+    session: &mut RawSession,
 ) -> (usize, usize) {
     if version != api::VERSION || reserved != [0; 3] {
         return (api::STATUS_INVALID, 0);
     }
+    if sender.pid().is_none() {
+        return (api::STATUS_INVALID, 0);
+    }
+    let now = timer.elapsed_ms();
+    if session.expired(now) {
+        if let Some(input) = worker { input.end_raw(); }
+        session.clear();
+    }
+    if session.owner.is_some() && !session.owns(sender) {
+        return (api::STATUS_INVALID, 0);
+    }
     match (op, worker) {
         (api::OP_INPUT_SCAN_RAW, Some(input)) =>
-            (api::STATUS_OK, input.scan_raw(timer) as usize),
-        (api::OP_INPUT_NEXT, Some(input)) => {
+            {
+                if session.owns(sender) { session.touch(now); }
+                (api::STATUS_OK, input.scan_raw(timer) as usize)
+            },
+        (api::OP_INPUT_NEXT, Some(input)) if session.owner.is_none() => {
             use baobab_system_core::input_events::InputDelivery;
             // Scalar2(status, value): low byte is event kind, upper bits
             // contain the button mask. Cancellation never carries a mask.
@@ -43,22 +59,25 @@ fn dispatch_input(
             };
             (api::STATUS_OK, value)
         }
-        (api::OP_INPUT_RESET, Some(input)) => {
+        (api::OP_INPUT_RESET, Some(input)) if session.owner.is_none() => {
             input.reset();
             (api::STATUS_OK, 0)
         }
-        // These handlers remain inactive until sender ownership and
-        // abandoned-session cleanup are enforced by the receive loop.
         (api::OP_INPUT_RAW_BEGIN, Some(input)) => {
+            if !session.begin(sender) { return (api::STATUS_INVALID, 0); }
             input.begin_raw();
+            session.touch(now);
             (api::STATUS_OK, 0)
         }
-        (api::OP_INPUT_RAW_END, Some(input)) => {
+        (api::OP_INPUT_RAW_END, Some(input)) if session.owns(sender) => {
             input.end_raw();
+            session.clear();
             (api::STATUS_OK, 0)
         }
-        (api::OP_INPUT_DIAGNOSTIC_COMPLETED, Some(input)) =>
-            (api::STATUS_OK, input.diagnostic_completed() as usize),
+        (api::OP_INPUT_DIAGNOSTIC_COMPLETED, Some(input)) if session.owns(sender) => {
+            session.touch(now);
+            (api::STATUS_OK, input.diagnostic_completed() as usize)
+        }
         _ => (api::STATUS_UNSUPPORTED, 0),
     }
 }
