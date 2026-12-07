@@ -71,7 +71,7 @@ createApp({
 
     async function sendLine(line) {
       if (!writer || !connected.value) throw new Error('Serial device is not connected');
-      await writer.write(new TextEncoder().encode(line + '\\r'));
+      await writer.write(new TextEncoder().encode(line + '\r'));
     }
 
     async function handleLine(line) {
@@ -79,24 +79,24 @@ createApp({
       if (!event) return;
       if (event.type === 'hello') {
         protocolVersion.value = event.version;
-        append('\\n[companion] protocol ' + event.version + ' ready\\n');
+        append('\n[companion] protocol ' + event.version + ' ready\n');
       } else if (event.type === 'audio-play') {
         if (activeAudioId) {
-          append('\\n[companion] ignored overlapping audio request\\n');
+          append('\n[companion] ignored overlapping audio request\n');
           return;
         }
         activeAudioId = event.id;
         audioPrompt.value = 'BaoBaB requested the client birdsong test.';
         audioResult.value = '';
         audioState.value = 'playing';
-        append('\\n[companion] playing synthesized birdsong for request ' + event.id + '\\n');
+        append('\n[companion] playing synthesized birdsong for request ' + event.id + '\n');
         try {
           await playBirdsong();
           audioState.value = 'confirm';
         } catch (error) {
           audioState.value = 'error';
           audioPrompt.value = String(error);
-          append('\\n[audio] ' + error + '\\n');
+          append('\n[audio] ' + error + '\n');
         }
       }
     }
@@ -110,7 +110,7 @@ createApp({
       reader = port.readable.getReader();
       connected.value = true;
       audioState.value = 'idle';
-      append('\\n[serial] connected\\n');
+      append('\n[serial] connected\n');
       await sendLine('BAOBAB/1 HELLO');
       reading = (async () => {
         try {
@@ -121,15 +121,15 @@ createApp({
             append(chunk);
             lineBuffer += chunk;
             let index;
-            while ((index = lineBuffer.indexOf('\\n')) >= 0) {
-              const line = lineBuffer.slice(0, index).replace(/\\r$/, '');
+            while ((index = lineBuffer.indexOf('\n')) >= 0) {
+              const line = lineBuffer.slice(0, index).replace(/\r$/, '');
               lineBuffer = lineBuffer.slice(index + 1);
               await handleLine(line);
             }
             if (lineBuffer.length > 4096) lineBuffer = lineBuffer.slice(-2048);
           }
         } catch (error) {
-          append('\\n[serial] ' + error + '\\n');
+          append('\n[serial] ' + error + '\n');
         } finally {
           connected.value = false;
           activeAudioId = null;
@@ -145,7 +145,7 @@ createApp({
       await sendLine(line);
       audioResult.value = status;
       audioState.value = 'complete';
-      append('\\n[companion] ' + line + '\\n');
+      append('\n[companion] ' + line + '\n');
       activeAudioId = null;
     }
 
@@ -159,7 +159,7 @@ createApp({
       writer?.releaseLock();
       await port?.close();
       port = reader = writer = null;
-      append('\\n[serial] disconnected\\n');
+      append('\n[serial] disconnected\n');
     }
 
     async function submit() {
@@ -178,7 +178,7 @@ createApp({
     }
 
     async function safe(fn) {
-      try { await fn(); } catch (error) { append('\\n[error] ' + error + '\\n'); }
+      try { await fn(); } catch (error) { append('\n[error] ' + error + '\n'); }
     }
 
     onBeforeUnmount(() => {
