@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-APP_DIR="$ROOT/apps/welcome-device"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+APP_DIR="$ROOT/firmware/apps/welcome-device"
 XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-clean}"
 EXPECTED_XOUS_REV="bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 TARGET="riscv32imac-unknown-xous-elf"
@@ -43,7 +43,7 @@ rm -f "$CANDIDATE_DIR/apps.uf2" \
 printf 'Build started for BaoBAB %s; no flashable apps.uf2 until successful completion.\\n' \
     "$(git -C "$ROOT" rev-parse HEAD)" > "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
 
-OVERLAY_SCRIPT="$ROOT/patches/xous-console-overlay/apply.py"
+OVERLAY_SCRIPT="$ROOT/firmware/patches/xous-console-overlay/apply.py"
 if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
     echo "Missing source-controlled console overlay: $OVERLAY_SCRIPT" >&2
     exit 1
@@ -212,9 +212,9 @@ fi
     echo "Welcome feature: debug-boot"
     echo "Detached apps: dabao-console, baobab-welcome-device"
     echo "Packaging: xous-create-detached-app + xous-sign-image"
-    echo "Console overlay: BaoBAB patches/xous-console-overlay/apply.py"
+    echo "Console overlay: BaoBAB firmware/patches/xous-console-overlay/apply.py"
     echo "Console commands: app, epaper, buttons, haptic"
-    echo "Console overlay source: $ROOT/patches/xous-console-overlay"
+    echo "Console overlay source: $ROOT/firmware/patches/xous-console-overlay"
 } > "$APP_DIR/candidate-BUILD-INFO.txt"
 
 echo
