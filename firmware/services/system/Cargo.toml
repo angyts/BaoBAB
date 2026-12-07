@@ -1,0 +1,16 @@
+[package]
+name = "baobab-system-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+log = { version = "0.4", default-features = false, optional = true }
+zeroize = { version = "1.9", default-features = false }
+
+[features]
+default = []
+debug-boot = ["dep:log"]

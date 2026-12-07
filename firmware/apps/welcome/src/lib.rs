@@ -6,20 +6,13 @@
 #[cfg(test)]
 extern crate std;
 
-#[path = "../../../drivers/display/framebuffer.rs"]
-pub mod display;
-#[path = "../../../drivers/display/controller.rs"]
-pub mod epaper;
-#[path = "../../../services/system/display/service.rs"]
-pub mod display_service;
-#[path = "../../../services/system/display/schedule.rs"]
-pub mod display_schedule;
-#[path = "../../../drivers/display/softspi.rs"]
-pub mod softspi;
-#[path = "../../../services/system/permissions/pin_lease.rs"]
-pub mod pin_lease;
-#[path = "../../../services/system/input/events.rs"]
-pub mod input_events;
+pub use baobab_system_core::display;
+pub use baobab_system_core::epaper;
+pub use baobab_system_core::display_service;
+pub use baobab_system_core::display_schedule;
+pub use baobab_system_core::softspi;
+pub use baobab_system_core::pin_lease;
+pub use baobab_system_core::input_events;
 pub mod diagnostics;
 pub mod silicon_smoke;
 pub mod system_info;

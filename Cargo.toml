@@ -1,4 +1,4 @@
 [workspace]
-members = ["firmware/apps/welcome"]
+members = ["firmware/apps/welcome", "firmware/services/system"]
 exclude = ["firmware/apps/welcome-device"]
 resolver = "2"

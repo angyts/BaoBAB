@@ -64,7 +64,7 @@ echo "Xous:   $ACTUAL_XOUS_REV"
 echo "=== Run portable Welcome host tests ==="
 (
     cd "$ROOT"
-    cargo test -p baobab-welcome
+    cargo test -p baobab-welcome -p baobab-system-core
 )
 
 echo "=== Install the pinned Xous compiler toolkit ==="
