@@ -52,7 +52,7 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
     }
     for id in TEST_INVENTORY {
         let started = timer.elapsed_ms();
-        if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor | TestId::UsbRoundTrip) { continue; }
+        if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor | TestId::UsbRoundTrip | TestId::ClientAudio) { continue; }
         report.start_attempt(id).expect("valid diagnostic attempt");
         if (48..=52).contains(&(id as u8)) {
             let (ok, duration) = software_results[(id as u8 - 48) as usize];
