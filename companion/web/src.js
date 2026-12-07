@@ -80,6 +80,13 @@ createApp({
       if (event.type === 'hello') {
         protocolVersion.value = event.version;
         append('\n[companion] protocol ' + event.version + ' ready\n');
+      } else if (event.type === 'audio-expired') {
+        if (activeAudioId === event.id) {
+          activeAudioId = null;
+          audioState.value = 'error';
+          audioPrompt.value = 'The device audio request expired. Start the test again.';
+          append('\\n[companion] audio request ' + event.id + ' expired\\n');
+        }
       } else if (event.type === 'audio-play') {
         if (activeAudioId) {
           append('\n[companion] ignored overlapping audio request\n');
