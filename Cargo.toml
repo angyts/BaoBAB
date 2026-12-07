@@ -1,4 +1,4 @@
 [workspace]
-members = ["apps/welcome"]
+members = ["apps/welcome", "crates/crypto-api"]
 exclude = ["apps/welcome-device"]
 resolver = "2"
