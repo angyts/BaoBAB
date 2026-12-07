@@ -26,6 +26,7 @@ OVERLAY_FILES = [
     ("cmds/epaper.rs", "src/cmds/epaper.rs"),
     ("cmds/buttons.rs", "src/cmds/buttons.rs"),
     ("../../services/system/input/buttons.rs", "src/cmds/buttons/driver.rs"),
+    ("../../api/system/src/protocol.rs", "src/cmds/buttons/protocol.rs"),
     ("cmds/haptic.rs", "src/cmds/haptic.rs"),
     ("../../drivers/haptic/drv2605l.rs", "src/cmds/haptic_api.rs"),
 ]
@@ -48,6 +49,7 @@ EXPECTED_STATUS = {
     "apps-dabao/dabao-console/src/cmds/epaper.rs",
     "apps-dabao/dabao-console/src/cmds/buttons.rs",
     "apps-dabao/dabao-console/src/cmds/buttons/driver.rs",
+    "apps-dabao/dabao-console/src/cmds/buttons/protocol.rs",
     "apps-dabao/dabao-console/src/cmds/haptic.rs",
     "apps-dabao/dabao-console/src/cmds/haptic_api.rs",
 }
@@ -57,7 +59,7 @@ def git(*args):
     return subprocess.check_output(["git", "-C", str(XOUS), *args], text=True).strip()
 
 
-def verify_status():
+def verify_status(allow_missing_protocol=False):
     lines = git("status", "--porcelain", "--untracked-files=all").splitlines()
     actual = set()
     for line in lines:
@@ -69,6 +71,8 @@ def verify_status():
         actual.add(path)
     unexpected = actual - EXPECTED_STATUS
     missing = EXPECTED_STATUS - actual
+    if allow_missing_protocol:
+        missing.discard("apps-dabao/dabao-console/src/cmds/buttons/protocol.rs")
     if unexpected or missing:
         raise SystemExit(
             "Xous checkout has unexpected overlay state.\n"
@@ -107,7 +111,7 @@ def apply_overlay():
         # Existing overlay installations are upgradeable only when the Xous
         # worktree contains exactly the expected BaoBAB-managed paths.
         # Unknown changes are preserved and cause a hard stop.
-        verify_status()
+        verify_status(allow_missing_protocol=True)
 
         manifest = MANIFEST.read_text()
         old_default = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
@@ -129,6 +133,11 @@ def apply_overlay():
                 continue
             relative_target = str(Path("apps-dabao/dabao-console") / target)
             previous_blob = git("hash-object", relative_target) if destination.exists() else ""
+            if target == "src/cmds/buttons/protocol.rs" and not destination.exists():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(HERE / source, destination)
+                print(f"Installed BaoBAB overlay file: {target}")
+                continue
             if previous_blob not in UPGRADEABLE_OVERLAY_BLOBS.get(target, set()):
                 raise SystemExit(
                     f"Refusing to overwrite unexpected overlay file: {target} "
