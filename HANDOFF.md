@@ -28,3 +28,54 @@ Not completed: runtime ownership transfer. System executable only handles discov
 
 ### Roadblock / limitations
 No demonstrated compiler failure blocked the migration. The assistant stopped before implementing the coordinated IPC changes, citing uncertainty about pinned Xous sender identity and lack of local target compilation. Sender authorization API still needs source verification; no evidence of a platform limitation preventing the refactor. The owner has a working target build environment. Do not repeat planning or request architecture approval; implement existing behavior migration and use build feedback. Build command already runs host tests: bash firmware/apps/welcome-device/build-clean.sh.
+
+## Atomic implementation checklist (resume here)
+
+Each numbered item is deliberately small. Commit coherent changes on main; do not activate a second hardware owner. Keep preparatory changes inert until the corresponding client/server cutover. No new features, signer, wiring or waveform changes.
+
+### Input
+- [ ] Reserve input IPC opcode constants 0x100–0x105 and CAP_INPUT bit 0 in firmware/api/system/src/lib.rs; leave advertised CAPABILITIES zero until implemented.
+- [ ] Define and test scalar reply encoding for no event, press, release, cancellation and overflow; reject malformed masks and versions.
+- [ ] Inspect pinned Xous revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 for blocking scalar calls, sender PID and name-service readiness.
+- [ ] Add system-device dependencies using exact Welcome pins: bao1x-api, bao1x-hal if required, ticktimer, system-core.
+- [ ] Expose portable Button enum, masks and ambiguity predicate without importing physical scanner into clients.
+- [ ] Move input_worker.rs from welcome-device/src to system-device/src; change input_events import to system-core; retain 1ms settling, 20ms debounce, 10ms poll, queue size 32, 100ms stale limit.
+- [ ] Add canonical matrix module to system-device; instantiate worker only at coordinated cutover.
+- [ ] Implement scan_raw, next, reset, raw begin/end and diagnostic_completed IPC handlers.
+- [ ] Bind raw diagnostic session to verified sender identity; bounded lease and cleanup on failed reply/abandonment; require neutral after reset.
+- [ ] Implement Welcome client with same public methods and RAII guard; invalid scan 0x200, cancellation on failed event, zero on failed diagnostic completion.
+- [ ] Switch Welcome to client and remove physical matrix import; ensure readiness before polling.
+- [ ] Audit console matrix commands and route through system or existing Welcome workflow without a second scanner.
+- [ ] Advertise CAP_INPUT only after handler and worker readiness; build and verify nine-button diagnostics, ambiguity, overflow, stale samples and cancellation.
+
+### Display
+- [ ] Read EPAPER_HANDOFF.md, EPAPER_RUST_API.md, BIO_Epaper_SPI.md and relevant UAT evidence.
+- [ ] Inventory all display constructors, state, calls and diagnostics in Welcome main.rs/test_runner.rs and console overlay.
+- [ ] Verify pinned Xous memory-message API, length/alignment and ownership rules.
+- [ ] Define bounded frame IPC for canonical 4000-byte plane; retain 122x250 native, 16-byte stride, MSB-first white padding.
+- [ ] Move physical display owner, GPIO/BIO adapters and existing display service/schedule state into system-device; retain canonical driver files.
+- [ ] Implement normal present, interactive update, status, sleep and backend selection IPC.
+- [ ] Implement existing RAM readback, animation, ghosting and secure-clean diagnostic operations; preserve failure and cleanup results.
+- [ ] Replace Welcome physical calls with IPC; retain font, menu and framebuffer composition locally.
+- [ ] Preserve GPIO boot default, explicit experimental BIO, 180s F7 cooldown, five partials, BUSY checks, FC regional sequence, timestamps across switches and sleep/power behavior.
+- [ ] Remove competing display owners and advertise capability only after readiness; build and physical UAT.
+
+### Remaining peripherals and console
+- [ ] Inventory haptic and motion constructors and existing diagnostic operations.
+- [ ] Move haptic ownership to system-device; expose existing bounded operations and cleanup via IPC.
+- [ ] Move motion ownership to system-device; expose existing readings and diagnostics via IPC.
+- [ ] Route Welcome and console calls to those services; remove competing instances.
+- [ ] Preserve browser audio protocol; do not implement native audio. Keep process-local silicon diagnostics where required.
+- [ ] Audit console overlay commands, responses and installer verification; preserve local Xous modifications.
+- [ ] Remove Welcome private hardware dependencies only after equivalent paths exist; retain portable rendering and host-testable logic.
+
+### Integration and completion
+- [ ] Audit old apps/drivers/patches/component-tests/hardware paths, agents.py, MISTAKES_MADE.md and relocated docs; distinguish historical evidence.
+- [ ] Update manifests, lockfiles, build script and CI as needed; preserve pinned Xous and three independent processes.
+- [ ] Update README and SYSTEM_SERVICES.md to actual implemented ownership and IPC, not intended architecture.
+- [ ] Run bash firmware/apps/welcome-device/build-clean.sh (already runs host tests); check companion tests and CI.
+- [ ] Verify apps.uf2 process inventory, hashes, addresses, ABI and rollback; no boot0/boot1/fuse changes or unverified flash.
+- [ ] Physical UAT: navigation, all nine buttons, diagnostic cancellation, display normal/interactive/diagnostic/backend/sleep, haptic, motion, browser audio and console compatibility; record actual observations.
+- [ ] Delete HANDOFF.md only after all gates pass. No production security claim.
+
+For owner build feedback: git pull --rebase origin main, then bash firmware/apps/welcome-device/build-clean.sh. Do not request redundant host tests. No force push.
