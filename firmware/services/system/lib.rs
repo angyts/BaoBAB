@@ -17,3 +17,6 @@ pub mod softspi;
 pub mod pin_lease;
 #[path = "input/events.rs"]
 pub mod input_events;
+
+#[path = "input/buttons.rs"]
+pub mod buttons;
