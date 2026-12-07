@@ -1,10 +1,10 @@
-# Shared board drivers
+# Board drivers
 
-These modules are the canonical Xous hardware adapters for the current blue V1.5 BaoBAB assembly. Welcome imports them directly during the migration. They are not yet standalone services or a security boundary.
+Canonical Xous hardware adapters, grouped by component. Still compiled into Welcome; not independent services yet.
 
-- `button_matrix.rs`: fixed nine-contact matrix, row settling, debounce and ambiguity detection.
-- `gpio_spi.rs`: qualified GPIO display baseline.
-- `bio_spi.rs`: opt-in experimental display transport.
-- `display_io.rs`: transport selection.
+- display/: GPIO and BIO SPI transports and transport selection.
+- buttons/matrix.rs: nine-contact matrix.
+- motion/mpu6050.rs: motion adapter.
+- bio/diagnostics.rs: BIO diagnostics.
 
-Do not instantiate competing owners. Future applications must consume input events and display requests through trusted services, not import hardware adapters directly. HAL-enforced ownership, foreground authorization and crash recovery remain required before security applications use these services. Preserve the existing refresh policy and physical qualification evidence. See `docs/design/TRUSTED_DISPLAY_SERVICE_ARCHITECTURE.md` and `docs/design/HAL_DISPLAY_WORKER_IMPLEMENTATION.md`.
+Portable controller/framebuffer and service logic remain in the Welcome core pending the next extraction. Haptic overlay remains unchanged. Do not instantiate competing owners. See [system services architecture](../../docs/architecture/SYSTEM_SERVICES.md).

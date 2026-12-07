@@ -7,20 +7,20 @@
 //! Information and explicitly confirmed diagnostics through the GPIO-backed
 //! PC2 SoftSPI transport. No diagnostic tests are run automatically.
 
-#[path = "../../../drivers/gpio_spi.rs"]
+#[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
-#[path = "../../../drivers/bio_spi.rs"]
+#[path = "../../../drivers/display/bio_spi.rs"]
 mod bio_spi;
-#[path = "../../../drivers/display_io.rs"]
+#[path = "../../../drivers/display/display_io.rs"]
 mod display_io;
-#[path = "../../../drivers/button_matrix.rs"]
+#[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 mod test_runner;
 mod input_worker;
 mod integrity;
-#[path = "../../../drivers/bio_diagnostic.rs"]
+#[path = "../../../drivers/bio/diagnostics.rs"]
 mod bio_diagnostic;
-#[path = "../../../drivers/motion.rs"]
+#[path = "../../../drivers/motion/mpu6050.rs"]
 mod motion;
 #[path = "../../../patches/xous-console-overlay/cmds/haptic_api.rs"]
 mod haptic_api;
