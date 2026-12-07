@@ -398,8 +398,8 @@ fn main() -> ! {
                             menu_selection *= 64;
                             render_result_detail(&report, menu_selection, &font, &mut framebuffer);
                         } else {
-                            if mask == Button::Up as u16 { menu_selection = (menu_selection + 5) % 6; }
-                            if mask == Button::Down as u16 { menu_selection = (menu_selection + 1) % 6; }
+                            if mask == Button::Up as u16 { menu_selection = (menu_selection + 6) % 7; }
+                            if mask == Button::Down as u16 { menu_selection = (menu_selection + 1) % 7; }
                             render_result_groups(&font, &mut framebuffer, menu_selection);
                         }
                         pending_public_frame = true;
@@ -1198,13 +1198,14 @@ fn record_button_result<E>(report: &mut baobab_welcome::diagnostics::DiagnosticR
     }
 }
 
-const RESULT_GROUPS: [&str; 6] = ["Physical peripherals", "CPU / memory / TRNG", "Software crypto", "Hardware crypto", "BIO / DMA", "Security / firmware"];
+const RESULT_GROUPS: [&str; 7] = ["Physical peripherals", "CPU / memory / TRNG", "Software crypto", "Hardware crypto", "BIO / DMA", "Security / firmware", "Client companion"];
 fn render_result_groups(font: &BlitstrGlyphs, frame: &mut Framebuffer, selection: usize) {
     baobab_welcome::system_info_view::render_navigation_menu(font, frame, "Result categories", &RESULT_GROUPS, selection);
 }
 fn result_group(id: baobab_welcome::diagnostics::TestId) -> usize {
     use baobab_welcome::diagnostics::TestId::*;
     match id {
+        ClientAudio => 6,
         CpuArithmetic | SchedulerIpc | SramScratch | CpuControlFlow | SramWalkingBits | RramReadOnly | TrngAvailability | TrngHealthStatus | TrngBoundedOutput => 1,
         SoftwareSha256 | SoftwareHmac | SoftwareAes | SoftwareKeccak | SoftwareSecp256k1 => 2,
         CryptoHashKat | CryptoHmacKat | CryptoAesKat | CryptoPublicKeyKat | CryptoSha256Kat | CryptoHmacSha256Kat | CryptoEd25519Kat | CryptoModularArithmeticKat => 3,
