@@ -8,6 +8,7 @@ on:
       - "firmware/apps/welcome-device/**"
       - "firmware/drivers/**"
       - "firmware/services/**"
+      - "firmware/api/**"
       - "firmware/patches/xous-console-overlay/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
@@ -17,6 +18,7 @@ on:
       - "firmware/apps/welcome-device/**"
       - "firmware/drivers/**"
       - "firmware/services/**"
+      - "firmware/api/**"
       - "firmware/patches/xous-console-overlay/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
@@ -32,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run portable Welcome tests
-        run: cargo test -p baobab-welcome -p baobab-system-core
+        run: cargo test -p baobab-welcome -p baobab-system-core -p baobab-system-api
 
   xous-device:
     needs: host-tests
@@ -80,6 +82,7 @@ jobs:
         with:
           name: baobab-welcome-device-${{ github.sha }}
           path: |
+            firmware/services/system-device/target/riscv32imac-unknown-xous-elf/release/baobab-system
             firmware/apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
             firmware/apps/welcome-device/candidate/loader.uf2
             firmware/apps/welcome-device/candidate/xous.uf2

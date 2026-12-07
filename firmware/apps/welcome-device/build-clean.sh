@@ -8,6 +8,8 @@ EXPECTED_XOUS_REV="bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 TARGET="riscv32imac-unknown-xous-elf"
 XOUS_RELEASE_DIR="$XOUS_CORE_DIR/target/$TARGET/release"
 ELF="$APP_DIR/target/$TARGET/release/baobab-welcome-device"
+SYSTEM_DIR="$ROOT/firmware/services/system-device"
+SYSTEM_ELF="$SYSTEM_DIR/target/$TARGET/release/baobab-system"
 CANDIDATE_DIR="$APP_DIR/candidate"
 KNOWN_GOOD_BACKUP="${KNOWN_GOOD_BACKUP:-$HOME/Documents/Code/firmware-backups/xous-epaper-v5}"
 
@@ -64,7 +66,7 @@ echo "Xous:   $ACTUAL_XOUS_REV"
 echo "=== Run portable Welcome host tests ==="
 (
     cd "$ROOT"
-    cargo test -p baobab-welcome -p baobab-system-core
+    cargo test -p baobab-welcome -p baobab-system-core -p baobab-system-api
 )
 
 echo "=== Install the pinned Xous compiler toolkit ==="
@@ -72,6 +74,13 @@ echo "=== Install the pinned Xous compiler toolkit ==="
     cd "$XOUS_CORE_DIR"
     cargo xtask install-toolkit
 )
+
+echo "=== Build independent system discovery ELF ==="
+(
+    cd "$SYSTEM_DIR"
+    cargo build --release --target "$TARGET"
+)
+test -f "$SYSTEM_ELF"
 
 echo "=== Build Welcome ELF with verbose boot checkpoints ==="
 (
@@ -139,10 +148,12 @@ PROCESS_INVENTORY="$APP_DIR/candidate-process-inventory.txt"
         "$APP_PRESIGN" \
         --inif "$CONSOLE_ELF" \
         --inif "$ELF" \
+        --inif "$SYSTEM_ELF" \
         --detached-offset 0x260000 | tee "$PROCESS_INVENTORY"
 
     grep -F "PID 1: dabao-console" "$PROCESS_INVENTORY" >/dev/null
     grep -F "PID 2: baobab-welcome-device" "$PROCESS_INVENTORY" >/dev/null
+    grep -F "PID 3: baobab-system" "$PROCESS_INVENTORY" >/dev/null
 
     cargo run --package xous-tools --bin xous-sign-image -- \
         --kernel-image "$APP_PRESIGN" \
@@ -181,6 +192,10 @@ if ! grep -F "baobab-welcome-device" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: baobab-welcome-device marker missing from combined apps.uf2" >&2
     exit 1
 fi
+if ! grep -F "[BAOBAB-SYSTEM]" "$MARKER_FILE" >/dev/null; then
+    echo "ERROR: system service marker missing" >&2
+    exit 1
+fi
 if ! grep -F "[WELCOME-INPUT]" "$MARKER_FILE" >/dev/null; then
     echo "ERROR: current Welcome input implementation marker missing from combined apps.uf2" >&2
     exit 1
@@ -193,7 +208,7 @@ grep -E "dabao-console|baobab-welcome-device" "$MARKER_FILE" | sort -u
 
 (
     cd "$APP_DIR"
-    shasum -a 256 "$ELF" candidate/loader.uf2 candidate/xous.uf2 candidate/apps.uf2 > candidate-SHA256SUMS.txt
+    shasum -a 256 "$ELF" "$SYSTEM_ELF" candidate/loader.uf2 candidate/xous.uf2 candidate/apps.uf2 > candidate-SHA256SUMS.txt
     shasum -a 256 -c candidate-SHA256SUMS.txt
 )
 
@@ -210,7 +225,7 @@ fi
     echo "BaoBAB commit: $(git -C "$ROOT" rev-parse HEAD)"
     echo "Xous commit: $ACTUAL_XOUS_REV"
     echo "Welcome feature: debug-boot"
-    echo "Detached apps: dabao-console, baobab-welcome-device"
+    echo "Detached apps: dabao-console, baobab-welcome-device, baobab-system"
     echo "Packaging: xous-create-detached-app + xous-sign-image"
     echo "Console overlay: BaoBAB firmware/patches/xous-console-overlay/apply.py"
     echo "Console commands: app, epaper, buttons, haptic"

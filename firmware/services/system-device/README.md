@@ -1,3 +1,3 @@
 # Resident system executable
 
-Discovery-only migration stage. No peripheral ownership or authorization is granted yet. Not packaged into the default image until target build and integration are verified. Welcome remains the existing owner.
+Discovery-only migration stage. Packaged as a third detached process alongside console and Welcome. No peripheral ownership or authorization is granted yet. Welcome remains the existing owner. Build and physical boot verification required.
