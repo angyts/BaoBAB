@@ -22,7 +22,7 @@ mod integrity;
 mod bio_diagnostic;
 #[path = "../../../drivers/motion/mpu6050.rs"]
 mod motion;
-#[path = "../../../patches/xous-console-overlay/cmds/haptic_api.rs"]
+#[path = "../../../drivers/haptic/drv2605l.rs"]
 mod haptic_api;
 
 use baobab_welcome::display::{Framebuffer, FRAME_BYTES};

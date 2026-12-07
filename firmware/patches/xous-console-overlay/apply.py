@@ -27,7 +27,7 @@ OVERLAY_FILES = [
     ("cmds/buttons.rs", "src/cmds/buttons.rs"),
     ("cmds/buttons/driver.rs", "src/cmds/buttons/driver.rs"),
     ("cmds/haptic.rs", "src/cmds/haptic.rs"),
-    ("cmds/haptic_api.rs", "src/cmds/haptic_api.rs"),
+    ("../../drivers/haptic/drv2605l.rs", "src/cmds/haptic_api.rs"),
 ]
 
 # The only supported in-place upgrade is the immediately previous

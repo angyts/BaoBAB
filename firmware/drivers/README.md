@@ -1,10 +1,11 @@
 # Board drivers
 
-Canonical Xous hardware adapters, grouped by component. Still compiled into Welcome; not independent services yet.
+Canonical component implementations. Still compiled into Welcome or copied into the upstream diagnostic console; not independent services yet.
 
-- display/: GPIO and BIO SPI transports and transport selection.
+- display/: framebuffer, controller, portable SoftSPI, GPIO/BIO transports and selection.
 - buttons/matrix.rs: nine-contact matrix.
+- haptic/drv2605l.rs: shared DRV2605L transport and diagnostics; overlay copies this canonical file.
 - motion/mpu6050.rs: motion adapter.
 - bio/diagnostics.rs: BIO diagnostics.
 
-Portable controller/framebuffer and service logic remain in the Welcome core pending the next extraction. Haptic overlay remains unchanged. Do not instantiate competing owners. See [system services architecture](../../docs/architecture/SYSTEM_SERVICES.md).
+Display scheduling, ownership and service orchestration remain in Welcome pending extraction. Do not instantiate competing owners. See [system services architecture](../../docs/architecture/SYSTEM_SERVICES.md).
