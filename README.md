@@ -1,7 +1,5 @@
 # BaoBAB 🐾
 
-** For agents [read this](/AGENTS.md)
-
 **The hardware wallet that argues with you before you lose your crypto.**
 
 BaoBAB is an experimental, open-source, simulation-first defensive Ethereum signing device for the [Baochip-1x / Dabao](https://baochip.github.io/baochip-1x/) running Xous.
@@ -9,6 +7,15 @@ BaoBAB is an experimental, open-source, simulation-first defensive Ethereum sign
 **Status:** Planning / early prototype. No security claims or working hardware integration are implied by this repository.  
 **Hackathon target:** December 15, 2026.  
 **Initial signing network:** Sepolia only, disposable testnet keys. **Do not use with real funds.**
+
+## Prelude
+
+**For agents [read this](/AGENTS.md)
+
+### Related repos
+
+- angyts/getting-started-baochip
+-
 
 ## The idea
 
