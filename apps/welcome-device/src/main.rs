@@ -389,9 +389,11 @@ fn main() -> ! {
                     } else if mask == Button::Select as u16 && screen_index == 13 && visible_screen_index == 13 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         if let Some(active) = display.as_mut() {
-                            if let Err(error) = test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer) {
-                                last_error_code = display_error_code(error);
-                            }
+                            let started = ticktimer.elapsed_ms();
+                            let result = test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer);
+                            record_button_result(&mut report, &result, ticktimer.elapsed_ms().saturating_sub(started));
+                            report_counts = report.counts();
+                            if let Err(error) = result { last_error_code = display_error_code(error); }
                         }
                         button_matrix.reset();
                         screen_index = 12;
@@ -741,11 +743,15 @@ fn main() -> ! {
                 if let Err(error) = ensure_display(&mut display) {
                     last_error_code = transport_error_code(error);
                 } else {
-                    match test_runner::run_button_test(
+                    let started = ticktimer.elapsed_ms();
+                    let result = test_runner::run_button_test(
                         display.as_mut().unwrap(), &mut framebuffer, &mut scratch,
                         &font, &snapshot, current_page, &button_matrix, &ticktimer,
-                    ) {
-                        Ok(()) => last_error_code = 0,
+                    );
+                    record_button_result(&mut report, &result, ticktimer.elapsed_ms().saturating_sub(started));
+                    report_counts = report.counts();
+                    match result {
+                        Ok(_) => last_error_code = 0,
                         Err(error) => {
                             last_error_code = display_error_code(error);
                             log::error!("[WELCOME-BUTTONS] test failed: {:?}", error);
@@ -1075,4 +1081,12 @@ fn render_result_detail(
         draw_text(frame, font, 5, 93, &format!("{}/{}  tries {}", index+1, report.len(), record.attempts), TextStyle::Monospace, 1);
     }
     draw_text(frame, font, 5, 108, "UP/DN  LEFT:BACK", TextStyle::Monospace, 1);
+}
+
+fn record_button_result<E>(report: &mut baobab_welcome::diagnostics::DiagnosticReport, result: &Result<bool,E>, elapsed: u64) {
+    use baobab_welcome::diagnostics::{TestId, TestStatus, EvidenceKind};
+    let (status, code) = match result { Ok(true) => (TestStatus::Pass, 0), Ok(false) => (TestStatus::Inconclusive, 0), Err(_) => (TestStatus::Fail, 1) };
+    if report.start_attempt(TestId::Buttons).is_ok() {
+        let _ = report.finish(TestId::Buttons, status, EvidenceKind::HardwareReadback, elapsed.min(u32::MAX as u64) as u32, code);
+    }
 }
