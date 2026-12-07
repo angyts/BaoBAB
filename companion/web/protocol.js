@@ -1,10 +1,20 @@
 // Small, versioned line protocol. Log prefixes may precede the marker.
 export function parseCompanionLine(line) {
   const text = String(line);
-  let match = text.match(/BAOBAB\\/1 HELLO OK(?:\\s+([0-9.]+))?/);
-  if (match) return { type: 'hello', version: match[1] || '1' };
-  match = text.match(/BAOBAB\\/1 EVENT AUDIO_PLAY ([A-Za-z0-9_-]{1,32}) birdsong/);
-  if (match) return { type: 'audio-play', id: match[1] };
+  const helloMarker = 'BAOBAB/1 HELLO OK';
+  const helloAt = text.indexOf(helloMarker);
+  if (helloAt >= 0) {
+    const version = text.slice(helloAt + helloMarker.length).trim().split(' ')[0] || '1';
+    return { type: 'hello', version };
+  }
+  const audioMarker = 'BAOBAB/1 EVENT AUDIO_PLAY ';
+  const audioAt = text.indexOf(audioMarker);
+  if (audioAt >= 0) {
+    const fields = text.slice(audioAt + audioMarker.length).trim().split(' ');
+    if (/^[A-Za-z0-9_-]{1,32}$/.test(fields[0] || '') && fields[1] === 'birdsong') {
+      return { type: 'audio-play', id: fields[0] };
+    }
+  }
   return null;
 }
 
