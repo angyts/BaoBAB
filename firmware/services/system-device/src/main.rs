@@ -3,7 +3,7 @@
 
 use baobab_system_api as api;
 
-// Compile the relocated input implementation without acquiring GPIO ownership.
+// Canonical physical input driver owned by the resident system process.
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 mod input_worker;
@@ -127,9 +127,9 @@ fn main() -> ! {
     log_server::init_wait().expect("log service unavailable");
     let names = xous_names::XousNames::new().expect("names unavailable");
     let sid = names.register_name(api::SERVER_NAME, None).expect("system endpoint unavailable");
-    log::info!("[BAOBAB-SYSTEM] discovery ready; no peripheral ownership");
+    log::info!("[BAOBAB-SYSTEM] discovery endpoint registered; initializing input owner");
     let timer = ticktimer::Ticktimer::new().expect("system ticktimer unavailable");
-    let worker: Option<input_worker::InputWorker> = None;
+    let worker = Some(input_worker::InputWorker::start());
     let mut session = RawSession::default();
     loop {
         if session.expired(timer.elapsed_ms()) {
