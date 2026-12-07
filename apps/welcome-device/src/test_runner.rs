@@ -141,6 +141,8 @@ pub fn run_confirmed_test_menu(
     framebuffer: &mut Framebuffer,
     scratch: &mut [u8],
     font: &BlitstrGlyphs,
+    snapshot: &SystemInfoSnapshot<'_>,
+    page: SystemInfoPage,
     matrix: &crate::input_worker::InputWorker,
     timer: &Ticktimer,
 ) -> Result<TestMenuOutcome, DisplayServiceError> {
