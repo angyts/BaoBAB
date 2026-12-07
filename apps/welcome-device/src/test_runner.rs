@@ -327,19 +327,19 @@ pub fn run_button_test(
 ) -> Result<(), DisplayServiceError> {
     let _raw_input = matrix.raw_only();
     ensure_ready(display, framebuffer, scratch)?;
-    log::warn!("[WELCOME-BUTTONS] bounded 30-second matrix test; no more than four live display updates");
+    log::warn!("[WELCOME-BUTTONS] bounded 60-second matrix test; persistent completed-key indicators");
     let mut debouncer = Debouncer::new();
     render_button_test(font, framebuffer, 0, false);
     display.present_diagnostic_d7(framebuffer)?;
     let started = timer.elapsed_ms();
-    let mut rendered_updates = 1u8;
+    let mut completed_mask = 0u16;
     let mut last_rendered = 0u16;
     let mut ambiguous_seen = false;
     let mut observed = baobab_welcome::Welcome::new();
     let mut previous = 0u16;
     let mut armed = false;
     debouncer.cancel(timer.elapsed_ms());
-    while timer.elapsed_ms().saturating_sub(started) < 30_000 {
+    while timer.elapsed_ms().saturating_sub(started) < 60_000 {
         let raw = matrix.scan_raw(timer);
         let ambiguous = ButtonMatrix::ambiguous(raw);
         if ambiguous && !ambiguous_seen {
@@ -348,6 +348,7 @@ pub fn run_button_test(
             armed = false;
             previous = 0;
             observed = baobab_welcome::Welcome::new();
+            completed_mask = 0;
             debouncer.cancel(timer.elapsed_ms());
         }
         if !ambiguous {
@@ -361,17 +362,15 @@ pub fn run_button_test(
                         let bit = 1u16 << id;
                         if (previous ^ stable) & bit != 0 {
                             observed.button(id, stable & bit != 0);
+                            if previous & bit != 0 && stable & bit == 0 { completed_mask |= bit; }
                         }
                     }
                 }
                 previous = stable;
-                last_rendered = stable;
-                if rendered_updates < 4 {
-                    render_button_test(font, framebuffer, stable, false);
-                    if let Err(error) = display.present(framebuffer, scratch) {
-                        return Err(error);
-                    }
-                    rendered_updates += 1;
+                if completed_mask != last_rendered {
+                    render_button_test(font, framebuffer, completed_mask, false);
+                    display.present_interactive(framebuffer, scratch)?;
+                    last_rendered = completed_mask;
                 }
                 if observed.buttons_complete() { break; }
             }
