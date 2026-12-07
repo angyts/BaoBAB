@@ -85,7 +85,7 @@ createApp({
           activeAudioId = null;
           audioState.value = 'error';
           audioPrompt.value = 'The device audio request expired. Start the test again.';
-          append('\\n[companion] audio request ' + event.id + ' expired\\n');
+          append('\n[companion] audio request ' + event.id + ' expired\n');
         }
       } else if (event.type === 'audio-play') {
         if (activeAudioId) {
@@ -104,6 +104,8 @@ createApp({
           audioState.value = 'error';
           audioPrompt.value = String(error);
           append('\n[audio] ' + error + '\n');
+          if (connected.value) await sendLine(formatAudioResult(event.id, 'INCONCLUSIVE')).catch(() => {});
+          activeAudioId = null;
         }
       }
     }
