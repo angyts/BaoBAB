@@ -1,5 +1,6 @@
 import { createApp, ref, computed, onBeforeUnmount } from 'vue';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
+import './style.css';
 
 createApp({
   setup() {
