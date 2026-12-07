@@ -8,10 +8,16 @@ export function parseCompanionLine(line) {
     return { type: 'hello', version };
   }
   const audioMarker = 'BAOBAB/1 EVENT AUDIO_PLAY ';
+  const expiredMarker = 'BAOBAB/1 EVENT AUDIO_EXPIRED ';
+  const expiredAt = text.indexOf(expiredMarker);
+  if (expiredAt >= 0) {
+    const id = text.slice(expiredAt + expiredMarker.length).trim().split(' ')[0];
+    if (/^[0-9]{1,10}$/.test(id || '')) return { type: 'audio-expired', id };
+  }
   const audioAt = text.indexOf(audioMarker);
   if (audioAt >= 0) {
     const fields = text.slice(audioAt + audioMarker.length).trim().split(' ');
-    if (/^[A-Za-z0-9_-]{1,32}$/.test(fields[0] || '') && fields[1] === 'birdsong') {
+    if (/^[0-9]{1,10}$/.test(fields[0] || '') && fields[1] === 'birdsong') {
       return { type: 'audio-play', id: fields[0] };
     }
   }
@@ -19,7 +25,7 @@ export function parseCompanionLine(line) {
 }
 
 export function formatAudioResult(id, status) {
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new TypeError('Invalid audio request ID');
+  if (!/^[0-9]{1,10}$/.test(id)) throw new TypeError('Invalid audio request ID');
   if (!['PASS', 'FAIL', 'INCONCLUSIVE'].includes(status)) throw new TypeError('Invalid audio result');
   return `app audio-result ${id} ${status}`;
 }
