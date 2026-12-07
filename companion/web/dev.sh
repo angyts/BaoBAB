@@ -28,7 +28,7 @@ fi
 case "$ACTION" in
   dev|install|update|test|build) ;;
   *)
-    echo "Usage: bash dev.sh [dev|install|test|build]" >&2
+    echo "Usage: bash dev.sh [dev|install|update|test|build]" >&2
     exit 2
     ;;
 esac
