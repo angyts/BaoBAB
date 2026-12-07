@@ -9,6 +9,7 @@ name = "baobab-welcome-device"
 path = "src/main.rs"
 
 [dependencies]
+baobab-system-api = { path = "../../api/system" }
 baobab-welcome = { path = "../welcome" }
 baobab-system-core = { path = "../../services/system" }
 
