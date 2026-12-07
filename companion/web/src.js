@@ -1,33 +1,221 @@
-import {createApp, ref} from 'vue/dist/vue.esm-bundler.js';
+import { createApp, ref, computed, onBeforeUnmount } from 'vue';
+import { parseCompanionLine, formatAudioResult } from './protocol.js';
+
 createApp({
- setup(){
- const connected=ref(false), log=ref(''), command=ref(''), busy=ref(false), output=ref('browser'), audioUrl=ref('');
- let port, reader, writer, reading, waiter;
- function append(s){log.value=(log.value+s).slice(-100000);}
- async function connect(){
- if(!navigator.serial) throw Error('Use desktop Chrome or Edge on localhost');
- port=await navigator.serial.requestPort(); await port.open({baudRate:1000000});
- writer=port.writable.getWriter(); reader=port.readable.getReader(); connected.value=true;
- reading=(async()=>{const decoder=new TextDecoder();let tail='';
- try{while(true){const {value,done}=await reader.read();if(done)break;const s=decoder.decode(value,{stream:true});append(s);tail+=s;let i;while((i=tail.indexOf('\n'))>=0){const line=tail.slice(0,i).trim();tail=tail.slice(i+1);if(waiter && line.includes(waiter.token)){waiter.resolve();}}tail=tail.slice(-2048);}}catch(e){append(String(e));}finally{connected.value=false;waiter?.reject(Error('Disconnected'));}})();
- }
- async function disconnect(){connected.value=false;waiter?.reject(Error('Disconnected'));await reader?.cancel();await reading;reader?.releaseLock();writer?.releaseLock();await port?.close();port=reader=writer=null;}
- async function send(s){if(!connected.value)throw Error('Not connected');await writer.write(new TextEncoder().encode(s+'\r'));}
- async function request(s,token){let timeout;try{const ack=new Promise((resolve,reject)=>{waiter={token,resolve,reject};timeout=setTimeout(()=>reject(Error('ACK timeout')),3000);});await Promise.all([send(s),ack]);}finally{clearTimeout(timeout);waiter=null;}}
- async function upload(event){
- const file=event.target.files[0];if(!file||busy.value)return;
- if(output.value==='browser'){if(audioUrl.value)URL.revokeObjectURL(audioUrl.value);audioUrl.value=URL.createObjectURL(file);append('\nBrowser audio selected; device speaker not tested.\n');return;}
- if(!connected.value){append('\nConnect device first.\n');return;}
- busy.value=true;let ctx;
- try{if(file.size>2_000_000)throw Error('File too large');ctx=new AudioContext();const decoded=await ctx.decodeAudioData(await file.arrayBuffer());const count=Math.min(4000,Math.floor(decoded.duration*16000));if(!count)throw Error('Empty audio');
- const offline=new OfflineAudioContext(1,count,16000);const source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start();const pcm=(await offline.startRendering()).getChannelData(0);
- await request('app pcm begin '+count,'BBPCM BEGIN OK');
- for(let i=0;i<count;i+=16){const samples=Array.from(pcm.subarray(i,i+16),v=>(Math.round(Math.max(-1,Math.min(1,v))*512)&65535).toString(16).padStart(4,'0')).join('');await request('app pcm data '+i+' '+samples,'BBPCM DATA OK '+i);}
- await request('app pcm end','BBPCM END OK');append('\nTransfer verified; playback not enabled.\n');
- }catch(e){append('\n'+e+'\n');if(connected.value)await send('app pcm abort').catch(()=>{});}finally{await ctx?.close();busy.value=false;event.target.value='';}}
- function save(){const url=URL.createObjectURL(new Blob([log.value],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='baobab.log';a.click();URL.revokeObjectURL(url);}
- async function safe(fn){try{await fn();}catch(e){append('\n'+e+'\n');}}
- return {connected,log,command,busy,output,audioUrl,connect:()=>safe(connect),disconnect:()=>safe(disconnect),submit:()=>safe(async()=>{if(!busy.value)await send(command.value);}),upload,save};
- },
- template:`<main style="max-width:800px;margin:2rem auto;font:16px system-ui"><h1>BaoBAB lab</h1><button @click="connect" :disabled="connected">Connect</button> <button @click="disconnect" :disabled="!connected">Disconnect</button><p>{{connected?'Connected':'Disconnected'}}</p><h2>Debug</h2><pre style="height:300px;overflow:auto;background:#eee;padding:12px;white-space:pre-wrap">{{log}}</pre><form @submit.prevent="submit"><input v-model="command" :disabled="busy"><button :disabled="!connected||busy">Send</button></form><button @click="save">Export logs</button><h2>Audio</h2><label>Output <select v-model="output" :disabled="busy"><option value="browser">Browser (fallback)</option><option value="device">BaoBAB (experimental transfer only)</option></select></label><p v-if="output===\'device\'">First 250 ms, mono 16 kHz, conservative amplitude. Transfer only.</p><input type="file" accept="audio/*" @change="upload" :disabled="busy||(output===\'device\'&&!connected)"><audio v-if="output===\'browser\'&&audioUrl" :src="audioUrl" controls></audio></main>`
+  setup() {
+    const connected = ref(false);
+    const log = ref('');
+    const command = ref('');
+    const busy = ref(false);
+    const audioState = ref('idle');
+    const audioPrompt = ref('');
+    const audioResult = ref('');
+    const protocolVersion = ref('not negotiated');
+    const browserSupported = 'serial' in navigator;
+    let port, reader, writer, reading, audioContext, activeAudioId = null;
+    let decoder = new TextDecoder();
+    let lineBuffer = '';
+
+    function append(value) {
+      log.value = (log.value + value).slice(-100000);
+    }
+
+    async function unlockAudio() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('Web Audio is unavailable in this browser');
+      if (!audioContext) audioContext = new AudioContextClass();
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      // A silent, short buffer unlocks audio after the explicit Connect gesture.
+      const buffer = audioContext.createBuffer(1, 1, audioContext.sampleRate);
+      const source = audioContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audioContext.destination);
+      source.start();
+    }
+
+    function playBirdsong() {
+      if (!audioContext || audioContext.state !== 'running') throw new Error('Audio is not unlocked; disconnect and reconnect, then allow audio');
+      const now = audioContext.currentTime;
+      const master = audioContext.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.18, now + 0.04);
+      master.gain.setValueAtTime(0.18, now + 3.3);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
+      master.connect(audioContext.destination);
+
+      // Original synthesized bird-call sequence. No external service or media fetch.
+      const chirps = [
+        [0.12, 1850, 2750, 0.15], [0.42, 2450, 1750, 0.12],
+        [0.82, 2100, 3100, 0.17], [1.18, 2850, 2200, 0.12],
+        [1.72, 1650, 2500, 0.18], [2.08, 2500, 3300, 0.12],
+        [2.52, 2250, 1650, 0.16], [2.92, 1900, 2850, 0.18]
+      ];
+      for (const [offset, startHz, endHz, duration] of chirps) {
+        const osc = audioContext.createOscillator();
+        const env = audioContext.createGain();
+        const start = now + offset;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startHz, start);
+        osc.frequency.exponentialRampToValueAtTime(endHz, start + duration);
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.exponentialRampToValueAtTime(0.65, start + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc.connect(env);
+        env.connect(master);
+        osc.start(start);
+        osc.stop(start + duration + 0.02);
+      }
+      return new Promise(resolve => setTimeout(resolve, 3900));
+    }
+
+    async function sendLine(line) {
+      if (!writer || !connected.value) throw new Error('Serial device is not connected');
+      await writer.write(new TextEncoder().encode(line + '\\r'));
+    }
+
+    async function handleLine(line) {
+      const event = parseCompanionLine(line);
+      if (!event) return;
+      if (event.type === 'hello') {
+        protocolVersion.value = event.version;
+        append('\\n[companion] protocol ' + event.version + ' ready\\n');
+      } else if (event.type === 'audio-play') {
+        if (activeAudioId) {
+          append('\\n[companion] ignored overlapping audio request\\n');
+          return;
+        }
+        activeAudioId = event.id;
+        audioPrompt.value = 'BaoBaB requested the client birdsong test.';
+        audioResult.value = '';
+        audioState.value = 'playing';
+        append('\\n[companion] playing synthesized birdsong for request ' + event.id + '\\n');
+        try {
+          await playBirdsong();
+          audioState.value = 'confirm';
+        } catch (error) {
+          audioState.value = 'error';
+          audioPrompt.value = String(error);
+          append('\\n[audio] ' + error + '\\n');
+        }
+      }
+    }
+
+    async function connect() {
+      if (!browserSupported) throw new Error('Web Serial requires desktop Chrome or Edge on localhost/HTTPS');
+      await unlockAudio();
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 1000000 });
+      writer = port.writable.getWriter();
+      reader = port.readable.getReader();
+      connected.value = true;
+      audioState.value = 'idle';
+      append('\\n[serial] connected\\n');
+      await sendLine('BAOBAB/1 HELLO');
+      reading = (async () => {
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            append(chunk);
+            lineBuffer += chunk;
+            let index;
+            while ((index = lineBuffer.indexOf('\\n')) >= 0) {
+              const line = lineBuffer.slice(0, index).replace(/\\r$/, '');
+              lineBuffer = lineBuffer.slice(index + 1);
+              await handleLine(line);
+            }
+            if (lineBuffer.length > 4096) lineBuffer = lineBuffer.slice(-2048);
+          }
+        } catch (error) {
+          append('\\n[serial] ' + error + '\\n');
+        } finally {
+          connected.value = false;
+          activeAudioId = null;
+          audioState.value = 'idle';
+        }
+      })();
+    }
+
+    async function confirmAudio(heard) {
+      if (!activeAudioId) return;
+      const status = heard ? 'PASS' : 'FAIL';
+      const line = formatAudioResult(activeAudioId, status);
+      await sendLine(line);
+      audioResult.value = status;
+      audioState.value = 'complete';
+      append('\\n[companion] ' + line + '\\n');
+      activeAudioId = null;
+    }
+
+    async function disconnect() {
+      connected.value = false;
+      activeAudioId = null;
+      audioState.value = 'idle';
+      await reader?.cancel();
+      await reading;
+      reader?.releaseLock();
+      writer?.releaseLock();
+      await port?.close();
+      port = reader = writer = null;
+      append('\\n[serial] disconnected\\n');
+    }
+
+    async function submit() {
+      if (busy.value || !command.value.trim()) return;
+      await sendLine(command.value.trim());
+      command.value = '';
+    }
+
+    function save() {
+      const url = URL.createObjectURL(new Blob([log.value], { type: 'text/plain' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'baobab-session.log';
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function safe(fn) {
+      try { await fn(); } catch (error) { append('\\n[error] ' + error + '\\n'); }
+    }
+
+    onBeforeUnmount(() => {
+      reader?.cancel().catch(() => {});
+      audioContext?.close().catch(() => {});
+    });
+
+    return {
+      connected, log, command, busy, audioState, audioPrompt, audioResult,
+      protocolVersion, browserSupported,
+      connect: () => safe(connect), disconnect: () => safe(disconnect),
+      submit: () => safe(submit), confirmAudio: heard => safe(() => confirmAudio(heard)), save
+    };
+  },
+  template: `
+    <main class="shell">
+      <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBaB Lab</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
+      <section class="panel connection">
+        <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
+        <div class="actions"><button @click="connect" :disabled="connected||!browserSupported">Connect device</button><button class="secondary" @click="disconnect" :disabled="!connected">Disconnect</button></div>
+        <p class="muted small">Protocol: {{protocolVersion}} · Audio is unlocked by the Connect gesture.</p>
+      </section>
+      <section v-if="audioState!=='idle'" class="panel audio">
+        <p class="eyebrow">CLIENT-SIDE AUDIO TEST</p><h2>Birdsong</h2>
+        <p>{{audioPrompt}}</p>
+        <p v-if="audioState==='playing'" class="muted">Playing a short, original synthesized bird-call sequence…</p>
+        <template v-if="audioState==='confirm'">
+          <strong>Could you hear the sound from your computer?</strong>
+          <div class="actions"><button @click="confirmAudio(true)">Yes, I heard it</button><button class="secondary" @click="confirmAudio(false)">No sound</button></div>
+        </template>
+        <p v-if="audioState==='complete'">Client audio result: <strong>{{audioResult}}</strong></p>
+        <p v-if="audioState==='error'" class="muted">Reconnect after checking browser audio permission.</p>
+      </section>
+      <section class="panel"><div class="section-head"><div><p class="eyebrow">DEVICE OUTPUT</p><h2>Serial console</h2></div><button class="secondary" @click="save">Export log</button></div>
+        <pre>{{log}}</pre>
+        <form @submit.prevent="submit"><input v-model="command" :disabled="!connected||busy" placeholder="Enter console command"><button :disabled="!connected||busy">Send</button></form>
+      </section>
+      <footer>Audio is played by this computer. It does not test a physical speaker connected to BaoBaB.</footer>
+    </main>
+  `
 }).mount('#app');
