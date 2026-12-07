@@ -328,59 +328,22 @@ pub fn run_button_test(
     let _raw_input = matrix.raw_only();
     ensure_ready(display, framebuffer, scratch)?;
     log::warn!("[WELCOME-BUTTONS] bounded 60-second matrix test; persistent completed-key indicators");
-    let mut debouncer = Debouncer::new();
     render_button_test(font, framebuffer, 0, false);
-    display.present_diagnostic_d7(framebuffer)?;
+    display.present_interactive(framebuffer, scratch)?;
     let started = timer.elapsed_ms();
-    let mut completed_mask = 0u16;
     let mut last_rendered = 0u16;
-    let mut ambiguous_seen = false;
-    let mut observed = baobab_welcome::Welcome::new();
-    let mut previous = 0u16;
-    let mut armed = false;
-    debouncer.cancel(timer.elapsed_ms());
     while timer.elapsed_ms().saturating_sub(started) < 60_000 {
-        let raw = matrix.scan_raw(timer);
-        let ambiguous = ButtonMatrix::ambiguous(raw);
-        if ambiguous && !ambiguous_seen {
-            log::warn!("[WELCOME-BUTTONS] ambiguous/ghost matrix combination raw=0x{:03x}", raw);
-            ambiguous_seen = true;
-            armed = false;
-            previous = 0;
-            observed = baobab_welcome::Welcome::new();
-            completed_mask = 0;
-            debouncer.cancel(timer.elapsed_ms());
+        let completed = matrix.diagnostic_completed();
+        if completed != last_rendered {
+            log::info!("[WELCOME-BUTTONS] completed mask=0x{:03x}", completed);
+            render_button_test(font, framebuffer, completed, false);
+            display.present_interactive(framebuffer, scratch)?;
+            last_rendered = completed;
         }
-        if !ambiguous {
-            ambiguous_seen = false;
-            if let Some(stable) = debouncer.update(raw, timer.elapsed_ms()) {
-                log::info!("[WELCOME-BUTTONS] stable state 0x{:03x}", stable);
-                if !armed {
-                    armed = stable == 0;
-                } else {
-                    for id in 0..9u8 {
-                        let bit = 1u16 << id;
-                        if (previous ^ stable) & bit != 0 {
-                            observed.button(id, stable & bit != 0);
-                            if previous & bit != 0 && stable & bit == 0 { completed_mask |= bit; }
-                        }
-                    }
-                }
-                previous = stable;
-                if completed_mask != last_rendered {
-                    render_button_test(font, framebuffer, completed_mask, false);
-                    display.present_interactive(framebuffer, scratch)?;
-                    last_rendered = completed_mask;
-                }
-                if observed.buttons_complete() { break; }
-            }
-        } else if last_rendered != u16::MAX {
-            log::warn!("[WELCOME-BUTTONS] ghost/ambiguous sample ignored");
-            last_rendered = u16::MAX;
-        }
-        let _ = timer.sleep_ms(3);
+        if completed == 0x1ff { break; }
+        let _ = timer.sleep_ms(20);
     }
-    let complete = observed.buttons_complete();
+    let complete = matrix.diagnostic_completed() == 0x1ff;
     log::info!("[WELCOME-BUTTONS] all nine press/release pairs: {}", if complete { "PASS" } else { "INCONCLUSIVE" });
     render_system_info(snapshot, page, font, framebuffer);
     let outcome = display.present_diagnostic_d7(framebuffer)?;
