@@ -406,13 +406,21 @@ fn main() -> ! {
                         }
                         report_counts = report.counts();
                         log::info!("[WELCOME-HAPTIC] result={:?} evidence={:?}", status, evidence);
-                        baobab_welcome::system_info_view::render_diagnostic_stage(&font, &mut framebuffer, 4);
+                        screen_index = 12;
+                        menu_selection = 1;
+                        render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
                         visible_known = false;
                         button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 6 && visible_screen_index == 6 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         let started = ticktimer.elapsed_ms();
+                        if let Some(active) = display.as_mut() {
+                            baobab_welcome::system_info_view::render_navigation_menu(&font, &mut framebuffer, "Motion test running", &["Rotate all three axes", "Sampling for 8 seconds"], 0);
+                            if let Err(error) = active.present_interactive(&framebuffer, &mut scratch) {
+                                last_error_code = display_error_code(error);
+                            }
+                        }
                         let sample = motion::movement(&ticktimer);
                         if report.start_attempt(TestId::MotionSensor).is_ok() {
                             let _ = report.finish(TestId::MotionSensor, match sample { Ok(true) => TestStatus::Pass, Ok(false) => TestStatus::Inconclusive, Err(_) => TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
@@ -422,6 +430,9 @@ fn main() -> ! {
                             Ok(observed) => log::info!("[WELCOME-MOTION] gravity and six-axis movement observed={}; calibration not tested", observed),
                             Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
                         }
+                        screen_index = 9;
+                        render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
                         button_matrix.reset();
                     } else if mask == Button::Select as u16 && screen_index == 8 && visible_screen_index == 8 && visible_known && !pending_public_frame {
                         button_matrix.reset();
@@ -464,7 +475,9 @@ fn main() -> ! {
                             log::info!("[WELCOME-EPAPER] result={:?} evidence={:?}", status, evidence);
                             button_matrix.reset();
                             visible_known = false;
-                            baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer);
+                            screen_index = 12;
+                            menu_selection = 2;
+                            render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                             pending_public_frame = true;
                         }
                     }
@@ -484,7 +497,7 @@ fn main() -> ! {
                                     visible_known = true;
                                     // Entering a confirmation screen establishes a new
                                     // input epoch. Discard presses queued before presentation.
-                                    if screen_index >= 4 { button_matrix.reset(); }
+                                    // Reset only at diagnostic boundaries, not on every menu selection.
                                     last_error_code = 0;
                                     log::info!("[WELCOME-PRESENT] {:?}", outcome);
                                 }
@@ -657,8 +670,8 @@ fn main() -> ! {
                     continue;
                 };
                 let next_index = match scalar.arg1 {
-                    0 => (screen_index + 1) % 10,
-                    1 => (screen_index + 9) % 10,
+                    0 => (screen_index + 1) % 14,
+                    1 => (screen_index + 13) % 14,
                     _ => {
                         reply_best_effort(message.sender, usize::MAX, 0);
                         continue;
@@ -671,6 +684,7 @@ fn main() -> ! {
                     _ => current_page,
                 };
                 match next_index {
+                    10..=13 => render_navigation_screen(next_index, 0, &snapshot, &font, &mut framebuffer, report_counts),
                     0 => { baobab_welcome::system_info_view::render_bird_play(&font, &mut framebuffer, 0); }
                     5 => { baobab_welcome::system_info_view::render_test_menu(&font, &mut framebuffer); }
                     9 => { baobab_welcome::system_info_view::render_diagnostic_results(&font, &mut framebuffer, report_counts); }
@@ -689,6 +703,7 @@ fn main() -> ! {
                 match active.present_interactive(&framebuffer, &mut scratch) {
                     Ok(outcome) => {
                         screen_index = next_index;
+                        menu_selection = 0;
                         visible_screen_index = next_index;
                         visible_page = next_page;
                         visible_known = true;
