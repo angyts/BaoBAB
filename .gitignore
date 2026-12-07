@@ -35,3 +35,12 @@ apps/welcome-device/candidate/
 apps/welcome-device/candidate-BUILD-INFO.txt
 
 apps/welcome-device/candidate-process-inventory.txt
+
+# BaoBaB device-resident developer wallet material (never commit)
+.baobab/
+developer-keystore/
+**/developer-keystore/
+*.seed
+*.mnemonic
+*.xprv
+*.tprv
