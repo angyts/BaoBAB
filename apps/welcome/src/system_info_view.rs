@@ -130,7 +130,7 @@ pub fn render_system_info<F: GlyphSource>(
         SystemInfoPage::Software => "2/3",
         SystemInfoPage::MemoryAndProvenance => "3/3",
     };
-    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "APP PAGE NEXT/PREV", TextStyle::Monospace, 1);
+    glyph_count += draw_text(frame, font, LEFT_MARGIN, FOOTER_Y, "LEFT: BACK", TextStyle::Monospace, 1);
     glyph_count += draw_text(
         frame,
         font,
@@ -320,7 +320,7 @@ pub fn render_ghost_pattern<F: GlyphSource>(font:&F,frame:&mut Framebuffer,index
 pub fn render_bird_play<F: GlyphSource>(font: &F, frame: &mut Framebuffer, pose: u16) {
     frame.clear(Color::White);
     draw_text(frame, font, 5, 3, "BaoBaB", TextStyle::Friendly, 1);
-    draw_text(frame, font, 5, 108, "< Pages >", TextStyle::Friendly, 1);
+    draw_text(frame, font, 5, 108, "LEFT: BACK", TextStyle::Friendly, 1);
     let y = if pose == 4 { 25 } else if pose == 2 { 64 } else { 48 };
     // Original placeholder pixel bird; final artwork can replace this renderer.
     frame.fill_rect(104, y, 32, 24, Color::Black);
@@ -382,7 +382,7 @@ pub fn render_diagnostic_stage<F: GlyphSource>(font: &F, frame: &mut Framebuffer
     draw_hline(frame,22,5,245,Color::Black);
     draw_text(frame,font,5,40,detail,TextStyle::Friendly,1);
     draw_text(frame,font,5,81,"SELECT: TEST",TextStyle::Monospace,1);
-    draw_text(frame,font,5,108,"LEFT / RIGHT: PAGES",TextStyle::Monospace,1);
+    draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
 }
 
 pub fn render_output_confirmation<F: GlyphSource>(font: &F, frame: &mut Framebuffer, question: &str) {
@@ -398,11 +398,14 @@ pub fn render_diagnostic_results<F: GlyphSource>(font: &F, frame: &mut Framebuff
     draw_text(frame,font,5,5,"BaoBaB / Results",TextStyle::Friendly,1);
     draw_hline(frame,22,5,245,Color::Black);
     let mut digits=[0u8;10];
-    for (i,(label,value)) in [("PASS",counts.pass),("FAIL",counts.fail),("UNAVAILABLE",counts.unavailable),("INCONCLUSIVE",counts.inconclusive),("NOT RUN",counts.not_run)].iter().enumerate() {
-        let y=28+i as i32*15;
-        draw_text(frame,font,5,y,label,TextStyle::Monospace,1);
-        draw_text(frame,font,165,y,decimal_u32(*value as u32,&mut digits),TextStyle::Monospace,1);
+    for (i,(label,value)) in [("PASS",counts.pass),("FAIL",counts.fail),("UNAVAILABLE",counts.unavailable),("INCONCLUSIVE",counts.inconclusive),("NOT RUN",counts.not_run),("PENDING",counts.pending),("SKIPPED",counts.skipped)].iter().enumerate() {
+        let col = if i < 4 { 5 } else { 132 };
+        let y = 28 + (i % 4) as i32 * 17;
+        draw_text(frame,font,col,y,label,TextStyle::Friendly,1);
+        draw_text(frame,font,col+91,y,decimal_u32(*value as u32,&mut digits),TextStyle::Monospace,1);
     }
+    draw_hline(frame,103,5,245,Color::Black);
+    draw_text(frame,font,5,106,"LEFT: HOME",TextStyle::Monospace,1);
 }
 
 pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
@@ -412,7 +415,7 @@ pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
     draw_text(frame,font,5,37,"RUN ALL SCREEN TESTS",TextStyle::Monospace,1);
     draw_text(frame,font,5,59,"F7 / FC / D7 / RAM",TextStyle::Monospace,1);
     draw_text(frame,font,5,81,"PRESS SELECT TO START",TextStyle::Monospace,1);
-    draw_text(frame,font,5,108,"LEFT: CANCEL VIA CONSOLE",TextStyle::Monospace,1);
+    draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
 }
 
 /// Render measured benchmark results. FPS values are scaled by 100 to avoid
