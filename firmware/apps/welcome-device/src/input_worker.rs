@@ -95,17 +95,6 @@ impl InputWorker {
         state.queue.next_delivery()
     }
     /// Raw diagnostics retain sampling but suppress ordinary queued gestures.
-    pub fn raw_only(&self) -> RawInputGuard<'_> {
-        if let Ok(mut state) = self.state.lock() {
-            state.raw_only = true;
-            state.diagnostic_completed = 0;
-            state.diagnostic_pressed = 0;
-            state.diagnostic_armed = false;
-            state.queue.reset();
-            state.reset_requested = true;
-        }
-        RawInputGuard { worker: self }
-    }
     /// Fallible diagnostic acquisition for callers migrating to IPC.
     pub fn try_raw_only(&self) -> Option<RawInputGuard<'_>> {
         let mut state = self.state.lock().ok()?;
