@@ -43,6 +43,10 @@ fn dispatch_input(
             };
             (api::STATUS_OK, value)
         }
+        (api::OP_INPUT_RESET, Some(input)) => {
+            input.reset();
+            (api::STATUS_OK, 0)
+        }
         _ => (api::STATUS_UNSUPPORTED, 0),
     }
 }
