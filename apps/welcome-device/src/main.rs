@@ -956,7 +956,27 @@ fn main() -> ! {
                 reply_best_effort(message.sender, usize::MAX, 0 );
             }
         }
-        if message.body.id() != CONTROL_STATUS { button_matrix.reset(); pending_button_press = 0; }
+        // Restore ordinary UI after console diagnostics, but never undo explicit
+        // sleep or secure cleanup, or overwrite a latched controller fault.
+        if matches!(message.body.id(), CONTROL_BUTTON_TEST | CONTROL_DISPLAY_TESTS |
+            CONTROL_GHOST_TEST | CONTROL_FAST_TEST | CONTROL_FF_TEST | CONTROL_RAM_TEST |
+            CONTROL_BIO_TEST | CONTROL_GPIO_TEST | CONTROL_ANIMATION_TEST | CONTROL_SELFTEST) {
+            if last_error_code == 0 {
+                if let Some(active) = display.as_mut() {
+                    screen_index = 12;
+                    menu_selection = 0;
+                    render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
+                    match active.present_interactive(&framebuffer, &mut scratch) {
+                        Ok(_) => { visible_screen_index = screen_index; visible_known = true; }
+                        Err(error) => { last_error_code = display_error_code(error); visible_known = false; log::error!("[WELCOME-RESTORE] {:?}", error); }
+                    }
+                }
+            }
+        }
+        if message.body.id() != CONTROL_STATUS && message.body.id() != CONTROL_BUTTON_RAW {
+            button_matrix.reset();
+            pending_button_press = 0;
+        }
     }
 }
 
