@@ -366,19 +366,36 @@ fn main() -> ! {
                         render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
                     } else if screen_index == 9 && (mask == Button::Select as u16 || mask == Button::Right as u16) {
-                        screen_index = 14;
+                        screen_index = 15;
                         menu_selection = 0;
-                        render_result_detail(&report, menu_selection, &font, &mut framebuffer);
+                        render_result_groups(&font, &mut framebuffer, menu_selection);
                         pending_public_frame = true;
-                    } else if screen_index == 14 {
+                    } else if screen_index == 15 {
                         if mask == Button::Left as u16 {
                             screen_index = 9;
-                            render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                            render_navigation_screen(9, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                        } else if mask == Button::Select as u16 {
+                            screen_index = 14;
+                            menu_selection *= 64;
+                            render_result_detail(&report, menu_selection, &font, &mut framebuffer);
                         } else {
-                            let n = report.len();
+                            if mask == Button::Up as u16 { menu_selection = (menu_selection + 5) % 6; }
+                            if mask == Button::Down as u16 { menu_selection = (menu_selection + 1) % 6; }
+                            render_result_groups(&font, &mut framebuffer, menu_selection);
+                        }
+                        pending_public_frame = true;
+                    } else if screen_index == 14 {
+                        let group = menu_selection / 64;
+                        let index = menu_selection % 64;
+                        if mask == Button::Left as u16 {
+                            screen_index = 15;
+                            menu_selection = group;
+                            render_result_groups(&font, &mut framebuffer, group);
+                        } else {
+                            let n = report.records().filter(|r| result_group(r.id) == group).count();
                             if n != 0 {
-                                if mask == Button::Up as u16 { menu_selection = (menu_selection + n - 1) % n; }
-                                else if mask == Button::Down as u16 || mask == Button::Right as u16 { menu_selection = (menu_selection + 1) % n; }
+                                let next = if mask == Button::Up as u16 { (index + n - 1) % n } else if mask == Button::Down as u16 || mask == Button::Right as u16 { (index + 1) % n } else { index };
+                                menu_selection = group * 64 + next;
                             }
                             render_result_detail(&report, menu_selection, &font, &mut framebuffer);
                         }
@@ -1074,7 +1091,10 @@ fn render_result_detail(
     frame.clear(Color::White);
     draw_text(frame, font, 5, 3, "Diagnostic detail", TextStyle::Friendly, 1);
     frame.fill_rect(5, 19, 240, 1, Color::Black);
-    if let Some(record) = report.records().nth(index) {
+    let group = index / 64;
+    let index = index % 64;
+    let records = || report.records().filter(|r| result_group(r.id) == group);
+    if let Some(record) = records().nth(index) {
         let name = format!("{:?}", record.id);
         // Split long identifiers at character boundaries (Debug enum names are ASCII).
         let split = name.len().min(24);
@@ -1083,7 +1103,7 @@ fn render_result_detail(
         draw_text(frame, font, 5, 51, &format!("{:?}", record.status), TextStyle::Monospace, 1);
         draw_text(frame, font, 5, 65, &format!("{:?}", record.evidence), TextStyle::Friendly, 1);
         draw_text(frame, font, 5, 79, &format!("{} ms / err {}", record.duration_ms, record.error_code), TextStyle::Monospace, 1);
-        draw_text(frame, font, 5, 93, &format!("{}/{}  tries {}", index+1, report.len(), record.attempts), TextStyle::Monospace, 1);
+        draw_text(frame, font, 5, 93, &format!("{}/{}  tries {}", index+1, records().count(), record.attempts), TextStyle::Monospace, 1);
     }
     draw_text(frame, font, 5, 108, "UP/DN  LEFT:BACK", TextStyle::Monospace, 1);
 }
@@ -1093,5 +1113,21 @@ fn record_button_result<E>(report: &mut baobab_welcome::diagnostics::DiagnosticR
     let (status, code) = match result { Ok(true) => (TestStatus::Pass, 0), Ok(false) => (TestStatus::Inconclusive, 0), Err(_) => (TestStatus::Fail, 1) };
     if report.start_attempt(TestId::Buttons).is_ok() {
         let _ = report.finish(TestId::Buttons, status, EvidenceKind::HardwareReadback, elapsed.min(u32::MAX as u64) as u32, code);
+    }
+}
+
+const RESULT_GROUPS: [&str; 6] = ["Physical peripherals", "CPU / memory / TRNG", "Software crypto", "Hardware crypto", "BIO / DMA", "Security / firmware"];
+fn render_result_groups(font: &BlitstrGlyphs, frame: &mut Framebuffer, selection: usize) {
+    baobab_welcome::system_info_view::render_navigation_menu(font, frame, "Result categories", &RESULT_GROUPS, selection);
+}
+fn result_group(id: baobab_welcome::diagnostics::TestId) -> usize {
+    use baobab_welcome::diagnostics::TestId::*;
+    match id {
+        CpuArithmetic | SchedulerIpc | SramScratch | CpuControlFlow | SramWalkingBits | RramReadOnly | TrngAvailability | TrngHealthStatus | TrngBoundedOutput => 1,
+        SoftwareSha256 | SoftwareHmac | SoftwareAes | SoftwareKeccak | SoftwareSecp256k1 => 2,
+        CryptoHashKat | CryptoHmacKat | CryptoAesKat | CryptoPublicKeyKat | CryptoSha256Kat | CryptoHmacSha256Kat | CryptoEd25519Kat | CryptoModularArithmeticKat => 3,
+        BioCore0 | BioCore1 | BioCore2 | BioCore3 | BioFifo0 | BioFifo1 | BioFifo2 | BioFifo3 | BioResourceRelease | PeripheralUdma | BioBdma | SceDma => 4,
+        SecurityStatusReadOnly | FirmwareIdentity | IoxLeaseEnforcement | UsbPermissionRevocation => 5,
+        _ => 0,
     }
 }
