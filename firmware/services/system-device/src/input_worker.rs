@@ -96,6 +96,10 @@ impl InputWorker {
     }
     /// Raw diagnostics retain sampling but suppress ordinary queued gestures.
     pub fn raw_only(&self) -> RawInputGuard<'_> {
+        self.begin_raw();
+        RawInputGuard { worker: self }
+    }
+    pub fn begin_raw(&self) {
         if let Ok(mut state) = self.state.lock() {
             state.raw_only = true;
             state.diagnostic_completed = 0;
@@ -104,7 +108,13 @@ impl InputWorker {
             state.queue.reset();
             state.reset_requested = true;
         }
-        RawInputGuard { worker: self }
+    }
+    pub fn end_raw(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.raw_only = false;
+            state.queue.reset();
+            state.reset_requested = true;
+        }
     }
     pub fn diagnostic_completed(&self) -> u16 {
         self.state.lock().map(|s| s.diagnostic_completed).unwrap_or(0)
@@ -120,10 +130,6 @@ impl InputWorker {
 pub struct RawInputGuard<'a> { worker: &'a InputWorker }
 impl Drop for RawInputGuard<'_> {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.worker.state.lock() {
-            state.raw_only = false;
-            state.queue.reset();
-            state.reset_requested = true;
-        }
+        self.worker.end_raw();
     }
 }
