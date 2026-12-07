@@ -22,13 +22,13 @@ The script checks Node/npm, installs or updates dependencies, runs the protocol 
 Useful commands:
 
 ```sh
-bash dev.sh install  # install/update dependencies only
-bash dev.sh test     # install/update dependencies and run tests
+bash dev.sh install  # install dependencies (uses lockfile when present)
+bash dev.sh update   # update dependencies within package.json version ranges\nbash dev.sh test     # install dependencies and run tests
 bash dev.sh build    # install/update, test and create production dist/
 bash dev.sh          # install/update, test and start local development server
 ```
 
-The first `npm install` creates `package-lock.json` locally. Review and commit that generated lockfile so clean installations can subsequently use `npm ci`. This repository does not yet contain a committed lockfile.
+The first `npm install` creates `package-lock.json` locally. Review and commit that generated lockfile. Thereafter the script and CI use `npm ci` for reproducible installs; use `bash dev.sh update` when you deliberately want to refresh dependencies within the declared version ranges.
 
 ## Connecting the device
 
