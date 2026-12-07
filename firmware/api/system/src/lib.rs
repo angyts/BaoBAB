@@ -18,6 +18,11 @@ pub const STATUS_OK: usize = 0;
 pub const STATUS_UNSUPPORTED: usize = 1;
 pub const STATUS_INVALID: usize = 2;
 pub const CAPABILITIES: usize = 0;
+pub const INPUT_NONE: usize = 0;
+pub const INPUT_PRESS: usize = 1;
+pub const INPUT_RELEASE: usize = 2;
+pub const INPUT_CANCELLED: usize = 3;
+pub const INPUT_OVERFLOW: usize = 4;
 
 pub fn dispatch(op: usize, version: usize, reserved: [usize; 3]) -> (usize, usize) {
     if op != OP_DISCOVER { return (STATUS_UNSUPPORTED, 0); }

@@ -36,11 +36,5 @@ apps/welcome-device/candidate
 apps/welcome-device/candidate-BUILD-INFO.txt
 apps/welcome-device/candidate-process-inventory.txt
 apps/welcome-device/candidate-SHA256SUMS.txt
-apps/welcome-device/candidate-archive/apps-20261207-082239.uf2
-apps/welcome-device/candidate-archive/apps-20261207-085310.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-215006.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-215310.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-215440.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-215633.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-220935.uf2
-firmware/apps/welcome-device/candidate-archive/apps-20261207-224049.uf2
+apps/welcome-device/candidate-archive/*
+firmware/apps/welcome-device/candidate-archive/*
