@@ -7,8 +7,10 @@ const ROWS: [(IoxPort,u8);2] = [(IoxPort::PB,5),(IoxPort::PB,1)];
 const COLS: [(IoxPort,u8);5] = [(IoxPort::PC,12),(IoxPort::PC,9),(IoxPort::PC,7),(IoxPort::PC,1),(IoxPort::PB,14)];
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 #[repr(u16)]
-pub enum Button { Right=1, Down=2, Up=4, Select=8, Left=16, UpperLeft=32, UpperRight=64, LowerLeft=128, LowerRight=256 }
-pub const BUTTONS:[Button;9]=[Button::Right,Button::Down,Button::Up,Button::Select,Button::Left,Button::UpperLeft,Button::UpperRight,Button::LowerLeft,Button::LowerRight];
+pub use baobab_system_core::buttons::{
+    Button,
+    BUTTONS,
+};
 pub struct ButtonMatrix { io:IoxHal }
 impl ButtonMatrix {
  fn input(io:&IoxHal,p:IoxPort,n:u8,pullup:bool) {
@@ -46,10 +48,9 @@ impl ButtonMatrix {
   }
   state
  }
- pub fn ambiguous(raw:u16)->bool {
-  let r1=raw&0x1f; let r2=(raw>>5)&0x1f;
-  r2&0x10!=0 || (r1&r2).count_ones()>=2
- }
+pub fn ambiguous(raw: u16) -> bool {
+    baobab_system_core::buttons::ambiguous(raw)
+}
  pub fn release(&self) {
   for (p,n) in ROWS {Self::input(&self.io,p,n,false);}
   for (p,n) in COLS {Self::input(&self.io,p,n,false);}

@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 baobab-welcome = { path = "../welcome" }
+baobab-system-core = { path = "../../services/system" }
 
 # Every Xous source dependency is pinned to the same kernel/API revision.
 bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
