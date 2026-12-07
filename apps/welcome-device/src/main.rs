@@ -441,7 +441,7 @@ fn main() -> ! {
                         button_matrix.reset();
                         let started = ticktimer.elapsed_ms();
                         if let Some(active) = display.as_mut() {
-                            baobab_welcome::system_info_view::render_navigation_menu(&font, &mut framebuffer, "Motion test running", &["Rotate all three axes", "Sampling for 8 seconds"], 0);
+                            baobab_welcome::system_info_view::render_motion_sampling(&font, &mut framebuffer);
                             if let Err(error) = active.present_interactive(&framebuffer, &mut scratch) {
                                 last_error_code = display_error_code(error);
                             }
