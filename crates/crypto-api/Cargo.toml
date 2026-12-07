@@ -1,0 +1,13 @@
+[package]
+name = "baobab-crypto-api"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Hardware-independent BaoBaB crypto service protocol types"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
