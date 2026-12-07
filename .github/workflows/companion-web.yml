@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '22'
       - run: bash -n dev.sh
-      - run: npm install --no-audit --no-fund
+      - run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - run: npm test
       - run: npm run build
       - name: Upload static site to Cloudflare R2
