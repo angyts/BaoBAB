@@ -380,7 +380,7 @@ fn main() -> ! {
                         }
                         render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
                         pending_public_frame = true;
-                    } else if (1..=3).contains(&screen_index) && (mask == Button::Right as u16 || mask == Button::Down as u16 || mask == Button::Up as u16) {
+                    } else if (1..=3).contains(&screen_index) && (mask == Button::Down as u16 || mask == Button::Up as u16) {
                         screen_index = if mask == Button::Up as u16 { if screen_index == 1 { 3 } else { screen_index - 1 } } else { if screen_index == 3 { 1 } else { screen_index + 1 } };
                         current_page = match screen_index { 1 => SystemInfoPage::Device, 2 => SystemInfoPage::Software, _ => SystemInfoPage::MemoryAndProvenance };
                         render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
@@ -495,7 +495,13 @@ fn main() -> ! {
                                 last_error_code = display_error_code(error);
                             }
                         }
+                        let mut motion_gravity = false;
+                        let mut motion_accel = 0u8;
+                        let mut motion_gyro = 0u8;
                         let sample = motion::movement_with_progress(&ticktimer, |step, gravity, accel, gyro| {
+                            motion_gravity = gravity;
+                            motion_accel = accel;
+                            motion_gyro = gyro;
                             if let Some(active) = display.as_mut() {
                                 baobab_welcome::system_info_view::render_motion_progress(&font, &mut framebuffer, step, gravity, accel, gyro);
                                 if let Err(error) = active.present_interactive(&framebuffer, &mut scratch) {
@@ -512,10 +518,15 @@ fn main() -> ! {
                             Ok(observed) => log::info!("[WELCOME-MOTION] gravity and six-axis movement observed={}; calibration not tested", observed),
                             Err(_) => log::warn!("[WELCOME-MOTION] sample failed"),
                         }
-                        screen_index = 9;
-                        render_navigation_screen(screen_index, 0, &snapshot, &font, &mut framebuffer, report_counts);
+                        screen_index = 16;
+                        baobab_welcome::system_info_view::render_motion_result(&font, &mut framebuffer, motion_gravity, motion_accel, motion_gyro);
                         pending_public_frame = true;
                         button_matrix.reset();
+                    } else if screen_index == 16 && (mask == Button::Select as u16 || mask == Button::Left as u16) {
+                        screen_index = 12;
+                        menu_selection = 3;
+                        render_navigation_screen(screen_index, menu_selection, &snapshot, &font, &mut framebuffer, report_counts);
+                        pending_public_frame = true;
                     } else if mask == Button::Select as u16 && screen_index == 8 && visible_screen_index == 8 && visible_known && !pending_public_frame {
                         button_matrix.reset();
                         integrity::run(&ticktimer, &mut report);
