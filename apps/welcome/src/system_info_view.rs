@@ -696,6 +696,6 @@ pub fn render_motion_progress<F: GlyphSource>(font: &F, frame: &mut Framebuffer,
     }
     draw_text(frame,font,5,81,if gravity {"Gravity: seen"} else {"Gravity: waiting"},TextStyle::Friendly,1);
     frame.fill_rect(5,101,240,3,Color::White);
-    frame.fill_rect(5,101,240 * i32::from(step.min(40)) / 40,3,Color::Black);
+    frame.fill_rect(5,101,240 * u32::from(step.min(40)) / 40,3,Color::Black);
     draw_text(frame,font,5,108,"SAMPLING: PLEASE WAIT",TextStyle::Monospace,1);
 }
