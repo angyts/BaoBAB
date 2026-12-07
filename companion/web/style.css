@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #17221f; background: #f3f6f4; }
+body { margin: 0; }
+button, input { font: inherit; }
+.shell { max-width: 900px; margin: 0 auto; padding: 36px 22px 50px; }
+header, .section-head, .actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header { margin-bottom: 24px; }
+h1 { margin: 4px 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.05em; }
+h2 { margin: 3px 0 12px; font-size: 1.3rem; }
+p { line-height: 1.5; }
+.eyebrow { color: #477563; font-size: .72rem; font-weight: 750; letter-spacing: .13em; }
+.muted, footer { color: #63716b; }
+.small { font-size: .82rem; }
+.status { border: 1px solid #d2dbd6; border-radius: 999px; padding: 7px 12px; color: #65736c; font-size: .85rem; }
+.status.online { color: #176b43; background: #e3f4e9; border-color: #b5dfc3; }
+.panel { background: white; border: 1px solid #e0e8e3; border-radius: 18px; padding: 22px; margin: 16px 0; box-shadow: 0 8px 28px #233c2b0a; }
+.connection { display: grid; grid-template-columns: 1fr auto; }
+.connection p { margin: 5px 0; }
+.connection .small { grid-column: 1 / -1; margin-top: 16px; }
+button { border: 1px solid #205c43; background: #205c43; color: white; border-radius: 10px; padding: 10px 15px; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.secondary { color: #29483b; background: white; border-color: #cbd8d0; }
+input { min-width: 0; flex: 1; border: 1px solid #cbd8d0; border-radius: 10px; padding: 11px 12px; }
+form { display: flex; gap: 9px; margin-top: 12px; }
+pre { height: 310px; overflow: auto; padding: 15px; border-radius: 12px; background: #101a17; color: #c7e5d3; white-space: pre-wrap; overflow-wrap: anywhere; font: .82rem/1.5 ui-monospace, monospace; }
+.audio { border-color: #b8d9c5; background: #f8fcf9; }
+.audio .actions { justify-content: flex-start; margin-top: 18px; }
+footer { font-size: .82rem; text-align: center; padding: 15px; }
+@media (max-width: 620px) { .shell { padding: 22px 14px; } header, .connection { display: flex; align-items: flex-start; flex-direction: column; } .actions { flex-wrap: wrap; } .panel { padding: 17px; } }
