@@ -106,6 +106,17 @@ impl InputWorker {
         }
         RawInputGuard { worker: self }
     }
+    /// Fallible diagnostic acquisition for callers migrating to IPC.
+    pub fn try_raw_only(&self) -> Option<RawInputGuard<'_>> {
+        let mut state = self.state.lock().ok()?;
+        state.raw_only = true;
+        state.diagnostic_completed = 0;
+        state.diagnostic_pressed = 0;
+        state.diagnostic_armed = false;
+        state.queue.reset();
+        state.reset_requested = true;
+        Some(RawInputGuard { worker: self })
+    }
     pub fn diagnostic_completed(&self) -> u16 {
         self.state.lock().map(|s| s.diagnostic_completed).unwrap_or(0)
     }
