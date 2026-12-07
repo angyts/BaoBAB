@@ -1,4 +1,4 @@
-# BaoBAB 🐾
+# BaoBAB (put a tree emoji instead because baobab tree)
 
 **The hardware wallet that argues with you before you lose your crypto.**
 
@@ -15,7 +15,7 @@ BaoBAB is an experimental, open-source, simulation-first defensive Ethereum sign
 ### Related repos
 
 - angyts/getting-started-baochip
--
+- please list all of them here
 
 ## The idea
 
@@ -26,7 +26,7 @@ The personality is playful. The signing boundary is not.
 ## Architecture
 
 ```text
-Mac desktop (Python)
+Mac desktop (Python) ( this is wrong now. its a browser vue js app)
   Ethereum RPC / ENS → Anvil simulation → ABI/clear-signing metadata
                     → deterministic risk rules → speech generation
                                     |
@@ -39,6 +39,7 @@ Dabao / Xous (Rust)
                                     |
                           Mac optionally broadcasts
 ```
+( please add in the background services and drivers)
 
 Simulation reports, ENS names, contract labels and audio generated on the Mac are **untrusted advisory data**. The device must derive its security-critical display from the exact bytes it signs. Unknown calls are not silently presented as safe. Simulation predicts execution at a particular state; it cannot guarantee future outcomes.
 
@@ -53,10 +54,11 @@ Simulation reports, ENS names, contract labels and audio generated on the Mac ar
 **Not in V1:** AI analysis, Bitcoin/Lightning, battery, custom PCB, production-grade key custody, arbitrary contract clear-signing.
 
 ## Hardware
-
+( please update this write briefly with the part and use)
 Dabao board; Waveshare 2.13-inch e-Paper HAT+ with RTC; five-way joystick; two tactile buttons; MAX98357A I²S amplifier and 8-ohm speaker; DRV2605L haptic driver and 1027 coin vibration motor; perfboard, headers and wiring. All interfaces, power rails and pin mappings must be validated against board/module schematics **before wiring**.
 
 ## Software candidates
+(update this part)
 
 - Xous + Baochip firmware tooling (device)
 - Python + web3.py (Mac)
@@ -76,6 +78,7 @@ Experimental research prototype only. No real private keys, real funds or produc
 
 **BaoBAB — Because “Are you sure?” isn't enough.**
 
+(remove all these for now)
 ## Baochip audio research
 
 The current audio investigation and hardware test ledger are maintained in [component-tests/bio-audio/RESEARCH_SUMMARY.md](component-tests/bio-audio/RESEARCH_SUMMARY.md). Supporting deep dives:
