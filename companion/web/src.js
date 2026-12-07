@@ -1,4 +1,4 @@
-import { createApp, ref, computed, onBeforeUnmount } from 'vue';
+import { createApp, ref, onBeforeUnmount } from 'vue';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
 
@@ -111,7 +111,6 @@ createApp({
       connected.value = true;
       audioState.value = 'idle';
       append('\n[serial] connected\n');
-      await sendLine('BAOBAB/1 HELLO');
       reading = (async () => {
         try {
           while (true) {
