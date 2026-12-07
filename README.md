@@ -1,79 +1,105 @@
-# BaoBAB 🐾
+# 🌳 BaoBAB — Because “Are you sure?” isn't enough.
 
 **The hardware wallet that argues with you before you lose your crypto.**
 
-BaoBAB is an experimental, open-source, simulation-first defensive Ethereum signing device for the [Baochip-1x / Dabao](https://baochip.github.io/baochip-1x/) running Xous.
+BaoBAB is an experimental, simulation-first defensive Ethereum signing device built on [Baochip-1x / Dabao](https://baochip.github.io/baochip-1x/) and Xous.
 
-**Status:** Planning / early prototype. No security claims or working hardware integration are implied by this repository.  
+**Status:** Working device and browser-companion prototypes; Ethereum signing is not yet qualified.  
 **Hackathon target:** December 15, 2026.  
 **Initial signing network:** Sepolia only, disposable testnet keys. **Do not use with real funds.**
 
+## Prelude
+
+For coding agents: read [AGENTS.md](AGENTS.md) before making changes.
+
+### Related repositories
+
+- [getting-started-baochip](https://github.com/angyts/getting-started-baochip) — Baochip learning and development reference.
+- [baobab-hardware-tests](https://github.com/angyts/baobab-hardware-tests) — standalone peripheral experiments and qualification research.
+- [bao-scope](https://github.com/angyts/bao-scope) — related Baochip tooling.
+
 ## The idea
 
-A Mac client prepares and simulates a proposed Ethereum transaction, decodes supported operations, and produces deterministic warnings. A USB-connected BaoBAB independently checks the actual signing payload, shows critical fields on e-ink, vibrates and speaks warnings, and requires physical confirmation before producing a signature.
+The browser companion prepares and simulates an Ethereum transaction, decodes supported operations and presents deterministic warnings. BaoBAB independently checks the actual signing payload, displays critical fields on e-paper and requires physical confirmation before signing. Haptic and spoken warnings help draw attention to risks.
 
 The personality is playful. The signing boundary is not.
 
 ## Architecture
 
-```text
-Mac desktop (Python)
-  Ethereum RPC / ENS → Anvil simulation → ABI/clear-signing metadata
-                    → deterministic risk rules → speech generation
-                                    |
-                             USB transport
-                                    |
-Dabao / Xous (Rust)
-  independently parse unsigned payload → enforce chain/policy
-  → show verified amount/recipient/permissions → physical confirmation
-  → sign with disposable Sepolia key → return signature
-                                    |
-                          Mac optionally broadcasts
+```mermaid
+flowchart TD
+    subgraph Host["Desktop browser — Vue 3 / Vite"]
+        UI["Companion UI"]
+        RPC["Ethereum RPC / ENS"]
+        SIM["Anvil simulation and risk rules (planned)"]
+        AUDIO["Web Audio"]
+        UI --- RPC
+        UI --- SIM
+        UI --- AUDIO
+    end
+    UI <-->|USB CDC / Web Serial| USB
+    subgraph Device["Dabao — Xous / Rust"]
+        USB["USB console / transport"]
+        W["Welcome / diagnostics"]
+        S["Ethereum signer (planned)"]
+        T["Trusted display, input and crypto services (planned)"]
+        D["Board drivers: GPIO, BIO, buttons, motion"]
+        HAL["Xous HAL, IPC, names, ticktimer and logging"]
+        USB --- W
+        USB --- S
+        W --- D
+        S --- T
+        T --- D
+        T --- HAL
+        D --- HAL
+        HAL --- HW["Physical hardware"]
+    end
 ```
 
-Simulation reports, ENS names, contract labels and audio generated on the Mac are **untrusted advisory data**. The device must derive its security-critical display from the exact bytes it signs. Unknown calls are not silently presented as safe. Simulation predicts execution at a particular state; it cannot guarantee future outcomes.
+The browser companion is a static application; no Python daemon or backend is required for its current functionality. Simulation and signing integration are planned. Anvil will require a separate execution environment.
+
+Simulation reports, ENS names, contract labels and host-generated audio are **untrusted advisory data**. The device must derive its security-critical display from the exact bytes it signs. Unknown calls must not be silently presented as safe. Simulation cannot guarantee future outcomes.
 
 ## Hackathon MVP
 
-- Mac transaction preparation, Anvil fork simulation and deterministic risk reports.
-- Clear review of native ETH transfers and narrowly supported ERC-20 `transfer` / `approve` calls.
-- Sepolia-only signing, disposable keys and explicit physical approval.
-- E-ink status and risk face, joystick/buttons, haptic warnings and spoken messages.
-- One measured Baochip-specific technical demonstration (e.g. Xous process isolation or BIO audio), with reproducible tests.
+- Browser-based transaction preparation, Anvil simulation and deterministic risk reports.
+- Clear review of native ETH transfers and supported ERC-20 `transfer` / `approve` calls.
+- Sepolia-only signing with disposable keys and explicit physical approval.
+- E-paper status and risk warnings, physical controls, haptics and spoken messages.
+- Reproducible Baochip-specific technical demonstration.
 
-**Not in V1:** AI analysis, Bitcoin/Lightning, battery, custom PCB, production-grade key custody, arbitrary contract clear-signing.
+**Not in V1:** AI analysis, Bitcoin/Lightning, battery, custom PCB, production-grade key custody or arbitrary contract clear-signing.
 
 ## Hardware
 
-Dabao board; Waveshare 2.13-inch e-Paper HAT+ with RTC; five-way joystick; two tactile buttons; MAX98357A I²S amplifier and 8-ohm speaker; DRV2605L haptic driver and 1027 coin vibration motor; perfboard, headers and wiring. All interfaces, power rails and pin mappings must be validated against board/module schematics **before wiring**.
+| Part | Purpose |
+|---|---|
+| Baochip-1x Dabao | Main processor running Xous |
+| Waveshare 2.13-inch monochrome e-paper, blue china V1.5 adapter | Transaction review and device UI |
+| Five-way joystick and four tactile buttons | Nine physical input actions |
+| DRV2605L and 1027 coin motor | Haptic warnings |
+| MAX98357A and miniature speaker | Experimental native audio |
+| MPU6050 | Accelerometer and gyroscope |
+| Perfboard, headers and wiring | Prototype assembly |
 
-## Software candidates
+The GPIO display baseline is physically qualified; BIO display acceleration remains an explicit lab mode. Native audio and full combined-system qualification remain outstanding. See the [hardware BOM](docs/hardware/BOM.md) and [wiring plan](docs/hardware/WIRING_PLAN.md).
 
-- Xous + Baochip firmware tooling (device)
-- Python + web3.py (Mac)
-- Foundry Anvil (forked EVM simulation)
-- ABI decoding and ERC-7730 metadata where applicable
-- macOS text-to-speech / prerecorded voice, transferred as audio over USB
+## Software
 
-We will evaluate existing open-source signer code before implementing signing primitives. No AI API is required for V1.
+- **Device:** Rust, Xous and pinned Baochip firmware tooling.
+- **Companion:** Vue 3, Vite, Web Serial and Web Audio; desktop Chrome or Edge.
+- **Planned Ethereum integration:** Foundry Anvil, ABI decoding, ERC-7730 metadata where applicable and reviewed signing libraries.
+
+No AI API is required for V1.
 
 ## Development
 
-See [Specification](docs/SPECIFICATION.md), [Security model](docs/SECURITY.md), [Roadmap](docs/ROADMAP.md) and [Hardware BOM](hardware/BOM.md).
+- [Specification](docs/SPECIFICATION.md)
+- [Security model](docs/SECURITY.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Engineering guidelines](docs/ENGINEERING_GUIDELINES.md)
+- [Browser companion setup](companion/web/README.md)
 
 ## Safety and licensing
 
 Experimental research prototype only. No real private keys, real funds or production wallet use. A project licence will be chosen after dependency and redistribution review; until then, contributions and reuse are subject to applicable copyright law.
-
-**BaoBAB — Because “Are you sure?” isn't enough.**
-
-## Baochip audio research
-
-The current audio investigation and hardware test ledger are maintained in [component-tests/bio-audio/RESEARCH_SUMMARY.md](component-tests/bio-audio/RESEARCH_SUMMARY.md). Supporting deep dives:
-- [ENGINEERING_RESEARCH.md](component-tests/bio-audio/ENGINEERING_RESEARCH.md) — BIO timing, other engineers' BIO/PIO implementations, MAX98357A and speaker research.
-- [UDMA_I2S_AND_PWM_AUDIO_RESEARCH.md](component-tests/bio-audio/UDMA_I2S_AND_PWM_AUDIO_RESEARCH.md) — dedicated I2S RTL, Xous driver gaps, Dabao pin routing and Armstrong Subero's PWM audio approach.
-- [component-tests/bio-audio/README.md](component-tests/bio-audio/README.md) — experimental source, installation notes and reported bench results.
-
-## E-paper display bring-up
-
-Initial Waveshare 2.13-inch e-Paper HAT+ V4 test materials are in [component-tests/epaper/README.md](component-tests/epaper/README.md), with the V4 protocol notes and Xous SPI2 plan alongside them. The first Xous console command source and installer are included, but have not yet been compiled or run on hardware.

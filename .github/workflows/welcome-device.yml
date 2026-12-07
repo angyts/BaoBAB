@@ -4,24 +4,18 @@ on:
   push:
     branches: [main, perf/bio-epaper-spi]
     paths:
-      - "apps/welcome/**"
-      - "apps/welcome-device/**"
-      - "drivers/**"
-      - "patches/xous-console-overlay/**"
-      - "component-tests/epaper/**"
-      - "component-tests/buttons/**"
-      - "component-tests/drv2605l/**"
+      - "firmware/apps/welcome/**"
+      - "firmware/apps/welcome-device/**"
+      - "firmware/drivers/**"
+      - "firmware/patches/xous-console-overlay/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   pull_request:
     paths:
-      - "apps/welcome/**"
-      - "apps/welcome-device/**"
-      - "drivers/**"
-      - "patches/xous-console-overlay/**"
-      - "component-tests/epaper/**"
-      - "component-tests/buttons/**"
-      - "component-tests/drv2605l/**"
+      - "firmware/apps/welcome/**"
+      - "firmware/apps/welcome-device/**"
+      - "firmware/drivers/**"
+      - "firmware/patches/xous-console-overlay/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   workflow_dispatch:
@@ -79,16 +73,16 @@ jobs:
       - name: Build clean kernel, Welcome and diagnostic console image
         run: |
           XOUS_CORE_DIR="../xous-core-clean" \
-            bash apps/welcome-device/build-clean.sh
+            bash firmware/apps/welcome-device/build-clean.sh
       - uses: actions/upload-artifact@v4
         with:
           name: baobab-welcome-device-${{ github.sha }}
           path: |
-            apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
-            apps/welcome-device/candidate/loader.uf2
-            apps/welcome-device/candidate/xous.uf2
-            apps/welcome-device/candidate/apps.uf2
-            apps/welcome-device/candidate-SHA256SUMS.txt
-            apps/welcome-device/candidate-BUILD-INFO.txt
-            apps/welcome-device/candidate-process-inventory.txt
+            firmware/apps/welcome-device/target/riscv32imac-unknown-xous-elf/release/baobab-welcome-device
+            firmware/apps/welcome-device/candidate/loader.uf2
+            firmware/apps/welcome-device/candidate/xous.uf2
+            firmware/apps/welcome-device/candidate/apps.uf2
+            firmware/apps/welcome-device/candidate-SHA256SUMS.txt
+            firmware/apps/welcome-device/candidate-BUILD-INFO.txt
+            firmware/apps/welcome-device/candidate-process-inventory.txt
           if-no-files-found: error
