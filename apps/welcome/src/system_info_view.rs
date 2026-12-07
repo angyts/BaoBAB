@@ -414,7 +414,8 @@ pub fn render_test_menu<F: GlyphSource>(font:&F,frame:&mut Framebuffer) {
     draw_hline(frame,22,5,245,Color::Black);
     draw_text(frame,font,5,37,"RUN ALL SCREEN TESTS",TextStyle::Monospace,1);
     draw_text(frame,font,5,59,"F7 / FC / D7 / RAM",TextStyle::Monospace,1);
-    draw_text(frame,font,5,81,"PRESS SELECT TO START",TextStyle::Monospace,1);
+    draw_text(frame,font,5,77,"HOLD SELECT, THEN RELEASE",TextStyle::Monospace,1);
+    draw_text(frame,font,5,91,"TO START TEST",TextStyle::Monospace,1);
     draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
 }
 
@@ -667,4 +668,14 @@ pub fn render_navigation_menu<F: GlyphSource>(
     }
     draw_hline(frame, 103, 5, 245, Color::Black);
     draw_text(frame, font, 5, 106, "UP/DN  OK  LEFT:BACK", TextStyle::Monospace, 1);
+}
+
+pub fn render_motion_sampling<F: GlyphSource>(font: &F, frame: &mut Framebuffer) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Balance the bird",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,34,"Tilt and rotate the device",TextStyle::Friendly,1);
+    draw_text(frame,font,5,50,"around all three axes.",TextStyle::Friendly,1);
+    draw_text(frame,font,5,75,"SAMPLING FOR 8 SECONDS",TextStyle::Monospace,1);
+    draw_text(frame,font,5,106,"PLEASE WAIT",TextStyle::Monospace,1);
 }
