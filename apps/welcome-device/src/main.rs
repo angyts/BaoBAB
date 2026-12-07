@@ -432,7 +432,7 @@ fn main() -> ! {
                         button_matrix.reset();
                         if let Some(active) = display.as_mut() {
                             let started = ticktimer.elapsed_ms();
-                            let result = test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &button_matrix, &ticktimer);
+                            let result = test_runner::run_button_test(active, &mut framebuffer, &mut scratch, &font, &snapshot, current_page, &button_matrix, &ticktimer);
                             record_button_result(&mut report, &result, ticktimer.elapsed_ms().saturating_sub(started));
                             report_counts = report.counts();
                             if let Err(error) = result { last_error_code = display_error_code(error); }
