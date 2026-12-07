@@ -463,7 +463,15 @@ fn main() -> ! {
                                 last_error_code = display_error_code(error);
                             }
                         }
-                        let sample = motion::movement(&ticktimer);
+                        let sample = motion::movement_with_progress(&ticktimer, |step, gravity, accel, gyro| {
+                            if let Some(active) = display.as_mut() {
+                                baobab_welcome::system_info_view::render_motion_progress(&font, &mut framebuffer, step, gravity, accel, gyro);
+                                if let Err(error) = active.present_interactive(&framebuffer, &mut scratch) {
+                                    last_error_code = display_error_code(error);
+                                    log::error!("[WELCOME-MOTION] progress refresh failed: {:?}", error);
+                                }
+                            }
+                        });
                         if report.start_attempt(TestId::MotionSensor).is_ok() {
                             let _ = report.finish(TestId::MotionSensor, match sample { Ok(true) => TestStatus::Pass, Ok(false) => TestStatus::Inconclusive, Err(_) => TestStatus::Fail }, EvidenceKind::HardwareReadback, ticktimer.elapsed_ms().saturating_sub(started) as u32, if sample.is_ok() { 0 } else { 1 });
                         }
