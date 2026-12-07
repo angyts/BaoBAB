@@ -23,6 +23,26 @@ fn dispatch_input(
     match (op, worker) {
         (api::OP_INPUT_SCAN_RAW, Some(input)) =>
             (api::STATUS_OK, input.scan_raw(timer) as usize),
+        (api::OP_INPUT_NEXT, Some(input)) => {
+            use baobab_system_core::input_events::InputDelivery;
+            // Scalar2(status, value): low byte is event kind, upper bits
+            // contain the button mask. Cancellation never carries a mask.
+            let value = match input.next(timer) {
+                None => api::INPUT_NONE,
+                Some(InputDelivery::Cancelled { overflow: true }) => api::INPUT_OVERFLOW,
+                Some(InputDelivery::Cancelled { overflow: false }) => api::INPUT_CANCELLED,
+                Some(InputDelivery::Button(event)) => {
+                    let mask = event.mask as usize;
+                    if mask & !0x1ff != 0 || mask.count_ones() != 1 {
+                        api::INPUT_CANCELLED
+                    } else {
+                        let kind = if event.down { api::INPUT_PRESS } else { api::INPUT_RELEASE };
+                        kind | (mask << 8)
+                    }
+                }
+            };
+            (api::STATUS_OK, value)
+        }
         _ => (api::STATUS_UNSUPPORTED, 0),
     }
 }
