@@ -679,3 +679,23 @@ pub fn render_motion_sampling<F: GlyphSource>(font: &F, frame: &mut Framebuffer)
     draw_text(frame,font,5,75,"SAMPLING FOR 8 SECONDS",TextStyle::Monospace,1);
     draw_text(frame,font,5,106,"PLEASE WAIT",TextStyle::Monospace,1);
 }
+
+pub fn render_motion_progress<F: GlyphSource>(font: &F, frame: &mut Framebuffer, step: u8, gravity: bool, accel: u8, gyro: u8) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Balance the bird",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,27,"Rotate and tilt all axes",TextStyle::Friendly,1);
+    for (row, (label, mask)) in [("ACCEL", accel), ("GYRO", gyro)].iter().enumerate() {
+        let y = 46 + row as i32 * 17;
+        draw_text(frame,font,5,y,label,TextStyle::Monospace,1);
+        for (i, axis) in ["X","Y","Z"].iter().enumerate() {
+            let x = 85 + i as i32 * 48;
+            draw_text(frame,font,x,y,axis,TextStyle::Monospace,1);
+            draw_text(frame,font,x+14,y,if *mask & (1 << i) != 0 { "+" } else { "-" },TextStyle::Monospace,1);
+        }
+    }
+    draw_text(frame,font,5,81,if gravity {"Gravity: seen"} else {"Gravity: waiting"},TextStyle::Friendly,1);
+    frame.fill_rect(5,101,240,3,Color::White);
+    frame.fill_rect(5,101,240 * i32::from(step.min(40)) / 40,3,Color::Black);
+    draw_text(frame,font,5,108,"SAMPLING: PLEASE WAIT",TextStyle::Monospace,1);
+}
