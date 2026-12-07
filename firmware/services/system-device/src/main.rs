@@ -128,19 +128,37 @@ fn main() -> ! {
     let names = xous_names::XousNames::new().expect("names unavailable");
     let sid = names.register_name(api::SERVER_NAME, None).expect("system endpoint unavailable");
     log::info!("[BAOBAB-SYSTEM] discovery ready; no peripheral ownership");
+    let timer = ticktimer::Ticktimer::new().expect("system ticktimer unavailable");
+    let worker: Option<input_worker::InputWorker> = None;
+    let mut session = RawSession::default();
     loop {
-        match xous::receive_message(sid) {
-            Ok(message) => {
-                if let Some(scalar) = message.body.scalar_message() {
-                    let (status, value) = api::dispatch(message.body.id(), scalar.arg1, [scalar.arg2, scalar.arg3, scalar.arg4]);
+        if session.expired(timer.elapsed_ms()) {
+            if let Some(input) = worker.as_ref() { input.end_raw(); }
+            session.clear();
+        }
+        match xous::try_receive_message(sid) {
+            Ok(Some(message)) => {
+                if let xous::Message::BlockingScalar(scalar) = &message.body {
+                    let op = message.body.id();
+                    let reserved = [scalar.arg2, scalar.arg3, scalar.arg4];
+                    let (status, value) = if (api::OP_INPUT_SCAN_RAW..=api::OP_INPUT_DIAGNOSTIC_COMPLETED).contains(&op) {
+                        dispatch_input(op, scalar.arg1, reserved, worker.as_ref(), &timer, message.sender, &mut session)
+                    } else {
+                        api::dispatch(op, scalar.arg1, reserved)
+                    };
                     if let Err(error) = xous::return_scalar2(message.sender, status, value) {
+                        if session.owns(message.sender) {
+                            if let Some(input) = worker.as_ref() { input.end_raw(); }
+                            session.clear();
+                        }
                         log::warn!("[BAOBAB-SYSTEM] reply failed: {:?}", error);
                     }
                 }
             }
+            Ok(None) => { let _ = timer.sleep_ms(10); }
             Err(error) => {
                 log::error!("[BAOBAB-SYSTEM] receive failed: {:?}", error);
-                xous::yield_slice();
+                let _ = timer.sleep_ms(10);
             }
         }
     }
