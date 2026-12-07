@@ -1,4 +1,4 @@
-# 🌳 BaoBAB
+# 🌳 BaoBAB — Because “Are you sure?” isn't enough.**
 
 **The hardware wallet that argues with you before you lose your crypto.**
 
@@ -75,7 +75,7 @@ Simulation reports, ENS names, contract labels and host-generated audio are **un
 | Part | Purpose |
 |---|---|
 | Baochip-1x Dabao | Main processor running Xous |
-| Waveshare 2.13-inch monochrome e-paper, blue V1.5 adapter | Transaction review and device UI |
+| Waveshare 2.13-inch monochrome e-paper, blue china V1.5 adapter | Transaction review and device UI |
 | Five-way joystick and four tactile buttons | Nine physical input actions |
 | DRV2605L and 1027 coin motor | Haptic warnings |
 | MAX98357A and miniature speaker | Experimental native audio |
@@ -103,5 +103,3 @@ No AI API is required for V1.
 ## Safety and licensing
 
 Experimental research prototype only. No real private keys, real funds or production wallet use. A project licence will be chosen after dependency and redistribution review; until then, contributions and reuse are subject to applicable copyright law.
-
-**BaoBAB — Because “Are you sure?” isn't enough.**
