@@ -1,46 +1,51 @@
 # BaoBaB browser companion serial protocol
 
-Version 1 is line-oriented UTF-8 over the existing USB CDC console at 1,000,000 baud. Each line ends in CR. Device event lines may contain normal logger prefixes; the companion searches for the protocol marker within the line.
+Version 1 is line-oriented UTF-8 over the existing USB CDC console at 1,000,000 baud. Device event lines may contain logger prefixes; the companion finds the protocol marker within each line. The browser must be the only serial-console owner during companion use; close `tio` first.
 
-## Handshake
+## Device-to-browser audio request
 
-Browser sends:
-
-```
-BAOBAB/1 HELLO
-```
-
-Device replies:
+Welcome emits:
 
 ```
-BAOBAB/1 HELLO OK 1
+BAOBAB/1 EVENT AUDIO_PLAY <numeric-request-id> birdsong
 ```
 
-## Client-side audio request
+The browser plays a short original synthesized bird-call sequence using Web Audio and asks the user whether it was audible. No PCM is transferred to the device.
 
-Device emits:
+## Browser-to-device result
 
-```
-BAOBAB/1 EVENT AUDIO_PLAY <request-id> birdsong
-```
-
-The browser plays the bundled-in-code synthesized bird-call sequence and asks the user whether it was audible. The browser responds:
+The browser uses the existing custom Xous console overlay command:
 
 ```
-app audio-result <request-id> PASS
-app audio-result <request-id> FAIL
-app audio-result <request-id> INCONCLUSIVE
+app audio-result <numeric-request-id> PASS
+app audio-result <numeric-request-id> FAIL
+app audio-result <numeric-request-id> INCONCLUSIVE
 ```
 
-Request IDs are 1–32 ASCII letters, digits, underscore or hyphen. Only one audio request may be active. Device must expire unanswered requests and record INCONCLUSIVE on timeout/disconnect. A browser response is a human observation about client audio only; it must never be accepted as evidence for the BaoBaB native speaker or amplifier.
+The command forwards the result to the Welcome control service. Request IDs are 1–10 decimal digits. Only the currently outstanding ID is accepted, once. Welcome expires unanswered requests after 30 seconds and emits:
 
-## Required device-side work before end-to-end use
+```
+BAOBAB/1 EVENT AUDIO_EXPIRED <numeric-request-id>
+```
 
-The Vue client parser is implemented, but this protocol is not yet wired into the running firmware/console:
-1. Welcome firmware must emit the HELLO response and AUDIO_PLAY event when the explicit Birdsong diagnostic starts.
-2. The BaoBAB console overlay command `app audio-result <id> PASS|FAIL|INCONCLUSIVE` forwards the bounded result to the Welcome control service.
-3. Welcome must validate the request ID, accept one response for the outstanding request only, enforce a timeout, and record PASS/FAIL/INCONCLUSIVE with HumanConfirmed evidence.
-4. Disconnect and stale/duplicate responses must not create PASS.
-5. Native speaker availability remains a separate diagnostic and stays UNAVAILABLE unless a real on-device audio output path is qualified.
+The companion then clears the stale confirmation UI. Duplicate, stale, malformed and out-of-range results must not create PASS.
 
-Do not send PCM samples to the device for this test. Playback occurs on the user's computer through Web Audio.
+## Starting the test
+
+- On device: Hardware tests -> Audio -> Select.
+- From console: `app test audio`.
+
+The browser must already be connected. If not, the device times out and records INCONCLUSIVE.
+
+## Evidence semantics
+
+This test records `ClientAudio` separately using `HumanConfirmed` evidence. PASS means the user confirmed hearing audio from the computer. It does not qualify the BaoBaB native speaker, amplifier, audio codec or any device-side audio hardware. The existing native `Audio` diagnostic remains UNAVAILABLE until an on-device output path is qualified.
+
+## Security and bounded behaviour
+
+- No arbitrary shell commands are accepted by the firmware audio IPC; only the fixed console subcommand and three enumerated outcomes are supported.
+- The request ID must match the sole pending request.
+- Only one request can be pending.
+- Device timeout is 30 seconds.
+- Audio is generated locally by Web Audio; no microphone or network access is used.
+- Do not send PCM samples for this test.
