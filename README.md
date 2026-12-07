@@ -1,4 +1,4 @@
-# 🌳 BaoBAB — Because “Are you sure?” isn't enough.**
+# 🌳 BaoBAB — Because “Are you sure?” isn't enough.
 
 **The hardware wallet that argues with you before you lose your crypto.**
 
