@@ -9,6 +9,7 @@ struct State {
     sampled_at: Option<u64>,
     queue: InputQueue<32>,
     reset_requested: bool,
+    raw_only: bool,
 }
 pub struct InputWorker {
     state: Arc<Mutex<State>>,
@@ -16,7 +17,7 @@ pub struct InputWorker {
 impl InputWorker {
     pub fn start() -> Self {
         let state = Arc::new(Mutex::new(State {
-            raw: 0x200, sampled_at: None, queue: InputQueue::new(), reset_requested: true,
+            raw: 0x200, sampled_at: None, queue: InputQueue::new(), reset_requested: true, raw_only: false,
         }));
         let shared = Arc::clone(&state);
         std::thread::spawn(move || {
@@ -29,7 +30,9 @@ impl InputWorker {
                 if let Ok(mut state) = shared.lock() {
                     state.raw = raw;
                     state.sampled_at = Some(now);
-                    if state.reset_requested {
+                    if state.raw_only {
+                        debounce.cancel(now);
+                    } else if state.reset_requested {
                         state.reset_requested = false;
                         debounce.cancel(now);
                         state.queue.reset();
@@ -63,8 +66,28 @@ impl InputWorker {
         }
         state.queue.next_delivery()
     }
+    /// Raw diagnostics retain sampling but suppress ordinary queued gestures.
+    pub fn raw_only(&self) -> RawInputGuard<'_> {
+        if let Ok(mut state) = self.state.lock() {
+            state.raw_only = true;
+            state.queue.reset();
+            state.reset_requested = true;
+        }
+        RawInputGuard { worker: self }
+    }
     pub fn reset(&self) {
         if let Ok(mut state) = self.state.lock() {
+            state.queue.reset();
+            state.reset_requested = true;
+        }
+    }
+}
+
+pub struct RawInputGuard<'a> { worker: &'a InputWorker }
+impl Drop for RawInputGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.worker.state.lock() {
+            state.raw_only = false;
             state.queue.reset();
             state.reset_requested = true;
         }
