@@ -14,3 +14,5 @@ Source snapshot: main at f9fa70a3d74c7853fa27a10394c64ab8f8373458. The input ser
 The Rust Book is your companion: chapters 3–6 for syntax, ownership, structs and enums; 7–10 for modules, collections, errors, generics and lifetimes; 11 for tests; 13 for iterators; 15–16 for smart pointers and concurrency; 19–20 for patterns and advanced features (chapter numbering can vary by edition).
 
 Debugging course: textbook chapters 16–21 cover VS Code/CodeLLDB, real BaoBaB host-test labs, terminal LLDB, compiler errors, logs and safe Xous hardware troubleshooting. Install and test the debugger before boarding.
+
+Chapters 22–23 cover idiomatic Rust design, error handling, embedded/security conventions, naming, formatting, documentation, rustfmt and Clippy.

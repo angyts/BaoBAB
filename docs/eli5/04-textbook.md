@@ -331,3 +331,189 @@ Example: a button press does not navigate. First prove MenuModel changes state w
 Exercise: create an audit note for a suspected issue in MenuModel::back without changing firmware. Include a reproducible host test idea, breakpoint location, expected selected index and observed selected index. Distinguish a confirmed behavior from a confirmed requirement violation.
 
 Before boarding, actually run one graphical test debug session with Wi-Fi disabled. If it works, you have a complete offline laboratory. The commands and examples in these chapters were checked against representative repository source and official tooling documentation, but have not been executed on your Mac or on physical Baochip hardware.
+
+
+## 22. Writing good Rust: design before syntax
+
+Good Rust is predictable, explicit about failure, easy to test and difficult to misuse. Short code is not necessarily good code. For BaoBaB, the engineering rules in ../ENGINEERING_GUIDELINES.md and AGENTS.md take precedence over generic advice. The examples below are teaching examples, not proposed firmware patches.
+
+### 22.1 Start with a contract
+
+Before writing a function, write down its input, output, side effects, invariants and failure behavior. For a hardware operation also identify the process that owns the peripheral, maximum wait, cleanup and evidence of success. Keep pure decisions separate from I/O. A menu model should return an action; it should not secretly operate the motor. Read menu.rs and input/events.rs as examples of logic that can run on a Mac without hardware.
+
+### 22.2 Make invalid states difficult to represent
+
+A pair of booleans such as running and failed has four combinations, some of which may be meaningless. Prefer an enum if states are mutually exclusive.
+
+```rust
+enum TestState {
+    Idle,
+    Running,
+    Passed,
+    Failed(TestError),
+}
+#[derive(Debug)]
+enum TestError {
+    Timeout,
+    Transport,
+}
+```
+
+Use exhaustive match for important state transitions. Do not hide a new security-relevant variant behind a wildcard merely to satisfy the compiler. Option is appropriate for genuine absence, not for every kind of failure. Result distinguishes failure from success; Result<Option<T>, E> distinguishes failure from a successful absence. In the input protocol, no event and cancellation must remain distinct.
+
+### 22.3 Borrow by default when ownership is unnecessary
+
+```rust
+fn checksum(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0u8, |sum, &byte| sum.wrapping_add(byte))
+}
+```
+
+This illustrative checksum is not cryptographic. It borrows a slice instead of taking a Vec or cloning a buffer. Use &mut only when mutation is needed. Take ownership when a function truly consumes or retains a value. Avoid cloning merely to silence borrow errors; understand which object needs to own the data. Keep borrows and lock scopes short. Do not add Rc, Arc, Mutex or RefCell unless their ownership/concurrency model is actually needed.
+
+### 22.4 Errors are part of your API
+
+Poor example: returning zero on every failure when zero is a valid measurement. Better: return a typed error.
+
+```rust
+#[derive(Debug, PartialEq, Eq)]
+enum DecodeError {
+    InvalidMask,
+}
+
+fn decode_mask(raw: usize) -> Result<u16, DecodeError> {
+    const VALID_MASK: usize = 0x1ff;
+
+    if raw & !VALID_MASK != 0 || raw.count_ones() != 1 {
+        return Err(DecodeError::InvalidMask);
+    }
+
+    Ok(raw as u16)
+}
+```
+
+This example accepts exactly one of nine button bits, not neutral or multi-button input. The cast is justified by the preceding range check. Use TryFrom when narrowing arbitrary integers; use checked arithmetic where overflow must be reported. Saturating and wrapping arithmetic are useful only when their semantics are intentional. Never assume debug and release overflow behavior is identical.
+
+Use ? to propagate a failure when the caller can handle it. Use match when you need different recovery for different errors. Use expect only for a documented invariant or intentional fatal startup condition; not for malformed external data. An ignored result needs a reason and a fallback where appropriate. Compare input_client.rs request(), which intentionally collapses failures to None: ask whether every caller can safely interpret that.
+
+### 22.5 Prefer clarity over cleverness
+
+Iterators are excellent for straightforward transformations. A normal for loop is equally idiomatic when state changes or early exits make it easier to understand. Avoid long chains of combinators that hide failure paths. Use guard clauses to reduce nested conditionals. Give complex predicates meaningful names. A function should have one coherent responsibility; there is no universal maximum line count.
+
+Use small concrete types first. Add traits when there is a genuine interface, such as hardware transport versus mock transport. Do not build a generic framework for a single call site. Keep fields private unless callers need direct access. Constructors should establish invariants. Expose the smallest useful public API; pub(crate) can be appropriate for internal collaboration.
+
+### 22.6 Embedded Rust is not desktop Rust
+
+Budget stack, heap, code size and latency. A fixed array avoids heap allocation but can still exhaust the stack. Inspect large copies and allocations rather than guessing from syntax. Prefer bounded queues and explicit overflow policy. Avoid unbounded polling, retries and allocations based on external lengths. Timeouts should specify units and use an appropriate monotonic clock. Do not hold a lock while waiting for IPC or hardware unless the design explicitly requires and justifies it.
+
+For BaoBaB, preserve exclusive peripheral ownership, pinned HAL APIs, known electrical timing and rollback. Do not move raw hardware access into applications. A driver module shared by two executables does not itself enforce single ownership. No new unsafe block should be introduced merely to bypass the borrow checker. Document each unsafe operation's actual preconditions: valid address, alignment, lifetime, bounds, aliasing and any hardware constraints. A SAFETY comment is a proof obligation, not decoration.
+
+### 22.7 Security-sensitive Rust
+
+Safe Rust reduces memory safety bugs but cannot prove caller authorization, correct transaction decoding or trustworthy display output. Validate version, opcode, lengths, ranges and caller permissions at the service boundary. Do not trust host-supplied identity or labels. Distinguish a PID from permission. Fail closed when approval continuity is lost. Do not log secrets. Do not derive Debug or Clone on future secret-bearing types without considering disclosure and extra copies. Do not invent cryptographic algorithms. Testnet only; no real keys or funds.
+
+### 22.8 Tests that explain intent
+
+```rust
+#[test]
+fn rejects_multi_button_mask() {
+    assert_eq!(decode_mask(3), Err(DecodeError::InvalidMask));
+}
+
+#[test]
+fn accepts_highest_valid_button_bit() {
+    assert_eq!(decode_mask(0x100), Ok(0x100));
+}
+```
+
+Test normal, boundary, malformed and failure cases. Include zero, maximum, one past maximum, cancellation and repeated operations where relevant. Name tests after behavior. Arrange inputs, act once, assert observable results. A regression test should fail for the original bug and pass for the correction. Avoid tests that merely repeat implementation logic. A mock verifies the simulated contract, not actual electrical behavior.
+
+Exercise: inspect MenuModel::back and propose a regression test for selection restoration. Then inspect InputQueue and explain why overflow cancels rather than silently discarding the oldest event. Write the expected behavior before editing anything.
+
+## 23. Rust coding conventions and styling
+
+Use the official Rust Style Guide (https://doc.rust-lang.org/style-guide/) and rustfmt as the baseline. Formatting is mechanical; design and correctness require human judgment. Do not reformat the entire repository as part of an unrelated bug fix. Preserve pinned toolchains and existing project settings.
+
+### 23.1 Naming
+
+| Item | Convention | Example |
+|---|---|---|
+| Function, method, local, field | snake_case | scan_raw, elapsed_ms |
+| Module and source file | snake_case | input_worker.rs |
+| Type, trait, enum variant | UpperCamelCase | InputQueue, InputDelivery::Cancelled |
+| Constant, immutable static | SCREAMING_SNAKE_CASE | CAP_INPUT, LEASE_MS |
+| Generic type | short UpperCamelCase or descriptive name | T, Transport |
+| Lifetime | short lowercase | 'a |
+| Package | commonly lowercase with hyphens | baobab-system-core |
+
+A hyphenated Cargo package is normally imported with underscores in Rust. Use meaningful names, especially for units (timeout_ms, frame_bytes) and roles (sender, owner, client). Avoid Hungarian notation such as strName or iCount. Boolean names should read as predicates: is_ready, has_owner. Standard API conventions include new for constructors, as_* for cheap borrowed views, to_* for conversions and into_* for consuming conversions; these are guidelines, not compiler rules. Avoid get_ for simple getters unless it improves meaning.
+
+### 23.2 Formatting: before and after
+
+A compact line from the existing menu model:
+
+```rust
+pub fn down(&mut self) { let n=self.entries().len(); if n>0 { self.selected=(self.selected+1)%n; } }
+```
+
+A more readable equivalent:
+
+```rust
+pub fn down(&mut self) {
+    let n = self.entries().len();
+    if n > 0 {
+        self.selected = (self.selected + 1) % n;
+    }
+}
+```
+
+This is a formatting illustration, not a source edit. Rust's usual defaults use four-space indentation, a 100-column target, same-line opening braces for functions and control flow, spaces around binary operators, and trailing commas in multiline lists. Use rustfmt rather than manually enforcing every detail. Long strings and comments may exceed the width target. Style editions can differ, so follow the project's configured edition.
+
+### 23.3 Imports, modules and visibility
+
+Keep imports near the top, use explicit names when practical and group related imports. Avoid broad glob imports in production when they obscure origin; use super::* is common in nested tests. A conventional module layout is easier to navigate, but BaoBaB uses #[path] for canonical shared driver files: do not reorganize them solely to satisfy style advice. Follow actual crate boundaries and build integration. Keep public APIs small and avoid exposing internal state for convenience.
+
+### 23.4 Documentation and comments
+
+Use //! for module/crate documentation, /// for an item's API documentation, and // for implementation rationale. Explain why, not the obvious mechanics. Document units, invariants, errors, panic conditions and safety requirements. Rustdoc supports Markdown and executable examples. For public unsafe functions include a # Safety section; for fallible public APIs explain errors.
+
+```rust
+/// Returns the validated single-button mask.
+///
+/// # Errors
+///
+/// Returns an error for zero, multiple buttons, or out-of-range bits.
+fn checked_button_mask(raw: usize) -> Result<u16, DecodeError> {
+    decode_mask(raw)
+}
+```
+
+Bad comment: "Increment i." Useful comment: "Require neutral after cancellation so a held key cannot confirm a new gesture." For hardware constants record the exact datasheet revision, register/section and qualification evidence. Remove stale comments when behavior changes. Do not describe planned security features as implemented.
+
+### 23.5 Automatic tools
+
+Before the flight, install components for the appropriate installed toolchain if missing:
+
+```sh
+rustup component add rustfmt clippy
+cargo fmt --all -- --check
+cargo check --locked --workspace
+cargo clippy --locked --workspace --all-targets
+cargo test --locked --workspace
+```
+
+cargo fmt --all -- --check checks formatting without rewriting. cargo fmt --all rewrites files; inspect git diff afterward. Clippy identifies suspicious patterns and idiomatic improvements, but its suggestions need review. cargo check checks types without producing the final linked executable. cargo test exercises tests. Do not use clippy --fix indiscriminately. Do not globally suppress warnings or introduce -D warnings as a new CI gate without reviewing existing warnings.
+
+The root workspace excludes welcome-device and system-device. Check their formatting separately with cargo fmt --manifest-path firmware/apps/welcome-device/Cargo.toml -- --check and the equivalent system-device path. Target check/build requires the correct pinned environment; follow the existing build-clean.sh workflow. A formatting or lint pass is not physical qualification. Cached tools and dependencies are required offline.
+
+### 23.6 A small review checklist
+
+- Can a junior developer understand the function signature and error paths?
+- Are names, units and ownership explicit?
+- Are state transitions and external inputs validated?
+- Are hardware waits, queues and cleanup bounded?
+- Is unsafe justified and isolated?
+- Are tests meaningful and are comments accurate?
+- Is the diff focused, with mechanical formatting separate from behavior changes?
+
+References: official Rust Style Guide (https://doc.rust-lang.org/style-guide/), Rust API Guidelines (https://rust-lang.github.io/api-guidelines/), Clippy Book (https://doc.rust-lang.org/clippy/), rustdoc Book (https://doc.rust-lang.org/rustdoc/), Embedded Rust Book (https://docs.rust-embedded.org/book/). The examples are illustrative and have not been compiled in this documentation-only change. Existing BaoBaB engineering rules remain authoritative.
