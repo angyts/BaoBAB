@@ -38,3 +38,16 @@ pub fn ambiguous(raw: u16) -> bool {
     let r2 = (raw >> 5) & 0x1f;
     r2 & 0x10 != 0 || (r1 & r2).count_ones() >= 2
 }
+
+/// Portable debounce state machine; timing and behavior match the matrix driver.
+pub struct Debouncer {stable:u16,candidate:u16,since_ms:u64}
+impl Debouncer {
+ pub const fn new()->Self {Self{stable:0,candidate:0,since_ms:0}}
+ pub fn cancel(&mut self, now:u64) { self.stable=u16::MAX; self.candidate=u16::MAX; self.since_ms=now; }
+ pub fn update(&mut self,raw:u16,now:u64)->Option<u16> {
+  if raw!=self.candidate {self.candidate=raw;self.since_ms=now;}
+  if self.candidate!=self.stable && now.saturating_sub(self.since_ms)>=20 {
+   self.stable=self.candidate; Some(self.stable)
+  } else {None}
+ }
+}
