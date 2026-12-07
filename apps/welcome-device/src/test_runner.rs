@@ -325,6 +325,7 @@ pub fn run_button_test(
     matrix: &crate::input_worker::InputWorker,
     timer: &Ticktimer,
 ) -> Result<(), DisplayServiceError> {
+    let _raw_input = matrix.raw_only();
     ensure_ready(display, framebuffer, scratch)?;
     log::warn!("[WELCOME-BUTTONS] bounded 30-second matrix test; no more than four live display updates");
     let mut debouncer = Debouncer::new();
