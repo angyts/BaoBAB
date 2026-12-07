@@ -726,3 +726,32 @@ pub fn render_audio_result<F: GlyphSource>(font: &F, frame: &mut Framebuffer, me
     draw_text(frame,font,5,48,message,TextStyle::Friendly,1);
     draw_text(frame,font,5,108,"LEFT: BACK",TextStyle::Monospace,1);
 }
+
+/// Final confirmation for the explicit nine-button qualification.
+pub fn render_button_test_complete<F: GlyphSource>(font: &F, frame: &mut Framebuffer, complete: bool) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Button test complete",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,43,if complete {"9 / 9 buttons PASS"} else {"Button test incomplete"},TextStyle::Friendly,1);
+    draw_text(frame,font,5,65,if complete {"All press/release pairs seen"} else {"Some buttons were not confirmed"},TextStyle::Friendly,1);
+    draw_text(frame,font,5,108,"SELECT: RETURN TO MENU",TextStyle::Monospace,1);
+}
+
+/// A focused result page prevents unrelated NOT RUN inventory entries from
+/// being mistaken for failures of the motion sensor.
+pub fn render_motion_result<F: GlyphSource>(font: &F, frame: &mut Framebuffer, gravity: bool, accel: u8, gyro: u8) {
+    frame.clear(Color::White);
+    draw_text(frame,font,5,5,"Motion test result",TextStyle::Friendly,1);
+    draw_hline(frame,22,5,245,Color::Black);
+    draw_text(frame,font,5,38,if gravity {"Gravity: PASS"} else {"Gravity: NOT SEEN"},TextStyle::Friendly,1);
+    for (row, (label, mask)) in [("ACCEL", accel), ("GYRO", gyro)].iter().enumerate() {
+        let y = 59 + row as i32 * 17;
+        draw_text(frame,font,5,y,label,TextStyle::Monospace,1);
+        for (i, axis) in ["X","Y","Z"].iter().enumerate() {
+            let x = 85 + i as i32 * 48;
+            draw_text(frame,font,x,y,axis,TextStyle::Monospace,1);
+            draw_text(frame,font,x+14,y,if *mask & (1 << i) != 0 {"PASS"} else {"--"},TextStyle::Monospace,1);
+        }
+    }
+    draw_text(frame,font,5,108,"SELECT/LEFT: RETURN",TextStyle::Monospace,1);
+}
