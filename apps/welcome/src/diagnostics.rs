@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn inventory_preserves_unattempted_tests_and_reruns() {
         let mut report = DiagnosticReport::with_inventory(0);
-        assert_eq!(report.counts().not_run, 52);
+        assert_eq!(report.counts().not_run, 53);
         report.start_attempt(TestId::Haptic).unwrap();
         report.finish(TestId::Haptic, TestStatus::Inconclusive, EvidenceKind::HardwareReadback, 100, 0).unwrap();
         assert_eq!(report.counts().not_run, TEST_INVENTORY.len() as u8 - 1);
@@ -396,7 +396,7 @@ mod tests {
         assert_eq!(report.encode_results(&mut short), None);
         assert_eq!(short, [0xa5; 8]);
         let mut buf = [0u8; 7 + MAX_TEST_RECORDS * 12];
-        assert_eq!(report.encode_results(&mut buf), Some(7 + 52 * 12));
+        assert_eq!(report.encode_results(&mut buf), Some(7 + 53 * 12));
         assert_eq!(&buf[..7], b"BBRP\x01\x00\x34");
         assert_eq!(buf[8], TestStatus::NotRun as u8);
     }
@@ -497,8 +497,8 @@ mod tests {
         let ids = TEST_INVENTORY;
 
         // Keep the explicit inventory count and ensure no identifier is
-        // accidentally registered twice. The fixed report has four spare slots.
-        assert_eq!(ids.len(), 52);
+        // accidentally registered twice. The fixed report has three spare slots.
+        assert_eq!(ids.len(), 53);
         for i in 0..ids.len() {
             for j in (i + 1)..ids.len() {
                 assert_ne!(ids[i] as u8, ids[j] as u8, "duplicate TestId in inventory");
@@ -510,6 +510,6 @@ mod tests {
         }
         assert_eq!(report.len(), ids.len());
         assert_eq!(report.remaining_capacity(), MAX_TEST_RECORDS - ids.len());
-        assert_eq!(report.remaining_capacity(), 4);
+        assert_eq!(report.remaining_capacity(), 3);
     }
 }
