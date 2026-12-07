@@ -688,6 +688,10 @@ fn main() -> ! {
                     if report.start_attempt(TestId::ClientAudio).is_ok() {
                         pending_audio = Some((next_audio_request_id, ticktimer.elapsed_ms()));
                         log::info!("BAOBAB/1 EVENT AUDIO_PLAY {} birdsong", next_audio_request_id);
+                        if screen_index == 7 {
+                            baobab_welcome::system_info_view::render_audio_waiting(&font, &mut framebuffer, "Waiting for browser companion");
+                            pending_public_frame = true;
+                        }
                         reply_best_effort(message.sender, next_audio_request_id as usize, CLIENT_AUDIO_TIMEOUT_MS as usize);
                     } else {
                         reply_best_effort(message.sender, 0, 0);
