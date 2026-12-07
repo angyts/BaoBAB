@@ -22,11 +22,11 @@ fi
 
 ACTION="${1:-dev}"
 if (( $# > 1 )); then
-  echo "Usage: bash dev.sh [dev|install|test|build]" >&2
+  echo "Usage: bash dev.sh [dev|install|update|test|build]" >&2
   exit 2
 fi
 case "$ACTION" in
-  dev|install|test|build) ;;
+  dev|install|update|test|build) ;;
   *)
     echo "Usage: bash dev.sh [dev|install|test|build]" >&2
     exit 2
@@ -38,10 +38,16 @@ echo "Node: $(node --version)"
 echo "npm:  $(npm --version)"
 echo "Directory: $HERE"
 
-# npm install installs/updates package.json dependencies and creates or refreshes
-# package-lock.json. Commit the generated lockfile after reviewing it so future
-# clean installs can use npm ci.
-npm install --no-audit --no-fund
+# Prefer exact, reproducible installs once package-lock.json exists. The first
+# run bootstraps that lockfile; "update" explicitly refreshes versions within
+# the semver ranges declared in package.json.
+if [[ "$ACTION" == "update" ]]; then
+  npm update --no-audit --no-fund
+elif [[ -f package-lock.json ]]; then
+  npm ci --no-audit --no-fund
+else
+  npm install --no-audit --no-fund
+fi
 
 case "$ACTION" in
   install)
