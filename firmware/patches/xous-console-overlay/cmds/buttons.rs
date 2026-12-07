@@ -7,19 +7,14 @@ use crate::{CommonEnv, ShellCmdApi};
 use driver::{Debouncer, BUTTONS};
 use xous_names::XousNames;
 
-// Mirror the versioned system scalar ABI until the overlay imports the shared API.
-const SYSTEM_NAME: &str = "_BaoBaB System Services_";
-const SYSTEM_VERSION: usize = 1;
-const OP_INPUT_SCAN_RAW: usize = 0x100;
-const STATUS_OK: usize = 0;
+mod protocol;
+use protocol::{SERVER_NAME, VERSION, OP_INPUT_SCAN_RAW, STATUS_OK};
 
 fn sample(cid: xous::CID) -> Result<(u16, bool), xous::Error> {
-    match xous::send_message(cid, xous::Message::new_blocking_scalar(OP_INPUT_SCAN_RAW, SYSTEM_VERSION, 0, 0, 0))? {
+    match xous::send_message(cid, xous::Message::new_blocking_scalar(OP_INPUT_SCAN_RAW, VERSION, 0, 0, 0))? {
         xous::Result::Scalar2(STATUS_OK, raw) if raw <= 0x3ff => {
             let raw = raw as u16;
-            let r1 = raw & 0x1f;
-            let r2 = (raw >> 5) & 0x1f;
-            Ok((raw, r2 & 0x10 != 0 || (r1 & r2).count_ones() >= 2))
+            Ok((raw, driver::ambiguous(raw)))
         },
         _ => Err(xous::Error::InternalError),
     }
@@ -63,7 +58,7 @@ impl<'a> ShellCmdApi<'a> for ButtonsCmd {
             return Ok(Some(String::from("buttons [read|watch|raw] (watch/raw bounded to 30 seconds)")));
         }
         let xns = XousNames::new()?;
-        let cid = xns.request_connection_blocking(SYSTEM_NAME)?;
+        let cid = xns.request_connection_blocking(SERVER_NAME)?;
         match command {
             "read" => {
                 let (raw, ambiguous) = sample(cid)?;
