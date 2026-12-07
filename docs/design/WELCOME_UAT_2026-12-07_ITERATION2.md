@@ -65,3 +65,8 @@ Relevant raw log observations:
 - The 29.625-second button-test duration belongs to the previous implementation and must be remeasured after the completion-screen fix.
 - User-checked UAT boxes are not automatically equivalent to machine-verified evidence.
 - No RGB LED or touch drivers are required for this MVP.
+
+
+## Follow-up session
+
+Additional physical observations and timing evidence from the subsequent browser-console export are recorded in [WELCOME_UAT_2026-12-07_FOLLOWUP.md](WELCOME_UAT_2026-12-07_FOLLOWUP.md). The display suite eventually reported PASS but took 110.869 seconds; system-information navigation felt slow; the regional square appeared stationary on a later attempt; and the button completion confirmation waited for its 30-second timeout. These are open usability defects, not accepted final behaviour.
