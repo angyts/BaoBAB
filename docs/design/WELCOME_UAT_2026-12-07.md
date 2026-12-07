@@ -34,3 +34,8 @@ Welcome status ready, BUSY=0, FIFOs=0, last_error=0 observed. Historical logs al
 
 ## Limitations and TODO
 Motion refreshes are synchronous and extend sampling beyond eight seconds; progress is sample-based. Button worker changes need regression tests, including held entry key and ambiguous gestures. Display cooldown zero is a temporary owner-approved development override, not production qualification. Native audio and unavailable silicon adapters remain deferred. No RGB LED or touch expansion required. Do not infer secure erasure, attestation or full MMU isolation from smoke tests. No changes to SPI transports in this repair series.
+
+
+## Iteration 2 follow-up
+
+The subsequent physical session, browser audio integration, nine-button qualification, haptic confirmation, six-axis motion evidence, console recovery and remaining UX defects are recorded separately in [WELCOME_UAT_2026-12-07_ITERATION2.md](WELCOME_UAT_2026-12-07_ITERATION2.md). Do not merge the first-session 32/38 count with the later user-checked 54-item checklist; they are different UAT iterations. The latest post-UAT UX fixes are committed but require a fresh build and physical retest.
