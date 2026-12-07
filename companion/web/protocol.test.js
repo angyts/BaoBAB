@@ -8,7 +8,10 @@ test('parses version negotiation with a logger prefix', () => {
 test('parses birdsong request', () => {
   assert.deepEqual(parseCompanionLine('INFO:device: BAOBAB/1 EVENT AUDIO_PLAY 42 birdsong'), { type: 'audio-play', id: '42' });
 });
-test('parses expired audio request', () => {\n  assert.deepEqual(parseCompanionLine('WARN:device: BAOBAB/1 EVENT AUDIO_EXPIRED 42'), { type: 'audio-expired', id: '42' });\n});\ntest('ignores unrelated serial output', () => {
+test('parses expired audio request', () => {
+  assert.deepEqual(parseCompanionLine('WARN:device: BAOBAB/1 EVENT AUDIO_EXPIRED 42'), { type: 'audio-expired', id: '42' });
+});
+test('ignores unrelated serial output', () => {
   assert.equal(parseCompanionLine('[console] ver xous'), null);
 });
 test('formats allowed results and rejects invalid fields', () => {
