@@ -2,10 +2,11 @@ name: BaoBaB Welcome device build
 
 on:
   push:
-    branches: [main, perf/bio-epaper-spi]
+    branches: [main, perf/bio-epaper-spi, feature/device-developer-signing]
     paths:
       - "apps/welcome/**"
       - "apps/welcome-device/**"
+      - "crates/crypto-api/**"
       - "drivers/**"
       - "patches/xous-console-overlay/**"
       - "component-tests/epaper/**"
@@ -36,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run portable Welcome tests
-        run: cargo test -p baobab-welcome
+        run: cargo test -p baobab-welcome -p baobab-crypto-api
 
   xous-device:
     needs: host-tests
