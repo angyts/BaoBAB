@@ -38,7 +38,7 @@ Each numbered item is deliberately small. Commit coherent changes on main; do no
 - [ ] Define and test scalar reply encoding for no event, press, release, cancellation and overflow; reject malformed masks and versions.
 - [ ] Inspect pinned Xous revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 for blocking scalar calls, sender PID and name-service readiness.
 - [ ] Add system-device dependencies using exact Welcome pins: bao1x-api, bao1x-hal if required, ticktimer, system-core.
-- [ ] Expose portable Button enum, masks and ambiguity predicate without importing physical scanner into clients.
+- [x] Expose portable Button enum, masks and ambiguity predicate without importing physical scanner into clients (module export and comment fix committed; local matrix-driver integration still requires owner build verification).
 - [ ] Move input_worker.rs from welcome-device/src to system-device/src; change input_events import to system-core; retain 1ms settling, 20ms debounce, 10ms poll, queue size 32, 100ms stale limit.
 - [ ] Add canonical matrix module to system-device; instantiate worker only at coordinated cutover.
 - [ ] Implement scan_raw, next, reset, raw begin/end and diagnostic_completed IPC handlers.
