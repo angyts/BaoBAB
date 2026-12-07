@@ -1154,6 +1154,7 @@ fn render_navigation_screen(
         10 => render_navigation_menu(font, frame, "BaoBaB / Welcome", &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"], selection),
         11 => render_navigation_menu(font, frame, "System information", &["Device", "Software", "Memory"], selection),
         12 => render_navigation_menu(font, frame, "Hardware tests", &["Buttons", "Haptic", "Display", "Motion", "Audio"], selection),
+        7 => baobab_welcome::system_info_view::render_audio_menu(font, frame),
         13 => render_navigation_menu(font, frame, "Button test", &["Select: start", "Left: back"], 0),
         0 => render_button_offer(font, frame),
         1..=3 => { render_system_info(snapshot, match screen { 1 => SystemInfoPage::Device, 2 => SystemInfoPage::Software, _ => SystemInfoPage::MemoryAndProvenance }, font, frame); }
