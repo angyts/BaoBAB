@@ -49,7 +49,6 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
         let recovery_ok = recovered.as_ref().map_or(false, |v| v == key.verifying_key());
         results[4] = (recovery_ok && address_ok && keccak_ok, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32);
         log::info!("[WELCOME-CRYPTO] ECDSA-secp256k1 recovery+address backend=CPU/k256+sha3 elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), recovery_ok && address_ok && keccak_ok);
-    }
         results
     };
     #[cfg(not(feature = "software-crypto-diagnostics"))]
