@@ -8,16 +8,16 @@ publish = false
 [workspace]
 
 [target.'cfg(target_os = "xous")'.dependencies]
-xous = "0.9.70"
+xous = "0.9.70" # TODO is this the latest xous?? should we use the latest?
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
 log-server = { package = "xous-api-log", version = "0.1.69" }
-log = "0.4.14"
+log = "0.4.14" # TODO so log server and log is different??
 
-[patch.crates-io.xous]
+[patch.crates-io.xous] # why do we need to do this? TODO
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 
-# Mirror the pinned Xous release profile.
+# Mirror the pinned Xous release profile. TODO what is all these?
 [profile.release]
 opt-level = "s"
 codegen-units = 1
