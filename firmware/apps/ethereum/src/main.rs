@@ -1,13 +1,19 @@
-//! Boot-only Ethereum application. No signing or peripheral ownership yet.
+//! USB transport probe only. No signing or peripheral ownership.
 #[cfg(target_os = "xous")]
 fn main() -> ! {
     log_server::init_wait().expect("Ethereum log service unavailable");
     log::set_max_level(log::LevelFilter::Info);
     log::info!("[BAOBAB-ETHEREUM] started PID {}", xous::process::id());
-    let timer = ticktimer::Ticktimer::new().expect("Ethereum ticktimer unavailable");
+    let usb = usb_bao1x::UsbHid::new();
+    let _ = usb.serial_send(b"BaoBAB Ethereum v0.1.0\r\nReady.\r\n");
     loop {
-        log::info!("[BAOBAB-ETHEREUM] alive");
-        timer.sleep_ms(5000).expect("Ethereum sleep failed");
+        let line = usb.serial_wait_ascii(Some('\n'));
+        let reply: &[u8] = if line.len() <= 16 && line.trim() == "ping" {
+            b"pong\r\n"
+        } else {
+            b"ERR expected ping\r\n"
+        };
+        let _ = usb.serial_send(reply);
     }
 }
 
