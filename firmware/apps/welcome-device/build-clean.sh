@@ -141,41 +141,9 @@ APP_PRESIGN="$XOUS_RELEASE_DIR/app-presign.img"
 APP_SIGNED="$XOUS_RELEASE_DIR/apps.img"
 PROCESS_INVENTORY="$APP_DIR/candidate-process-inventory.txt"
 
-# This is the same xous-create-detached-app + xous-sign-image sequence used
-# by xtask::Builder::create_detached_image(), with Welcome added as a second
-# prebuilt ELF. In the pinned Xous revision:
-# APP_RRAM_START - KERNEL_START = 0x260000.
-(
-    cd "$XOUS_CORE_DIR"
-    cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- \
-        "$APP_PRESIGN" \
-        --inif "$CONSOLE_ELF" \
-        --inif "$ELF" \
-        --inif "$SYSTEM_ELF" \
-        --detached-offset 0x260000 | tee "$PROCESS_INVENTORY"
-
-    grep -F "PID 1: dabao-console" "$PROCESS_INVENTORY" >/dev/null
-    grep -F "PID 2: baobab-welcome-device" "$PROCESS_INVENTORY" >/dev/null
-    grep -F "PID 3: baobab-system" "$PROCESS_INVENTORY" >/dev/null
-
-    cargo run --package xous-tools --bin xous-sign-image -- \
-        --kernel-image "$APP_PRESIGN" \
-        --kernel-key devkey/dev.key \
-        --kernel-output "$APP_SIGNED" \
-        --min-xous-ver v0.9.8-791 \
-        --sig-length 768 \
-        --with-jump \
-        --bao1x \
-        --function-code app
-)
-
-if [[ ! -f "$XOUS_RELEASE_DIR/apps.uf2" ]]; then
-    echo "Combined detached apps.uf2 was not produced." >&2
-    exit 1
-fi
-
+validate_app_image() {
 echo "=== Validate application RRAM boundary ==="
-python3 - "$XOUS_RELEASE_DIR/apps.uf2" <<'PY'
+python3 - "$1" <<'PY'
 import struct
 import sys
 from pathlib import Path
@@ -194,6 +162,50 @@ for i in range(0, len(data), 512):
     end = max(end, addr + size)
 print(f"RRAM boundary PASS: {len(data)//512} blocks, end={end:#x}, remaining={(limit-end)/1024:.2f} KiB")
 PY
+}
+
+package_apps() {
+    local label="$1" inventory="$2"
+    shift 2
+    local args=() elf pid=1
+    for elf in "$@"; do args+=(--inif "$elf"); done
+    rm -f "$APP_PRESIGN" "$APP_SIGNED" "$XOUS_RELEASE_DIR/apps.uf2"
+    (
+        cd "$XOUS_CORE_DIR"
+        cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- \
+            "$APP_PRESIGN" "${args[@]}" --detached-offset 0x260000 | tee "$inventory"
+        for elf in "$@"; do
+            grep -F "PID $pid: $(basename "$elf")" "$inventory" >/dev/null
+            pid=$((pid + 1))
+        done
+        test "$(grep -c 'PID [0-9]*:' "$inventory")" -eq "$#"
+    cargo run --package xous-tools --bin xous-sign-image -- \
+        --kernel-image "$APP_PRESIGN" \
+        --kernel-key devkey/dev.key \
+        --kernel-output "$APP_SIGNED" \
+        --min-xous-ver v0.9.8-791 \
+        --sig-length 768 \
+        --with-jump \
+        --bao1x \
+        --function-code app
+    )
+    test -f "$XOUS_RELEASE_DIR/apps.uf2"
+    echo "=== $label ==="
+    validate_app_image "$XOUS_RELEASE_DIR/apps.uf2"
+}
+
+# Keep the production candidate order unchanged to isolate process count.
+# Diagnostic images are published only after the full build succeeds.
+DIAG_STAGE="$(mktemp -d "$APP_DIR/.startup-images.XXXXXX")"
+trap 'rm -rf "$DIAG_STAGE"' EXIT
+rm -rf "$CANDIDATE_DIR/startup-images"
+package_apps "A: console only" "$DIAG_STAGE/A-inventory.txt" "$CONSOLE_ELF"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/A-console.uf2"
+package_apps "B: console + system" "$DIAG_STAGE/B-inventory.txt" "$CONSOLE_ELF" "$SYSTEM_ELF"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/B-console-system.uf2"
+package_apps "C: full firmware" "$PROCESS_INVENTORY" "$CONSOLE_ELF" "$ELF" "$SYSTEM_ELF"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/C-full.uf2"
+cp "$PROCESS_INVENTORY" "$DIAG_STAGE/C-inventory.txt"
 
 mkdir -p "$CANDIDATE_DIR"
 cp "$XOUS_RELEASE_DIR/loader.uf2" "$CANDIDATE_DIR/loader.uf2"
@@ -205,7 +217,7 @@ echo "=== Verify both detached applications are in apps.uf2 ==="
 # grep may exit early after a match, causing strings to receive SIGPIPE and
 # making a successful marker check look like a failure.
 MARKER_FILE="$(mktemp)"
-trap 'rm -f "$MARKER_FILE"' EXIT
+trap 'rm -f "$MARKER_FILE"; rm -rf "$DIAG_STAGE"' EXIT
 strings "$CANDIDATE_DIR/apps.uf2" > "$MARKER_FILE"
 
 if ! grep -F "dabao-console" "$MARKER_FILE" >/dev/null; then
@@ -266,5 +278,13 @@ echo "  hashes:   $APP_DIR/candidate-SHA256SUMS.txt"
 echo "  build:    $APP_DIR/candidate-BUILD-INFO.txt"
 echo "  process:  $PROCESS_INVENTORY"
 echo
+(
+    cd "$DIAG_STAGE"
+    shasum -a 256 A-console.uf2 B-console-system.uf2 C-full.uf2 *-inventory.txt > SHA256SUMS.txt
+    shasum -a 256 -c SHA256SUMS.txt
+)
+cp "$APP_DIR/candidate-BUILD-INFO.txt" "$DIAG_STAGE/BUILD-INFO.txt"
+mv "$DIAG_STAGE" "$CANDIDATE_DIR/startup-images"
+echo "Startup diagnostic images: $CANDIDATE_DIR/startup-images"
 rm -f "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
 echo "No firmware was flashed."
