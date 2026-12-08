@@ -253,3 +253,16 @@ Welcome attempts the qualified analogue power-off and deep-sleep sequence after 
 ## Physical button navigation
 
 Welcome owns one persistent `ButtonMatrix` for the life of the process. Navigation, console `buttons read/watch/raw` requests and bounded button tests reuse this exact instance; the console does not configure matrix GPIO directly. The owner loop samples every 10ms, uses the qualified 1ms row settle and 20ms debounce, rejects ambiguous chords, and emits one action on the debounced press. A neutral sample rearms the gesture. The console logs the input mask and elapsed time through completion of the corresponding display action. The panel's BUSY/refresh time remains a separate physical latency component. All nine contacts and visible response time still require board-level verification.
+
+
+## Firmware footprint profiles
+
+The standard development candidate keeps the USB console, Welcome UI, peripherals and system process, but excludes optional software cryptographic known-answer diagnostics and verbose Welcome boot logging by default. These checks remain available as explicit build-time options:
+
+```sh
+BAOBAB_DEBUG_BOOT=1 bash firmware/apps/welcome-device/build-clean.sh
+BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS=1 bash firmware/apps/welcome-device/build-clean.sh
+BAOBAB_DEBUG_BOOT=1 BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS=1 bash firmware/apps/welcome-device/build-clean.sh
+```
+
+The software crypto checks use public known-answer fixtures. They are diagnostic-only and are not the device signing implementation. Disabled checks are reported as UNAVAILABLE rather than PASS. The default candidate remains a development image with the upstream USB console.
