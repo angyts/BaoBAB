@@ -10,7 +10,7 @@ ELF="$APP_DIR/target/$TARGET/release/baobab-ethereum"
 mkdir -p "$OUT"
 rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
 test "$(git -C "$XOUS_CORE_DIR" rev-parse HEAD)" = "$EXPECTED"
-python3 "$ROOT/firmware/patches/xous-console-overlay/apply.py" "$XOUS_CORE_DIR"
+
 (cd "$APP_DIR" && cargo build --release --target "$TARGET")
 test -f "$ELF"
 # Reuse matching kernel/loader from the existing verified build; never rebuild or flash them here.
@@ -18,7 +18,38 @@ RELEASE="$XOUS_CORE_DIR/target/$TARGET/release"
 test -f "$RELEASE/xous.uf2"
 test -f "$RELEASE/loader.uf2"
 STAGE="$(mktemp -d "$OUT/.stage.XXXXXX")"
+# Build stock console in a separate pinned checkout; preserve the diagnostic overlay.
+STOCK_DIR="${BAOBAB_STOCK_XOUS_DIR:-$ROOT/../xous-core-signer-stock}"
+if [[ ! -e "$STOCK_DIR" ]]; then
+    git -C "$XOUS_CORE_DIR" worktree add --detach "$STOCK_DIR" "$EXPECTED"
+fi
+test "$(git -C "$STOCK_DIR" rev-parse HEAD)" = "$EXPECTED"
+test -z "$(git -C "$STOCK_DIR" status --porcelain --untracked-files=no)"
 trap 'rm -rf "$STAGE"' EXIT
+(
+    cd "$STOCK_DIR"
+    cargo xtask install-toolkit
+    if ! cargo xtask dabao dabao-console --no-timestamp; then
+        APP_SVD="$STOCK_DIR/target/$TARGET/release/build/SVD_PATH"
+        GENERATED_SVD="$STOCK_DIR/target/$TARGET/release/build/utralib/SVD_PATH"
+        if [[ ! -f "$APP_SVD" && -f "$GENERATED_SVD" ]]; then
+            cp "$GENERATED_SVD" "$APP_SVD"
+            cargo xtask dabao dabao-console --no-timestamp
+        else
+            exit 1
+        fi
+    fi
+)
+CONSOLE_ELF="$STOCK_DIR/target/$TARGET/release/dabao-console"
+test -f "$CONSOLE_ELF"
+# Report differences; do not silently replace the existing kernel/loader.
+for image in xous.uf2 loader.uf2; do
+    if cmp -s "$RELEASE/$image" "$STOCK_DIR/target/$TARGET/release/$image"; then
+        echo "Stock $image: IDENTICAL to existing artifact"
+    else
+        echo "WARNING: stock $image differs; review compatibility before flashing."
+    fi
+done
 validate_app_image() {
 echo "=== Validate application RRAM boundary ==="
 python3 - "$1" <<'PY'
@@ -44,18 +75,20 @@ PY
 
 (
  cd "$XOUS_CORE_DIR"
- cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
- grep -F "PID 1: baobab-ethereum" "$STAGE/inventory.txt"
- test "$(grep -c 'PID [0-9]*:' "$STAGE/inventory.txt")" -eq 1
+ cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$CONSOLE_ELF" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
+ grep -F "PID 1: dabao-console" "$STAGE/inventory.txt"
+ grep -F "PID 2: baobab-ethereum" "$STAGE/inventory.txt"
+ test "$(grep -c 'PID [0-9]*:' "$STAGE/inventory.txt")" -eq 2
  cargo run --package xous-tools --bin xous-sign-image -- --kernel-image "$STAGE/app-presign.img" --kernel-key devkey/dev.key --kernel-output "$STAGE/apps.img" --min-xous-ver v0.9.8-791 --sig-length 768 --with-jump --bao1x --function-code app
 )
 test -f "$STAGE/apps.uf2"
 validate_app_image "$STAGE/apps.uf2"
 strings "$STAGE/apps.uf2" > "$STAGE/markers.txt"
 grep -F '[BAOBAB-ETHEREUM]' "$STAGE/markers.txt"
+grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
-printf 'BaoBAB: %s\nXous: %s\nDetached apps: baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
+printf 'BaoBAB: %s\nXous: %s\nDetached apps: stock dabao-console, baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
 echo "Candidate: $OUT/apps.uf2"
