@@ -17,3 +17,14 @@ ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
 [patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+
+# These are independent Xous application packages, outside the Xous workspace.
+# Mirror the pinned Xous release profile explicitly; workspace profiles do not
+# propagate into separately invoked Cargo packages.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+debug = false
+strip = false
+lto = "fat"
+incremental = true
