@@ -16,7 +16,7 @@ For coding agents: read [AGENTS.md](AGENTS.md) before making changes.
 
 - [getting-started-baochip](https://github.com/angyts/getting-started-baochip) — Baochip learning and development reference.
 - [baobab-hardware-tests](https://github.com/angyts/baobab-hardware-tests) — standalone peripheral experiments and qualification research.
-- [bao-scope](https://github.com/angyts/bao-scope) — related Baochip tooling.
+- [bao-scope](https://github.com/angyts/bao-scope) — related Baochip tooling to look at itself.
 
 ## The idea
 

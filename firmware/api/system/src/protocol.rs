@@ -5,6 +5,8 @@ pub const VERSION: usize = 1;
 pub const OP_DISCOVER: usize = 1;
 
 // Input operations implemented by the resident system service.
+// Interesting bitwise operations
+// TODO what do they actually define though :sweat
 pub const OP_INPUT_SCAN_RAW: usize = 0x100;
 pub const OP_INPUT_NEXT: usize = 0x101;
 pub const OP_INPUT_RESET: usize = 0x102;

@@ -2,6 +2,7 @@
 use baobab_system_api as api;
 use baobab_system_core::input_events::{InputDelivery, InputEvent};
 
+// TODO, is this a process id given by xous? so this is some kind of pub-sub model, is it one to one?
 pub struct InputClient {
     cid: xous::CID,
 }
@@ -9,10 +10,10 @@ pub struct InputClient {
 // Compatibility constructor for the eventual Welcome worker replacement.
 impl InputClient {
     pub fn start() -> Self {
-        Self::connect().expect("resident input service unavailable")
+        Self::connect().expect("bg svc conn fail") // TODO does this save bytes lol
     }
 
-    pub fn connect() -> Option<Self> {
+    pub fn connect() -> Option<Self> { // TODO interesting, is this the xous way to connect?
         let names = xous_names::XousNames::new().ok()?;
         let cid = names.request_connection_blocking(api::SERVER_NAME).ok()?;
         let client = Self { cid };

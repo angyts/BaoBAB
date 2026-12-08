@@ -1,11 +1,23 @@
 //! Hardware-independent hierarchical Welcome menu model.
 //! The device adapter owns rendering and input. This model never invokes tests.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuPage { Home, HardwareTests, SystemInfo, BirdPlayground, Integrity, Results, TestInstructions }
 
+// The pages in the menu
+// TODO can we represent the pages with numbers to save space and easier to read hmm?
+// TODO and why dont we represent our menu options as some kind of system like 0.1.3 (like first menu, second submenu, third option), would it be simpler?
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuAction { None, Open(MenuPage), RunButtons, RunHaptic, RunDisplay, RunMotion, RunAudio, RunIntegrity }
+pub enum MenuPage { 
+    Home, HardwareTests, SystemInfo, BirdPlayground, Integrity, Results, TestInstructions 
+}
 
+// Possible things to do with the menu, TODO why is it written up like this? hmm... 
+// TODO why dont we create a big thing with all the menus and the possible options and things to run
+// would it be more efficient and easier to read and edit too
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuAction { 
+    None, Open(MenuPage), RunButtons, RunHaptic, RunDisplay, RunMotion, RunAudio, RunIntegrity 
+}
+
+// TODO, i dont understand this one already
 const HOME: [MenuAction; 5] = [
     MenuAction::Open(MenuPage::BirdPlayground),
     MenuAction::Open(MenuPage::SystemInfo),
@@ -13,17 +25,32 @@ const HOME: [MenuAction; 5] = [
     MenuAction::Open(MenuPage::Integrity),
     MenuAction::Open(MenuPage::Results),
 ];
+
+// So this connects the type of menu action with the exact function?
 const HARDWARE: [MenuAction; 5] = [
     MenuAction::RunButtons, MenuAction::RunHaptic, MenuAction::RunDisplay,
     MenuAction::RunMotion, MenuAction::RunAudio,
 ];
 
-pub struct MenuModel { page: MenuPage, selected: usize, parent: MenuPage, parent_selected: usize, pending_action: MenuAction }
+// definitions for the MenuModel that is like a state of the current menu
+pub struct MenuModel { 
+    page: MenuPage, 
+    selected: usize, 
+    parent: MenuPage, 
+    parent_selected: usize, 
+    pending_action: MenuAction 
+}
 impl MenuModel {
-    pub const fn new() -> Self { Self { page: MenuPage::Home, selected: 0, parent: MenuPage::Home, parent_selected: 0, pending_action: MenuAction::None } }
-    pub const fn page(&self) -> MenuPage { self.page }
-    pub const fn selected(&self) -> usize { self.selected }
-    pub fn entries(&self) -> &'static [&'static str] {
+    pub const fn new() -> Self { Self { // initialize the struct
+        page: MenuPage::Home, 
+        selected: 0, 
+        parent: MenuPage::Home, 
+        parent_selected: 0, 
+        pending_action: MenuAction::None 
+    } }
+    pub const fn page(&self) -> MenuPage { self.page } // the current page
+    pub const fn selected(&self) -> usize { self.selected } // why do we need to know it is currently selected? is it to sync the state with the display?
+    pub fn entries(&self) -> &'static [&'static str] { // TODO if it is already fully defined here, why do we define it above agai?
         match self.page {
             MenuPage::Home => &["Bird playground", "System information", "Hardware tests", "System integrity", "Test results"],
             MenuPage::HardwareTests => &["Buttons", "Haptic motor", "E-paper display", "Motion sensor", "Audio"],
@@ -44,7 +71,7 @@ impl MenuModel {
         };
         self.selected=0; MenuAction::Open(self.page)
     }
-    pub fn select(&mut self) -> MenuAction {
+    pub fn select(&mut self) -> MenuAction { // TODO, not sure why but it feels so inefficient here
         let action = match self.page {
             MenuPage::Home => HOME[self.selected.min(HOME.len()-1)],
             MenuPage::HardwareTests => HARDWARE[self.selected.min(HARDWARE.len()-1)],
@@ -60,7 +87,7 @@ impl MenuModel {
         action
     }
 }
-impl Default for MenuModel { fn default()->Self { Self::new() } }
+impl Default for MenuModel { fn default()->Self { Self::new() } } // TODO what does this do?
 
 #[cfg(test)]
 mod tests {

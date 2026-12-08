@@ -1,28 +1,37 @@
 //! Portable input delivery model. No hardware or IPC authority is implied.
+//! TODO why do we need something like this? 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct InputEvent { pub mask: u16, pub down: bool }
+pub struct InputEvent { pub mask: u16, pub down: bool } // TODO what is a mask and what is a down
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputDelivery {
-    Cancelled { overflow: bool },
+    Cancelled { overflow: bool }, // so it is actually possible to cancel an input? TODO via an interrupt?
     Button(InputEvent),
 }
 
-pub struct InputQueue<const N: usize> {
-    entries: [Option<InputEvent>; N],
-    head: usize,
-    len: usize,
-    previous: u16,
+pub struct InputQueue<const N: usize> { // is there a memory size limit to this queue, can it overflow the memory somehow?
+    entries: [Option<InputEvent>; N], // TODO, what does 'N' do? and what does it mean?
+    head: usize, // TODO whats a head?
+    len: usize, 
+    previous: u16, // TODO ?previous, so there can be more than one queue?, linked list?
     armed: bool,
-    overflow: bool,
+    overflow: bool, // TODO, overflow? how does it?
     cancelled: bool,
 }
 impl<const N: usize> InputQueue<N> {
-    pub const fn new() -> Self {
-        Self { entries: [None; N], head: 0, len: 0, previous: 0, armed: false, overflow: false, cancelled: false }
+    pub const fn new() -> Self { // Default for a new Q item
+        Self { 
+            entries: [None; N], // TODO oh i understand so there can be multiple entries to a inputqueue, and there can be many instances of an inputqueue, but why???
+            head: 0, 
+            len: 0, 
+            previous: 0, 
+            armed: false, 
+            overflow: false, 
+            cancelled: false 
+        }
     }
     /// On focus change or ambiguous input discard pending events and require neutral.
-    pub fn reset(&mut self) {
+    pub fn reset(&mut self) { // by the way why are these defined as pub fn and not impl ? TODO
         self.entries = [None; N]; self.head = 0; self.len = 0;
         self.previous = 0; self.armed = false; self.cancelled = true;
     }
@@ -33,7 +42,7 @@ impl<const N: usize> InputQueue<N> {
     pub fn take_overflow(&mut self) -> bool {
         core::mem::replace(&mut self.overflow, false)
     }
-    pub fn sample(&mut self, mask: u16, ambiguous: bool) {
+    pub fn sample(&mut self, mask: u16, ambiguous: bool) { // TODO what does this do?
         if ambiguous || mask & !0x1ff != 0 || mask.count_ones() > 1 {
             self.reset(); return;
         }
@@ -52,18 +61,20 @@ impl<const N: usize> InputQueue<N> {
     }
     /// Deliver discontinuities before any subsequent button event.
     /// A consumer must discard its pending confirmation on Cancelled.
+    /// TODO what does this mean?
     pub fn next_delivery(&mut self) -> Option<InputDelivery> {
         if self.take_cancelled() {
             return Some(InputDelivery::Cancelled { overflow: self.take_overflow() });
         }
         self.pop().map(InputDelivery::Button)
     }
-    pub fn pop(&mut self) -> Option<InputEvent> {
+    pub fn pop(&mut self) -> Option<InputEvent> { 
         if self.len == 0 { return None; }
         let event = self.entries[self.head].take();
         self.head = (self.head + 1) % N; self.len -= 1; event
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
