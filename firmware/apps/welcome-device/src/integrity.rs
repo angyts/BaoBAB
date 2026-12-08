@@ -51,8 +51,6 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
         log::info!("[WELCOME-CRYPTO] ECDSA-secp256k1 recovery+address backend=CPU/k256+sha3 elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), recovery_ok && address_ok && keccak_ok);
         results
     };
-    #[cfg(not(feature = "software-crypto-diagnostics"))]
-    let software_results = [(false, 0u32); 5];
     for id in TEST_INVENTORY {
         let started = timer.elapsed_ms();
         if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor | TestId::UsbRoundTrip | TestId::ClientAudio) { continue; }
