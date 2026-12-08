@@ -35,6 +35,8 @@ OVERLAY_FILES = [
 # BaoBAB-managed buttons command. The blob hash is checked before replacement,
 # so unrelated local edits in the pinned Xous checkout are never overwritten.
 UPGRADEABLE_OVERLAY_BLOBS = {
+    # Previous canonical protocol from BaoBaB commit 8c547a0.
+    "src/cmds/buttons/protocol.rs": {"ff942a487814d2ccc0b0d6b7accec9b87df6f466"},
     "src/cmds/buttons/driver.rs": {"51ef8b631a2a932a5968e4dac5b9abe8b94e83b7"},
     "src/cmds/buttons.rs": {"59482419340018a6dd992efe6de7701a2c7ae1ab", "70da54c3617783475bd1786750aebef8229f28c0", "f00b8fbd1f82e7507207bde59dc4709f7c85a97a"},
     "src/cmds/app.rs": {"20fd221a015a861715c7b6b139bf01e3a1d9f26a", "65bb41252c93635ca4ccd8c6d2f84b030ed42eea", "db6ff012e186d355dd16530bdb859a72706f0157", "2c765d3144e3564b1978b10dfade3241c399a336", "a5b8a229c50e863a5f775defeac9418054024e12", "a281902d7c9abeb908e78b0246de8f42d4c9ee04", "f2f06a8afc43b11c10c53433528ee6572b61311e", "f31073196233994601e1b9214f029b0e96a12cfb"},
