@@ -9,10 +9,12 @@ publish = false
 
 [target.'cfg(target_os = "xous")'.dependencies]
 xous = "0.9.70"
+xous-ipc = "0.10.10"
+xous-names = { package = "xous-api-names", version = "0.9.71" }
+rkyv = { version = "0.8.8", default-features = false, features = ["std", "alloc"] }
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
 log-server = { package = "xous-api-log", version = "0.1.69" }
 log = "0.4.14"
-usb-bao1x = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", default-features = false, features = ["bao1x", "board-dabao"] }
 
 [patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
@@ -28,10 +30,6 @@ lto = "fat"
 incremental = true
 # Track the actual Xous fork used by the pinned Xous tree.
 # The USB service depends on rand/getrandom. Pin the Xous-compatible getrandom.
-[patch.crates-io.getrandom]
-git = "https://github.com/betrusted-io/xous-core"
-rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
-
 [profile.release]
 opt-level = "s"
 codegen-units = 1
