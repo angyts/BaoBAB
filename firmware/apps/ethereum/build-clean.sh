@@ -24,7 +24,8 @@ if [[ ! -e "$STOCK_DIR" ]]; then
     git -C "$XOUS_CORE_DIR" worktree add --detach "$STOCK_DIR" "$EXPECTED"
 fi
 test "$(git -C "$STOCK_DIR" rev-parse HEAD)" = "$EXPECTED"
-test -z "$(git -C "$STOCK_DIR" status --porcelain --untracked-files=no)"
+# Apply only the exact, verified signer console change.
+python3 "$APP_DIR/console-ping.py" "$STOCK_DIR"
 trap 'rm -rf "$STAGE"' EXIT
 (
     cd "$STOCK_DIR"
@@ -88,7 +89,7 @@ grep -F '[BAOBAB-ETHEREUM]' "$STAGE/markers.txt"
 grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
-printf 'BaoBAB: %s\nXous: %s\nDetached apps: stock dabao-console, baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
+printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console with eth ping, baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
 echo "Candidate: $OUT/apps.uf2"
