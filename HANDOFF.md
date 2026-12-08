@@ -112,3 +112,53 @@ Block 3494: 3 attempts - Timeout (0.5s) - no valid response received
 Block 3495: 3 attempts - Timeout (0.5s) - no valid response received
 
 [ABORTED] Transfer stopped - exceeded failure limit (5 blocks)
+
+
+## Latest checkpoint — 2026-12-08: RRAM overflow resolved; three-process startup investigation paused
+
+Owner explicitly requested stopping this investigation and saving findings. Do not automatically resume or claim migration/UAT complete. This checkpoint supersedes earlier statements that input IPC was not implemented.
+
+### Confirmed RRAM boundary failure and recovery
+
+- Original signed apps.uf2: 1,992,192 file bytes, 3,891 UF2 blocks of 256 payload bytes, 996,096 payload bytes (972.75 KiB). Start 0x602ffd00, exclusive end 0x603f3000.
+- First failed block 3491 targets 0x603da000, exactly the exclusive application allocation end inferred from pinned Xous Dabao offsets (APP_RRAM_LEN = 0xDA000 + 768-byte signature block). 3,491 blocks succeeded; 400 blocks / 100 KiB exceeded allocation. Application capacity 893,696 bytes (872.75 KiB). This was an application partition overflow, not proof of physical SRAM exhaustion.
+- Standalone ELF sizes before optimization: Welcome 871K, System 418K, Console 534K (ls rounded file sizes, not installed sizes).
+- Pinned Xous revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 already uses opt-level=s, fat LTO, one codegen unit, debug=false, strip=false, incremental=true. Standalone BaoBaB packages did not explicitly inherit this profile; both now match it.
+- Software crypto known-answer diagnostics (sha2, hmac, aes, k256, sha3) are optional via BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS=1; disabled tests report Unavailable, not Pass. This is diagnostic code, not a production signer. Verbose Welcome boot logging initially disabled, subsequently restored by default (BAOBAB_DEBUG_BOOT=0 to disable).
+- Commit 01be3e8 includes compact profile changes; 2a03cb0 permits exact verified previous protocol overlay blob ff942a487814d2ccc0b0d6b7accec9b87df6f466 from BaoBaB commit 8c547a0, preserving refusal of unknown modifications.
+- Owner build at 2a03cb0 passed 122 host tests (1 API, 79 system core, 42 Welcome), target compilation, three-process inventory and SHA256 checks. Packager reported Console 303320 bytes, Welcome 250124 bytes, System 145376 bytes; combined 698820 bytes before final packaging overhead. Compiler warnings remain; optional crypto-enabled build not physically verified.
+- Commit 2b465df restored verbose boot and added mandatory UF2 address validation before publishing the candidate. Owner build reported 2819 blocks, 704.75 KiB payload, exclusive end 0x603b0000, 168 KiB remaining (268 KiB recovered versus original). Loader compared IDENTICAL to known-good backup. RRAM boundary issue resolved for this image.
+- Owner flashed matching xous.uf2 and apps.uf2, then tested new debug apps image. USB serial connected but no logs, console prompt or Welcome display. Restoring verbose logging did not fix startup.
+
+### Controlled physical startup experiments
+
+Build script commit 74495cb creates A/B/C; commits 723463d and 5ef1421 add minimal heartbeat probe and D/E. Same pinned kernel, target, compiler settings and current console overlay; signed images with individual inventory and checksums under firmware/apps/welcome-device/candidate/startup-images/. Normal apps.uf2 remains C. Owner built and flashed the experiments sequentially, reporting:
+
+| Image | Detached order | Physical outcome |
+|---|---|---|
+| A-console.uf2 | Console | PASS: console ready, help, ver xous |
+| B-console-system.uf2 | Console, System | PASS: console and system IPC; physical UpperLeft read |
+| C-full.uf2 | Console, Welcome, System | FAIL: serial connected, no logs or Welcome |
+| D-reordered.uf2 | Console, System, Welcome | FAIL: serial connected, no logs or Welcome |
+| E-minimal.uf2 | Console, System, minimal probe | FAIL: serial connected, no logs |
+
+A output: INFO:dabao_console: [BAOBAB_CONSOLE_BOOT 06] console ready; help lists echo, ver, trng, i2cdetect, test, usb, ws2812, touch, app, epaper, buttons, haptic; ver xous reports v0.10.1-0-gbcfdca404 (omitted suffix).
+B output: no system startup log observed, but buttons read connects to _BaoBaB System Services_:9 and returns raw=000 ambiguous=false pressed=none; holding UpperLeft returns raw=020 ambiguous=false pressed=UpperLeft. This is real physical evidence of the resident input owner and console IPC client, not full nine-button qualification. The connection identifier 9 is not proof of a PID.
+E probe registers logging, prints PID and a heartbeat every five seconds using Ticktimer; no GPIO, display, framebuffer or input IPC. Probe has not independently been qualified as a second process. No heartbeat observed in E.
+Latest reported installed image is E (failed startup); do not assume device is currently operational. B is the latest demonstrated working forward candidate for console/input, but lacks Welcome. Owner did not want to flash backwards and requested pausing further debugging.
+
+### Source findings and unresolved hypotheses
+
+- Pinned kernel/src/arch/riscv/process.rs defines MAX_PROCESS_COUNT=64, so no evidence of hitting the ordinary kernel process-count limit.
+- Pinned loader/src/main.rs read_detached_app_config iterates IniF descriptors and increments init_process_count. loader/src/phase1.rs copy_args merges detached IniF arguments into a four-page (16 KiB) destination region; process tables allocated from init_process_count+1. No obvious two-detached-app limit found in inspected code.
+- Kernel bundle includes kernel, ticktimer, keystore, log, names, USB, HAL (seven initial processes); adding third detached app correlates with transition from nine to ten total processes. Not proof of PID-specific failure.
+- Welcome input connection is blocking and occurs after initial display presentation, so it alone does not explain absent console and display. System registers endpoint then starts input worker; B demonstrates a valid response.
+- Suspects: SRAM/page table/stack/runtime allocation, detached argument merge, image alignment/metadata, initial process scheduling, probe validity, or another shared startup failure. No measured SRAM exhaustion, no established root cause, no evidence of physical chip damage. USB enumeration alone does not prove detached app execution.
+- Future optional controlled tests (not performed): Console + probe; Console + two independently named minimal probes; compare actual UF2 payloads and descriptors; inspect loader argument merge and SRAM allocation; obtain early boot diagnostics using supported interfaces. Do not alter bootloader, fuses, security settings or partition layout speculatively. If minimal reproducible upstream failure is established, consider reporting to Xous/Baochip maintainers.
+
+### Recovery artifacts and commands
+
+- Verified directory listing: ~/Documents/Code/firmware-backups/xous-epaper-v5/ (4 Dec; apps.uf2 682K, loader.uf2 174K, xous.uf2 2.2M, SHA256SUMS.txt). Build compared loader identical; full backup checksum verification not reported.
+- ~/Documents/Code/Baobab-clean/apps/welcome-device/candidate/ (7 Dec; apps.uf2 1.6M, loader.uf2 174K, xous.uf2 2.2M); physical qualification of these exact binaries not established.
+- Preserve backups and diagnostic images. Build: git pull --rebase origin main; bash firmware/apps/welcome-device/build-clean.sh. Diagnostic images can be copied to /tmp/baobab-flash/apps.uf2 if flasher requires that name. Keep kernel matched and unchanged between experiments; do not reflash identical loader.
+- No production release claim. Full peripheral migration and full UAT remain incomplete. The immediate RRAM overflow is fixed; three-process runtime startup remains unresolved and investigation is paused by owner.
