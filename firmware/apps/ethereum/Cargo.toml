@@ -8,20 +8,26 @@ publish = false
 [workspace]
 
 [target.'cfg(target_os = "xous")'.dependencies]
-xous = "0.9.70" # TODO is this the latest xous?? should we use the latest?
+# Compatible version range, not an exact pin. Keep the kernel/API revision
+# matched rather than upgrading during the hackathon.
+xous = "0.9.70"
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
+# log is the generic facade; xous-api-log installs the Xous backend.
+# Cargo renames log-server to log_server in Rust source.
 log-server = { package = "xous-api-log", version = "0.1.69" }
-log = "0.4.14" # TODO so log server and log is different??
+log = "0.4.14"
 
-[patch.crates-io.xous] # why do we need to do this? TODO
+# Offer the pinned Git package instead of crates.io. Cargo must still select
+# a compatible version; Cargo.lock records the actual resolution.
+[patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 
-# Mirror the pinned Xous release profile. TODO what is all these?
+# Mirror the pinned Xous release profile.
 [profile.release]
-opt-level = "s"
-codegen-units = 1
-debug = false
-strip = false
-lto = "fat"
-incremental = true
+opt-level = "s" # Optimize for size rather than maximum speed.
+codegen-units = 1 # More whole-crate optimization, slower builds.
+debug = false # No debugger metadata; unrelated to logging.
+strip = false # Preserve ELF symbols for tooling; measure installed size separately.
+lto = "fat" # Optimize across crate boundaries at link time.
+incremental = true # Reuse compilation work; not a direct size optimization.
