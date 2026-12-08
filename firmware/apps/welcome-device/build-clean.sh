@@ -82,14 +82,17 @@ echo "=== Build independent system discovery ELF ==="
 )
 test -f "$SYSTEM_ELF"
 
-echo "=== Build Welcome ELF with verbose boot checkpoints ==="
+echo "=== Build Welcome ELF ==="
+WELCOME_FEATURES=(--features board-dabao --features bao1x --features utralib/bao1x)
+if [[ "${BAOBAB_DEBUG_BOOT:-0}" == "1" ]]; then
+    WELCOME_FEATURES+=(--features debug-boot)
+fi
+if [[ "${BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS:-0}" == "1" ]]; then
+    WELCOME_FEATURES+=(--features software-crypto-diagnostics)
+fi
 (
     cd "$APP_DIR"
-    cargo build --release --target "$TARGET" \
-        --features board-dabao \
-        --features bao1x \
-        --features utralib/bao1x \
-        --features debug-boot
+    cargo build --release --target "$TARGET" "${WELCOME_FEATURES[@]}"
 )
 
 if [[ ! -f "$ELF" ]]; then
@@ -224,7 +227,8 @@ fi
 {
     echo "BaoBAB commit: $(git -C "$ROOT" rev-parse HEAD)"
     echo "Xous commit: $ACTUAL_XOUS_REV"
-    echo "Welcome feature: debug-boot"
+    echo "Welcome debug boot: ${BAOBAB_DEBUG_BOOT:-0}"
+    echo "Welcome software crypto diagnostics: ${BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS:-0}"
     echo "Detached apps: dabao-console, baobab-welcome-device, baobab-system"
     echo "Packaging: xous-create-detached-app + xous-sign-image"
     echo "Console overlay: BaoBAB firmware/patches/xous-console-overlay/apply.py"
