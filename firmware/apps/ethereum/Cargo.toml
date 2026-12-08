@@ -11,6 +11,7 @@ publish = false
 # Compatible version range, not an exact pin. Keep the kernel/API revision
 # matched rather than upgrading during the hackathon.
 xous = "0.9.70"
+xous-names = { package = "xous-api-names", version = "0.9.71" }
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
 # log is the generic facade; xous-api-log installs the Xous backend.
 # Cargo renames log-server to log_server in Rust source.
