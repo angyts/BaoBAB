@@ -92,7 +92,7 @@ if [[ "${BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS:-0}" == "1" ]]; then
 fi
 (
     cd "$APP_DIR"
-    cargo build --release --target "$TARGET" "${WELCOME_FEATURES[@]}"
+    cargo build --release --target "$TARGET" --bin baobab-welcome-device "${WELCOME_FEATURES[@]}"
 )
 
 if [[ ! -f "$ELF" ]]; then
@@ -203,6 +203,16 @@ package_apps "A: console only" "$DIAG_STAGE/A-inventory.txt" "$CONSOLE_ELF"
 cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/A-console.uf2"
 package_apps "B: console + system" "$DIAG_STAGE/B-inventory.txt" "$CONSOLE_ELF" "$SYSTEM_ELF"
 cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/B-console-system.uf2"
+# Minimal third process: same target and release profile, no hardware.
+(
+    cd "$APP_DIR"
+    cargo build --release --target "$TARGET" --bin baobab-welcome-probe
+)
+PROBE_ELF="$APP_DIR/target/$TARGET/release/baobab-welcome-probe"
+package_apps "D: reordered full firmware" "$DIAG_STAGE/D-inventory.txt" "$CONSOLE_ELF" "$SYSTEM_ELF" "$ELF"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/D-reordered.uf2"
+package_apps "E: minimal third process" "$DIAG_STAGE/E-inventory.txt" "$CONSOLE_ELF" "$SYSTEM_ELF" "$PROBE_ELF"
+cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/E-minimal.uf2"
 package_apps "C: full firmware" "$PROCESS_INVENTORY" "$CONSOLE_ELF" "$ELF" "$SYSTEM_ELF"
 cp "$XOUS_RELEASE_DIR/apps.uf2" "$DIAG_STAGE/C-full.uf2"
 cp "$PROCESS_INVENTORY" "$DIAG_STAGE/C-inventory.txt"
@@ -280,7 +290,7 @@ echo "  process:  $PROCESS_INVENTORY"
 echo
 (
     cd "$DIAG_STAGE"
-    shasum -a 256 A-console.uf2 B-console-system.uf2 C-full.uf2 *-inventory.txt > SHA256SUMS.txt
+    shasum -a 256 A-console.uf2 B-console-system.uf2 C-full.uf2 D-reordered.uf2 E-minimal.uf2 *-inventory.txt > SHA256SUMS.txt
     shasum -a 256 -c SHA256SUMS.txt
 )
 cp "$APP_DIR/candidate-BUILD-INFO.txt" "$DIAG_STAGE/BUILD-INFO.txt"
