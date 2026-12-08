@@ -1,8 +1,13 @@
 //! Boot-only Ethereum application. No signing or peripheral ownership yet.
-#[cfg(target_os = "xous")] // TODO what is this for?
+// Conditional compilation: only include this entry point on Xous, like C #ifdef.
+// The other main below is for host builds. The ! return type means never returns.
+#[cfg(target_os = "xous")]
 fn main() -> ! {
     log_server::init_wait().expect("Ethereum log service unavailable");
-    log::set_max_level(log::LevelFilter::Info); // TODO lets add a global debug command? if i set it to false, would these lines not compile? and save space? is this how rust works?
+    // Runtime filtering suppresses output but may retain code and strings.
+    // A Cargo feature plus #[cfg(feature = "debug-logs")] can exclude optional
+    // logging at compile time. Never gate security checks on debug settings.
+    log::set_max_level(log::LevelFilter::Info);
     log::info!("[BAOBAB-ETHEREUM] started PID {}", xous::process::id());
     let timer = ticktimer::Ticktimer::new().expect("Ethereum ticktimer unavailable");
     loop {
