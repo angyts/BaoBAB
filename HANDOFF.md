@@ -79,3 +79,36 @@ Each numbered item is deliberately small. Commit coherent changes on main; do no
 - [ ] Delete HANDOFF.md only after all gates pass. No production security claim.
 
 For owner build feedback: git pull --rebase origin main, then bash firmware/apps/welcome-device/build-clean.sh. Do not request redundant host tests. No force push.
+
+## Progress notes
+- apparently as of this current build it does not flash properly. maybe did we run out of space already? is there some sort of limit to this?
+============================================================
+UF2 Transfer Starting
+============================================================
+File: apps.uf2
+Port: /dev/cu.usbmodemHKCZN01 @ 1000000 baud
+Total blocks: 3891
+Retry limit: 3 attempts per block
+Failure threshold: 5 blocks
+============================================================
+
+Transfer: 100% [████████████████████████████████████████████████████████████████████████████████] Time:  0:00:50 | Failed: 5
+
+============================================================
+Transfer Summary
+============================================================
+Total blocks: 3891
+Successful: 3491 (89.7%)
+Failed: 5
+Total retries: 0
+
+============================================================
+Failed Blocks Details
+============================================================
+Block 3491: 3 attempts - Timeout (0.5s) - no valid response received
+Block 3492: 3 attempts - Timeout (0.5s) - no valid response received
+Block 3493: 3 attempts - Timeout (0.5s) - no valid response received
+Block 3494: 3 attempts - Timeout (0.5s) - no valid response received
+Block 3495: 3 attempts - Timeout (0.5s) - no valid response received
+
+[ABORTED] Transfer stopped - exceeded failure limit (5 blocks)
