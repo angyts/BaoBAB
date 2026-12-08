@@ -6,7 +6,6 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
     #[cfg(feature = "software-crypto-diagnostics")]
     let software_results = {
         let mut results = [(false, 0u32); 5];
-    {
         use sha2::{Digest, Sha256};
         use hmac::{Hmac, Mac};
         use aes::cipher::{BlockEncrypt, BlockDecrypt, KeyInit};
@@ -51,6 +50,7 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
         software_results[4] = (recovery_ok && address_ok && keccak_ok, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32);
         log::info!("[WELCOME-CRYPTO] ECDSA-secp256k1 recovery+address backend=CPU/k256+sha3 elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), recovery_ok && address_ok && keccak_ok);
     }
+
 
         results
     };
