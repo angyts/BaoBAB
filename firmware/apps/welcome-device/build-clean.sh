@@ -84,7 +84,7 @@ test -f "$SYSTEM_ELF"
 
 echo "=== Build Welcome ELF ==="
 WELCOME_FEATURES=(--features board-dabao --features bao1x --features utralib/bao1x)
-if [[ "${BAOBAB_DEBUG_BOOT:-0}" == "1" ]]; then
+if [[ "${BAOBAB_DEBUG_BOOT:-1}" == "1" ]]; then
     WELCOME_FEATURES+=(--features debug-boot)
 fi
 if [[ "${BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS:-0}" == "1" ]]; then
@@ -174,6 +174,27 @@ if [[ ! -f "$XOUS_RELEASE_DIR/apps.uf2" ]]; then
     exit 1
 fi
 
+echo "=== Validate application RRAM boundary ==="
+python3 - "$XOUS_RELEASE_DIR/apps.uf2" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+data = Path(sys.argv[1]).read_bytes()
+start, limit = 0x602ffd00, 0x603da000
+if not data or len(data) % 512:
+    raise SystemExit("Invalid UF2 length")
+end = start
+for i in range(0, len(data), 512):
+    magic0, magic1, flags, addr, size, num, total, family = struct.unpack_from("<8I", data, i)
+    if (magic0, magic1) != (0x0a324655, 0x9e5d5157) or struct.unpack_from("<I", data, i+508)[0] != 0x0ab16f30:
+        raise SystemExit("Invalid UF2 magic")
+    if not 0 < size <= 476 or not start <= addr or addr + size > limit:
+        raise SystemExit(f"Invalid application block {num}: {addr:#x}+{size}")
+    end = max(end, addr + size)
+print(f"RRAM boundary PASS: {len(data)//512} blocks, end={end:#x}, remaining={(limit-end)/1024:.2f} KiB")
+PY
+
 mkdir -p "$CANDIDATE_DIR"
 cp "$XOUS_RELEASE_DIR/loader.uf2" "$CANDIDATE_DIR/loader.uf2"
 cp "$XOUS_RELEASE_DIR/xous.uf2" "$CANDIDATE_DIR/xous.uf2"
@@ -227,7 +248,7 @@ fi
 {
     echo "BaoBAB commit: $(git -C "$ROOT" rev-parse HEAD)"
     echo "Xous commit: $ACTUAL_XOUS_REV"
-    echo "Welcome debug boot: ${BAOBAB_DEBUG_BOOT:-0}"
+    echo "Welcome debug boot: ${BAOBAB_DEBUG_BOOT:-1}"
     echo "Welcome software crypto diagnostics: ${BAOBAB_SOFTWARE_CRYPTO_DIAGNOSTICS:-0}"
     echo "Detached apps: dabao-console, baobab-welcome-device, baobab-system"
     echo "Packaging: xous-create-detached-app + xous-sign-image"
