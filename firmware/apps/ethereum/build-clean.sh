@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-clean}"
+TARGET=riscv32imac-unknown-xous-elf
+EXPECTED=bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
+OUT="$APP_DIR/target/signer-candidate"
+ELF="$APP_DIR/target/$TARGET/release/baobab-ethereum"
+mkdir -p "$OUT"
+rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
+test "$(git -C "$XOUS_CORE_DIR" rev-parse HEAD)" = "$EXPECTED"
+python3 "$ROOT/firmware/patches/xous-console-overlay/apply.py" "$XOUS_CORE_DIR"
+(cd "$APP_DIR" && cargo build --release --target "$TARGET")
+test -f "$ELF"
+# Reuse matching kernel/loader from the existing verified build; never rebuild or flash them here.
+RELEASE="$XOUS_CORE_DIR/target/$TARGET/release"
+test -f "$RELEASE/xous.uf2"
+test -f "$RELEASE/loader.uf2"
+STAGE="$(mktemp -d "$OUT/.stage.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+validate_app_image() {
+echo "=== Validate application RRAM boundary ==="
+python3 - "$1" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+data = Path(sys.argv[1]).read_bytes()
+start, limit = 0x602ffd00, 0x603da000
+if not data or len(data) % 512:
+    raise SystemExit("Invalid UF2 length")
+end = start
+for i in range(0, len(data), 512):
+    magic0, magic1, flags, addr, size, num, total, family = struct.unpack_from("<8I", data, i)
+    if (magic0, magic1) != (0x0a324655, 0x9e5d5157) or struct.unpack_from("<I", data, i+508)[0] != 0x0ab16f30:
+        raise SystemExit("Invalid UF2 magic")
+    if not 0 < size <= 476 or not start <= addr or addr + size > limit:
+        raise SystemExit(f"Invalid application block {num}: {addr:#x}+{size}")
+    end = max(end, addr + size)
+print(f"RRAM boundary PASS: {len(data)//512} blocks, end={end:#x}, remaining={(limit-end)/1024:.2f} KiB")
+PY
+}
+
+(
+ cd "$XOUS_CORE_DIR"
+ cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
+ grep -F "PID 1: baobab-ethereum" "$STAGE/inventory.txt"
+ test "$(grep -c 'PID [0-9]*:' "$STAGE/inventory.txt")" -eq 1
+ cargo run --package xous-tools --bin xous-sign-image -- --kernel-image "$STAGE/app-presign.img" --kernel-key devkey/dev.key --kernel-output "$STAGE/apps.img" --min-xous-ver v0.9.8-791 --sig-length 768 --with-jump --bao1x --function-code app
+)
+test -f "$STAGE/apps.uf2"
+validate_app_image "$STAGE/apps.uf2"
+strings "$STAGE/apps.uf2" > "$STAGE/markers.txt"
+grep -F '[BAOBAB-ETHEREUM]' "$STAGE/markers.txt"
+cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
+(cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
+printf 'BaoBAB: %s\nXous: %s\nDetached apps: baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
+for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
+mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
+echo "Candidate: $OUT/apps.uf2"
+echo "No firmware flashed. Verify installed kernel compatibility and rollback before apps-only flash."
