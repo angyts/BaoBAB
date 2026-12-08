@@ -3,8 +3,9 @@ use baobab_welcome::diagnostics::{DiagnosticReport, EvidenceKind, TestId, TestSt
 use ticktimer::Ticktimer;
 
 pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
-    let mut software_results = [(false, 0u32); 5];
-    // Reference library checks are console-only, distinct from hardware IDs.
+    #[cfg(feature = "software-crypto-diagnostics")]
+    let software_results = {
+        let mut results = [(false, 0u32); 5];
     {
         use sha2::{Digest, Sha256};
         use hmac::{Hmac, Mac};
@@ -50,13 +51,25 @@ pub fn run(timer: &Ticktimer, report: &mut DiagnosticReport) {
         software_results[4] = (recovery_ok && address_ok && keccak_ok, timer.elapsed_ms().saturating_sub(started).min(u32::MAX as u64) as u32);
         log::info!("[WELCOME-CRYPTO] ECDSA-secp256k1 recovery+address backend=CPU/k256+sha3 elapsed_ms={} pass={}", timer.elapsed_ms().saturating_sub(started), recovery_ok && address_ok && keccak_ok);
     }
+
+        results
+    };
+    #[cfg(not(feature = "software-crypto-diagnostics"))]
+    let software_results = [(false, 0u32); 5];
     for id in TEST_INVENTORY {
         let started = timer.elapsed_ms();
         if matches!(id, TestId::Buttons | TestId::Haptic | TestId::Epaper | TestId::MotionSensor | TestId::UsbRoundTrip | TestId::ClientAudio) { continue; }
         report.start_attempt(id).expect("valid diagnostic attempt");
         if (48..=52).contains(&(id as u8)) {
-            let (ok, duration) = software_results[(id as u8 - 48) as usize];
-            report.finish(id, if ok { TestStatus::Pass } else { TestStatus::Fail }, EvidenceKind::SoftwareReported, duration, if ok { 0 } else { 1 }).expect("software diagnostic outcome");
+            #[cfg(feature = "software-crypto-diagnostics")]
+            {
+                let (ok, duration) = software_results[(id as u8 - 48) as usize];
+                report.finish(id, if ok { TestStatus::Pass } else { TestStatus::Fail }, EvidenceKind::SoftwareReported, duration, if ok { 0 } else { 1 }).expect("software diagnostic outcome");
+            }
+            #[cfg(not(feature = "software-crypto-diagnostics"))]
+            {
+                report.finish(id, TestStatus::Unavailable, EvidenceKind::None, 0, 2).expect("software diagnostic unavailable");
+            }
             continue;
         }
         let result = match id {
