@@ -18,6 +18,10 @@ usb-bao1x = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 
+[patch.crates-io.getrandom]
+git = "https://github.com/betrusted-io/xous-core"
+rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+
 [profile.release]
 opt-level = "s"
 codegen-units = 1
