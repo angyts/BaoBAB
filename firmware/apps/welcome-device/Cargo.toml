@@ -46,3 +46,14 @@ board-dabao = ["bao1x-hal/board-dabao"]
 # Verbose boot checkpoints through the Xous log service.
 debug-boot = ["baobab-welcome/debug-boot"]
 software-crypto-diagnostics = ["dep:sha2", "dep:hmac", "dep:aes", "dep:k256", "dep:sha3"]
+
+# These are independent Xous application packages, outside the Xous workspace.
+# Mirror the pinned Xous release profile explicitly; workspace profiles do not
+# propagate into separately invoked Cargo packages.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+debug = false
+strip = false
+lto = "fat"
+incremental = true
