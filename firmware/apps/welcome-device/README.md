@@ -257,7 +257,7 @@ Welcome owns one persistent `ButtonMatrix` for the life of the process. Navigati
 
 ## Firmware footprint profiles
 
-The standard development candidate keeps the USB console, Welcome UI, peripherals and system process, but excludes optional software cryptographic known-answer diagnostics and verbose Welcome boot logging by default. These checks remain available as explicit build-time options:
+The standard development candidate keeps the USB console, Welcome UI, peripherals and system process. Both standalone device packages explicitly match the pinned Xous release profile (`opt-level = "s"`, one codegen unit, fat LTO, no debug information). The build excludes optional software cryptographic known-answer diagnostics and verbose Welcome boot logging by default. These checks remain available as explicit build-time options:
 
 ```sh
 BAOBAB_DEBUG_BOOT=1 bash firmware/apps/welcome-device/build-clean.sh
