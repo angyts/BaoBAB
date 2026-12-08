@@ -15,6 +15,7 @@ dependencies = [
  "log",
  "xous",
  "xous-api-log",
+ "xous-api-names",
  "xous-api-ticktimer",
 ]
 
