@@ -18,6 +18,16 @@ usb-bao1x = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
 
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+debug = false
+strip = false
+lto = "fat"
+incremental = true
+# Track the actual Xous fork used by the pinned Xous tree.
+# The USB service depends on rand/getrandom. Pin the Xous-compatible getrandom.
 [patch.crates-io.getrandom]
 git = "https://github.com/betrusted-io/xous-core"
 rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
