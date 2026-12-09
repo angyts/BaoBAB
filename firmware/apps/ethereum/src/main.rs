@@ -10,6 +10,8 @@ mod button_matrix;
 mod gpio_spi;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod screen;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+mod entropy;
 
 #[cfg(target_os = "xous")]
 fn main() -> ! {
@@ -36,6 +38,8 @@ fn main() -> ! {
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
     #[cfg(feature = "debug-tools")]
     let mut display = None;
+    #[cfg(feature = "debug-tools")]
+    let mut trng_cid = None;
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
@@ -65,6 +69,8 @@ fn main() -> ! {
                 menu_test(matrix, &timer, &mut display)
             } else if scalar.id == 4 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 monitor_buttons(matrix.get_or_insert_with(button_matrix::ButtonMatrix::new), &timer)
+            } else if scalar.id == 5 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                if entropy::probe(&names, &mut trng_cid) { 21 } else { 0 }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
