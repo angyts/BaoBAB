@@ -80,3 +80,34 @@ pub fn render(owner: &mut Option<Screen>, selection: Option<usize>) -> bool {
         Err(error) => { log::warn!("Display: {:?}", error); false }
     }
 }
+
+/// Render a bounded wallet page using the existing normal refresh policy.
+/// Never log page contents: they may contain recovery words.
+pub fn wallet_page(owner: &mut Option<Screen>, lines: &[&str]) -> bool {
+    use zeroize::Zeroize;
+    if lines.len() > 6 { return false; }
+    if owner.is_none() {
+        let Ok(timer) = ticktimer::Ticktimer::new() else { return false; };
+        let Ok(io) = GpioSpiIo::new(timer) else { return false; };
+        *owner = Some(DisplayService::new(SoftSpiTransport::new(io)));
+    }
+    let mut frame = Framebuffer::default();
+    let font = BlitstrGlyphs;
+    for (i, line) in lines.iter().enumerate() {
+        draw_text(&mut frame, &font, 8, (5 + i * 19) as _, line, TextStyle::Monospace, 1);
+    }
+    let mut scratch = [0u8; FRAME_BYTES];
+    let ok = owner.as_mut().unwrap().present(&frame, &mut scratch).is_ok();
+    frame.zeroize();
+    scratch.zeroize();
+    ok
+}
+
+/// Use the existing trusted cleanup operation; never substitute a blank partial refresh.
+pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
+    let Some(screen) = owner.as_mut() else { return false; };
+    let mut frame = Framebuffer::default();
+    let mut scratch = [0u8; FRAME_BYTES];
+    let mut readback = [0u8; FRAME_BYTES + 1];
+    screen.secure_clean(&mut frame, &mut scratch, &mut readback).is_ok()
+}
