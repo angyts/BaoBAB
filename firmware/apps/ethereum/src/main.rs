@@ -105,16 +105,20 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
             log::info!("Menu waiting raw={:03x} armed={} pressed={:03x}", raw, armed, pressed);
             last_report = now;
         }
-        if raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw) {
-            log::warn!("Menu invalid raw={:03x}", raw);
-            return 14;
+        if raw & !0x1ff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw) {
+            log::warn!("Menu invalid raw={:03x}; discard gesture", raw);
+            debounce.cancel(now);
+            armed = false;
+            pressed = 0;
+            if timer.sleep_ms(10).is_err() { return 0; }
+            continue;
         }
         if let Some(stable) = debounce.update(raw, now) {
             log::info!("Menu debounced={:03x} armed={} pressed={:03x}", stable, armed, pressed);
             if stable == 0 {
                 if armed && pressed != 0 {
                     match pressed {
-                        x if x == Button::Select as u16 => { log::info!("Menu selected {}", selected); return 10 + selected; },
+                        x if x == Button::UpperLeft as u16 => { log::info!("Menu selected {}", selected); return 10 + selected; },
                         x if x == Button::UpperRight as u16 => { log::info!("Menu cancelled by upper-right"); return 12; },
                         x if x == Button::Up as u16 || x == Button::Down as u16 => {
                             selected ^= 1;
@@ -126,7 +130,7 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
                             pressed = 0;
                             continue;
                         }
-                        _ => { log::warn!("Menu unsupported key={:03x}", pressed); return 15; },
+                        _ => { log::warn!("Menu unsupported key={:03x}", pressed); armed = false; pressed = 0; debounce.cancel(now); continue; },
                     }
                 }
                 log::info!("Menu armed after neutral");
@@ -140,7 +144,7 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
                 pressed = stable;
             } else {
                 log::warn!("Menu changed key before release: {:03x}", stable);
-                return 16;
+                armed = false; pressed = 0; debounce.cancel(now);
             }
         }
         if let Err(error) = timer.sleep_ms(10) { log::warn!("Menu timer error: {:?}", error); return 0; }
@@ -167,7 +171,7 @@ fn monitor_buttons(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Tick
         let now = timer.elapsed_ms();
         samples += 1;
         if raw != 0 { nonzero += 1; }
-        let bad = raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw);
+        let bad = raw & !0x1ff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw);
         if bad { invalid += 1; }
         if last != Some(raw) {
             let duration = now.saturating_sub(changed);
