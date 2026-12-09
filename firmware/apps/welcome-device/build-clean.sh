@@ -13,7 +13,7 @@ SYSTEM_ELF="$SYSTEM_DIR/target/$TARGET/release/baobab-system"
 CANDIDATE_DIR="$APP_DIR/candidate"
 KNOWN_GOOD_BACKUP="${KNOWN_GOOD_BACKUP:-$HOME/Documents/Code/firmware-backups/xous-epaper-v5}"
 
-if [[ ! -d "$XOUS_CORE_DIR/.git" ]]; then
+if [[ ! -e "$XOUS_CORE_DIR/.git" ]]; then
     echo "Missing clean Xous checkout: $XOUS_CORE_DIR" >&2
     echo "Clone betrusted-io/xous-core beside BaoBAB and pin it to $EXPECTED_XOUS_REV." >&2
     exit 1
@@ -44,6 +44,8 @@ rm -f "$CANDIDATE_DIR/apps.uf2" \
     "$XOUS_RELEASE_DIR/app-presign.img"
 printf 'Build started for BaoBAB %s; no flashable apps.uf2 until successful completion.\\n' \
     "$(git -C "$ROOT" rev-parse HEAD)" > "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
+
+python3 "$ROOT/firmware/patches/xous-usb-baseline/apply.py" "$XOUS_CORE_DIR"
 
 OVERLAY_SCRIPT="$ROOT/firmware/patches/xous-console-overlay/apply.py"
 if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
