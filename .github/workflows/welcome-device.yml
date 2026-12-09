@@ -44,9 +44,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Checkout pinned Xous source
         run: |
-          git clone https://github.com/betrusted-io/xous-core.git ../xous-core-clean
-          git -C ../xous-core-clean checkout bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
-          test -z "$(git -C ../xous-core-clean status --porcelain)"
+          git clone https://github.com/betrusted-io/xous-core.git ../xous-core-ce9a96e
+          git -C ../xous-core-ce9a96e checkout ce9a96e16c18aaff69a3a17635c177c3e4026df6
+          test -z "$(git -C ../xous-core-ce9a96e status --porcelain)"
       - name: Install pinned Xous Rust compiler
         shell: bash
         run: |
@@ -76,7 +76,7 @@ jobs:
 
       - name: Build clean kernel, Welcome and diagnostic console image
         run: |
-          XOUS_CORE_DIR="../xous-core-clean" \
+          XOUS_CORE_DIR="../xous-core-ce9a96e" \
             bash firmware/apps/welcome-device/build-clean.sh
       - uses: actions/upload-artifact@v4
         with:
