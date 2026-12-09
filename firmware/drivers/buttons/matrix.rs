@@ -60,6 +60,6 @@ pub use baobab_system_core::buttons::Debouncer;
 mod tests {
  use super::*;
  #[test] fn masks_are_unique(){let mut all=0u16;for b in BUTTONS{let m=b as u16;assert_eq!(all&m,0);all|=m;}assert_eq!(all,0x1ff);}
- #[test] fn absent_contact_and_ghosts_are_rejected(){assert!(ButtonMatrix::ambiguous(1<<9));assert!(ButtonMatrix::ambiguous((1<<0)|(1<<1)|(1<<5)|(1<<6)));assert!(!ButtonMatrix::ambiguous((1<<0)|(1<<6)));}
+ #[test] fn absent_contact_and_ghosts_are_rejected(){assert!(ButtonMatrix::ambiguous(1<<9));assert!(!ButtonMatrix::ambiguous(1<<8));assert!(ButtonMatrix::ambiguous((1<<0)|(1<<1)|(1<<5)|(1<<6)));assert!(!ButtonMatrix::ambiguous((1<<0)|(1<<6)));}
  #[test] fn debounce_requires_twenty_ms(){let mut d=Debouncer::new();assert_eq!(d.update(1,0),None);assert_eq!(d.update(1,19),None);assert_eq!(d.update(1,20),Some(1));assert_eq!(d.update(0,21),None);assert_eq!(d.update(0,41),Some(0));}
 }
