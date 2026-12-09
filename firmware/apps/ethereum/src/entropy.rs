@@ -1,4 +1,4 @@
-//! Debug-only availability probe for the pinned Xous TRNG service.
+//! Wallet entropy adapter and diagnostic probes for the pinned Xous TRNG service.
 //! No random values leave this module. This is not entropy certification.
 pub fn probe(names: &xous_names::XousNames, cached: &mut Option<xous::CID>) -> bool {
     log::info!("TRNG probe: requesting existing Xous service");
@@ -74,4 +74,43 @@ pub fn benchmark(names: &xous_names::XousNames, cached: &mut Option<xous::CID>, 
     }
     log::info!("TRNG benchmark complete bytes={} elapsed_ms={} suspicious={}", ROUNDS * CALLS * 8, total_ms, suspicious);
     !suspicious
+}
+
+/// Fill exactly 256 bits using the authorized Xous random service.
+/// On failure the caller's buffer is cleared; no partial success is returned.
+/// This is a transport adapter, not a claim of entropy-source qualification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntropyError {
+    ServiceUnavailable,
+    InvalidReply,
+}
+
+pub fn fill_wallet_entropy(
+    names: &xous_names::XousNames,
+    cached: &mut Option<xous::CID>,
+    output: &mut [u8; 32],
+) -> Result<(), EntropyError> {
+    output.fill(0);
+    let cid = match *cached {
+        Some(cid) => cid,
+        None => {
+            let cid = names.request_connection("_TRNG manager_")
+                .map_err(|_| EntropyError::ServiceUnavailable)?;
+            *cached = Some(cid);
+            cid
+        }
+    };
+    for chunk in output.chunks_exact_mut(8) {
+        match xous::send_message(cid, xous::Message::new_blocking_scalar(0, 2, 0, 0, 0)) {
+            Ok(xous::Result::Scalar2(lo, hi)) => {
+                chunk[..4].copy_from_slice(&(lo as u32).to_le_bytes());
+                chunk[4..].copy_from_slice(&(hi as u32).to_le_bytes());
+            }
+            _ => {
+                output.fill(0);
+                return Err(EntropyError::InvalidReply);
+            }
+        }
+    }
+    Ok(())
 }
