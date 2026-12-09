@@ -27,3 +27,6 @@ Read [engineering guidelines](docs/ENGINEERING_GUIDELINES.md), [lessons learned]
 - If a tool rejects a request, inspect its arguments and retry a corrected operation when safe. If progress still stalls, request explicit human intervention with the exact pending edit, command, missing evidence or error. Do not invent a technical blocker or claim work was performed.
 - Record completed micro-steps and the next actionable step in HANDOFF.md while a migration is ongoing. Use owner-provided compiler results to resume work; distinguish compilation from physical qualification.
 - Observed 2026-12-07: the input-service migration repeatedly stalled during larger coordinated requests, then progressed through small single-file commits and owner build feedback. The underlying cause was not established. Use this recovery pattern rather than abandoning an approved architecture or repeatedly restating the plan.
+
+## Required Xous USB baseline (2026-12-09)
+- Pin Xous to ce9a96e16c18aaff69a3a17635c177c3e4026df6 with USB driver restored from its first parent, as documented in [USB CDC regression](docs/research/USB_CDC_REGRESSION_2026-12-09.md). Do not flash unmodified kernels or silently change this baseline. Preserve the tested local artifacts. Build integration and full transport qualification remain pending; the workaround is development-only.
