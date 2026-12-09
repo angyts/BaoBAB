@@ -38,9 +38,11 @@ previous_menu = source.replace(anchor, patch + anchor).encode()
 patch = patch.replace('"eth screen" | "eth menu"', '"eth screen" | "eth menu" | "eth buttons monitor"').replace('let menu = line.trim() == "eth menu";', 'let menu = line.trim() == "eth menu";\n                let monitor = line.trim() == "eth buttons monitor";').replace("if menu { 3 } else if screen", "if monitor { 4 } else if menu { 3 } else if screen").replace('Ok(xous::Result::Scalar1(10)) if menu', 'Ok(xous::Result::Scalar1(20)) if monitor => "Monitor complete".into(),\n                    Ok(xous::Result::Scalar1(10)) if menu')
 previous_monitor = source.replace(anchor, patch + anchor).encode()
 patch = patch.replace('"eth menu" | "eth buttons monitor"', '"eth menu" | "eth buttons monitor" | "eth trng"').replace('let monitor = line.trim() == "eth buttons monitor";', 'let monitor = line.trim() == "eth buttons monitor";\n                let trng = line.trim() == "eth trng";').replace("if monitor { 4 } else if menu", "if trng { 5 } else if monitor { 4 } else if menu").replace('Ok(xous::Result::Scalar1(20)) if monitor', 'Ok(xous::Result::Scalar1(21)) if trng => "TRNG OK".into(),\n                    Ok(xous::Result::Scalar1(20)) if monitor')
+previous_trng = source.replace(anchor, patch + anchor).encode()
+patch = patch.replace('"eth buttons monitor" | "eth trng"', '"eth buttons monitor" | "eth trng" | "eth trng test"').replace('let trng = line.trim() == "eth trng";', 'let trng = line.trim() == "eth trng";\n                let trng_test = line.trim() == "eth trng test";').replace("if trng { 5 } else if monitor", "if trng_test { 6 } else if trng { 5 } else if monitor").replace('Ok(xous::Result::Scalar1(21)) if trng', 'Ok(xous::Result::Scalar1(22)) if trng_test => "TRNG smoke test OK".into(),\n                    Ok(xous::Result::Scalar1(23)) if trng_test => "TRNG smoke test flagged or failed".into(),\n                    Ok(xous::Result::Scalar1(21)) if trng')
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line != " M " + path for line in dirty):
