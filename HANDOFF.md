@@ -1,3 +1,9 @@
+# Current handoff — 2026-12-09
+
+**Ethereum Xous migration physically passed.** Keep the Ethereum diagnostic image installed. Owner explicitly deferred Welcome/System physical UAT; all three target builds passed. Full original migration acceptance remains partially open. See [migration UAT record](docs/research/XOUS_MIGRATION_UAT_2026-12-09.md) for hashes, addresses, commands, rollback, performance and USB issues. Work on main per owner direction. Next: Phase B harmless Keystore application-slot qualification, then Phase C AES-KWP qualification per [storage specification](docs/design/XOUS_UPGRADE_AND_WALLET_STORAGE_SPEC.md). No wallet entropy persistence until confidentiality is demonstrated; RAM-only fallback. No Boot0/Boot1, fuse, OWC or trust changes. Coordinate separate SCE research. Historical handoff below may contain superseded tasks.
+
+---
+
 # Next engineering session
 
 ## Crypto backend research gate — 9 December
