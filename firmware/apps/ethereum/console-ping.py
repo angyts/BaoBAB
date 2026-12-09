@@ -28,9 +28,11 @@ patch = """        // BaoBAB transport probe: no signing or hardware access.
             }
         }
 """
+previous = source.replace(anchor, patch + anchor).encode()
+patch = patch.replace('if line.trim() == "eth ping" {', 'if matches!(line.trim(), "eth ping" | "eth buttons") {\n                let buttons = line.trim() == "eth buttons";').replace("new_blocking_scalar(0, 0, 0, 0, 0)", "new_blocking_scalar(if buttons { 1 } else { 0 }, 0, 0, 0, 0)").replace('Ok(xous::Result::Scalar1(1)) => "pong".into(),', 'Ok(xous::Result::Scalar1(1)) if !buttons => "pong".into(),\n                    Ok(xous::Result::Scalar1(raw)) if buttons && raw & !0x3ff == 0x1000 => format!("raw={:03x}", raw & 0x3ff),')
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, expected):
+if target.read_bytes() not in (original, previous, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line != " M " + path for line in dirty):
