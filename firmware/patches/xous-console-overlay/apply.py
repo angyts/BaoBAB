@@ -49,6 +49,7 @@ EXPECTED_STATUS = {
     "apps-dabao/dabao-console/src/shell.rs",
     "apps-dabao/dabao-console/Cargo.toml",
     "libs/bao1x-hal/src/usb/driver.rs",
+    "libs/bao1x-hal/src/usb/driver.rs",
     "apps-dabao/dabao-console/src/cmds/app.rs",
     "apps-dabao/dabao-console/src/cmds/epaper.rs",
     "apps-dabao/dabao-console/src/cmds/buttons.rs",
@@ -103,7 +104,8 @@ def verify_overlay():
         if actual != expected:
             raise SystemExit(f"Overlay file differs from BaoBAB source: {target}")
     verify_status()
-    print("BaoBAB console overlay already applied and verified.")
+    subprocess.check_call([sys.executable, str(HERE.parent / "xous-usb-baseline/apply.py"), str(XOUS), "--verify"])
+    print("BaoBAB console overlay and USB baseline already applied and verified.")
 
 
 def apply_overlay():
@@ -156,7 +158,7 @@ def apply_overlay():
         return
 
     status = git("status", "--porcelain", "--untracked-files=all")
-    if status.strip() != 'M  libs/bao1x-hal/src/usb/driver.rs':
+    if status.strip() != 'M libs/bao1x-hal/src/usb/driver.rs':
         raise SystemExit(
             "Refusing to apply the BaoBAB console overlay to a dirty Xous checkout.\n"
             + status
