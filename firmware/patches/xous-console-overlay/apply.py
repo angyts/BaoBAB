@@ -43,6 +43,7 @@ UPGRADEABLE_OVERLAY_BLOBS = {
 }
 
 EXPECTED_STATUS = {
+    "libs/bao1x-hal/src/usb/driver.rs",
     "apps-dabao/dabao-console/src/cmds.rs",
     "apps-dabao/dabao-console/src/main.rs",
     "apps-dabao/dabao-console/src/shell.rs",
@@ -109,6 +110,8 @@ def apply_overlay():
     if revision != EXPECTED_REV:
         raise SystemExit(f"Wrong Xous revision {revision}; expected {EXPECTED_REV}")
 
+    subprocess.check_call([sys.executable, str(HERE.parent / 'xous-usb-baseline/apply.py'), str(XOUS), '--verify'])
+
     if MARKER in CMDS.read_text():
         # Existing overlay installations are upgradeable only when the Xous
         # worktree contains exactly the expected BaoBAB-managed paths.
@@ -152,7 +155,7 @@ def apply_overlay():
         return
 
     status = git("status", "--porcelain", "--untracked-files=all")
-    if status:
+    if status != 'M libs/bao1x-hal/src/usb/driver.rs':
         raise SystemExit(
             "Refusing to apply the BaoBAB console overlay to a dirty Xous checkout.\n"
             + status
