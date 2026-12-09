@@ -2,8 +2,8 @@
 //! pins and no BIO display owner. Per-edge IPC is deliberately slow; this is
 //! not the production transport. No raw register mapping or BIO claims.
 use bao1x_api::{IoSetup,IoxHal,IoxPort,IoxDir,IoxFunction,IoxEnable,IoxDriveStrength,IoxValue};
-use baobab_welcome::epaper::{TransportError,MIN_NORMAL_REFRESH_INTERVAL_MS};
-use baobab_welcome::softspi::SoftSpiIo;
+use baobab_system_core::epaper::{TransportError,MIN_NORMAL_REFRESH_INTERVAL_MS};
+use baobab_system_core::softspi::SoftSpiIo;
 use ticktimer::Ticktimer;
 
 pub struct GpioSpiIo {
