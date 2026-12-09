@@ -15,13 +15,13 @@ ELF="$APP_DIR/target/$TARGET/release/baobab-ethereum"
 mkdir -p "$OUT"
 rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
 test "$(git -C "$XOUS_CORE_DIR" rev-parse HEAD)" = "$EXPECTED"
+USB_PATCH="$ROOT/firmware/patches/xous-usb-baseline/apply.py"
 
 (cd "$APP_DIR" && cargo build --release --target "$TARGET" "${FEATURES[@]}")
 test -f "$ELF"
-# Reuse matching kernel/loader from the existing verified build; never rebuild or flash them here.
+# Build matching kernel/loader in the dedicated signer worktree.
 RELEASE="$XOUS_CORE_DIR/target/$TARGET/release"
-test -f "$RELEASE/xous.uf2"
-test -f "$RELEASE/loader.uf2"
+
 STAGE="$(mktemp -d "$OUT/.stage.XXXXXX")"
 # Build stock console in a separate pinned checkout; preserve the diagnostic overlay.
 STOCK_DIR="${BAOBAB_STOCK_XOUS_DIR:-$ROOT/../xous-core-signer-ce9a96e}"
@@ -29,6 +29,7 @@ if [[ ! -e "$STOCK_DIR" ]]; then
     git -C "$XOUS_CORE_DIR" worktree add --detach "$STOCK_DIR" "$EXPECTED"
 fi
 test "$(git -C "$STOCK_DIR" rev-parse HEAD)" = "$EXPECTED"
+python3 "$USB_PATCH" "$STOCK_DIR"
 # Apply only the exact, verified signer console change.
 python3 "$APP_DIR/console-ping.py" "$STOCK_DIR" "$DEBUG_TOOLS"
 trap 'rm -rf "$STAGE"' EXIT
@@ -57,14 +58,11 @@ if [[ "$DEBUG_TOOLS" == 1 ]]; then
     grep -F "TRNG benchmark complete" "$STAGE/ethereum-strings.txt"
     grep -F "Crypto Keccak vector" "$STAGE/ethereum-strings.txt"
 fi
-# Report differences; do not silently replace the existing kernel/loader.
-for image in xous.uf2 loader.uf2; do
-    if cmp -s "$RELEASE/$image" "$STOCK_DIR/target/$TARGET/release/$image"; then
-        echo "Stock $image: IDENTICAL to existing artifact"
-    else
-        echo "WARNING: stock $image differs; review compatibility before flashing."
-    fi
-done
+python3 "$USB_PATCH" "$STOCK_DIR" --verify
+# Use the kernel and loader built together with the patched USB service.
+RELEASE="$STOCK_DIR/target/$TARGET/release"
+test -f "$RELEASE/xous.uf2"
+test -f "$RELEASE/loader.uf2"
 validate_app_image() {
 echo "=== Validate application RRAM boundary ==="
 python3 - "$1" <<'PY'
@@ -107,7 +105,7 @@ fi
 grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
-printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: reused existing artifacts; verify against installed matching pair before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
+printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: built with pinned pre-#1021 USB driver; verify hashes and installed compatibility before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
 echo "Debug tools: $DEBUG_TOOLS" >> "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
