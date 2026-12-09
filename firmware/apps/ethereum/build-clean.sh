@@ -105,7 +105,7 @@ fi
 grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
-printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: built with pinned pre-#1021 USB driver; verify hashes and installed compatibility before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
+printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: built with pinned pre-#1021 USB driver in signer worktree; verify hashes and installed compatibility before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
 echo "Debug tools: $DEBUG_TOOLS" >> "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
