@@ -1,6 +1,10 @@
 //! Ethereum IPC probe. No signing or peripheral ownership yet.
 // Conditional compilation: only include this entry point on Xous, like C #ifdef.
 // The other main below is for host builds. The ! return type means never returns.
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[path = "../../../drivers/buttons/matrix.rs"]
+mod button_matrix;
+
 #[cfg(target_os = "xous")]
 fn main() -> ! {
     log_server::init_wait().expect("Ethereum log service unavailable");
@@ -20,6 +24,10 @@ fn main() -> ! {
     let sid = names.register_name("_BaoBAB Ethereum_", None).expect("Register Ethereum");
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
+    #[cfg(feature = "debug-tools")]
+    let mut matrix: Option<button_matrix::ButtonMatrix> = None;
+    #[cfg(feature = "debug-tools")]
+    let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
@@ -35,7 +43,13 @@ fn main() -> ! {
             // A scalar is a single numeric value, not a string or buffer.
             #[cfg(feature = "debug-tools")]
             let reply = if scalar.id == 0 && scalar.arg1 == 0 && scalar.arg2 == 0
-                && scalar.arg3 == 0 && scalar.arg4 == 0 { 1 } else { 0 };
+                && scalar.arg3 == 0 && scalar.arg4 == 0 { 1 }
+            else if scalar.id == 1 && scalar.arg1 == 0 && scalar.arg2 == 0
+                && scalar.arg3 == 0 && scalar.arg4 == 0 {
+                // Explicit diagnostic only: initialize once, no boot-time scan.
+                let raw = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new).scan_raw(&timer);
+                0x1000 | raw as usize
+            } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
             // sender identifies the pending call; return_scalar wakes its caller.
