@@ -45,7 +45,9 @@ impl GlyphSource for BlitstrGlyphs {
 
 pub type Screen = DisplayService<SoftSpiTransport<GpioSpiIo>>;
 
-pub fn show(owner: &mut Option<Screen>) -> bool {
+pub fn show(owner: &mut Option<Screen>) -> bool { render(owner, None) }
+
+pub fn render(owner: &mut Option<Screen>, selection: Option<usize>) -> bool {
     if owner.is_none() {
         let timer = match ticktimer::Ticktimer::new() {
             Ok(timer) => timer,
@@ -63,9 +65,16 @@ pub fn show(owner: &mut Option<Screen>) -> bool {
     draw_text(&mut frame, &font, 8, 8, "BaoBAB Ethereum", TextStyle::Friendly, 1);
     frame.fill_rect(8, 30, 234, 2, Color::Black);
     draw_text(&mut frame, &font, 8, 42, "SEPOLIA TESTNET", TextStyle::Monospace, 1);
-    draw_text(&mut frame, &font, 8, 68, "Display ready", TextStyle::Friendly, 1);
-    draw_text(&mut frame, &font, 8, 94, "No wallet loaded", TextStyle::Friendly, 1);
+    if let Some(selected) = selection {
+        draw_text(&mut frame, &font, 8, 68, if selected == 0 { "> Option A" } else { "  Option A" }, TextStyle::Monospace, 1);
+        draw_text(&mut frame, &font, 8, 94, if selected == 1 { "> Option B" } else { "  Option B" }, TextStyle::Monospace, 1);
+    } else {
+        draw_text(&mut frame, &font, 8, 68, "Display ready", TextStyle::Friendly, 1);
+        draw_text(&mut frame, &font, 8, 94, "No wallet loaded", TextStyle::Friendly, 1);
+    }
     let mut scratch = [0u8; FRAME_BYTES];
+    // Do not block for the three-minute full-refresh cooldown during menu tests.
+    if selection.is_some() && owner.as_ref().unwrap().controller().state() == baobab_system_core::epaper::ControllerState::Ready && owner.as_ref().unwrap().requires_full_refresh() { return false; }
     match owner.as_mut().unwrap().present(&frame, &mut scratch) {
         Ok(outcome) => { log::info!("Display: {:?}", outcome); true }
         Err(error) => { log::warn!("Display: {:?}", error); false }
