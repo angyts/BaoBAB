@@ -182,3 +182,8 @@ Latest reported installed image is E (failed startup); do not assume device is c
 - ~/Documents/Code/Baobab-clean/apps/welcome-device/candidate/ (7 Dec; apps.uf2 1.6M, loader.uf2 174K, xous.uf2 2.2M); physical qualification of these exact binaries not established.
 - Preserve backups and diagnostic images. Build: git pull --rebase origin main; bash firmware/apps/welcome-device/build-clean.sh. Diagnostic images can be copied to /tmp/baobab-flash/apps.uf2 if flasher requires that name. Keep kernel matched and unchanged between experiments; do not reflash identical loader.
 - No production release claim. Full peripheral migration and full UAT remain incomplete. The immediate RRAM overflow is fixed; three-process runtime startup remains unresolved and investigation is paused by owner.
+
+
+## Xous migration checkpoint — 2026-12-09
+
+Owner superseded separate-branch requirement: migrate on main. Rollback checkpoint 6bb750ce6d0986bde542930120c4172a946d4201. Candidate Xous ce9a96e16c18aaff69a3a17635c177c3e4026df6. Three application manifests, two build scripts, both console patch installers and Welcome CI updated. Default checkout is ../xous-core-ce9a96e; preserve old checkout. Source inspection only: no target builds, lockfile regeneration, overlay execution or UAT yet. CI compiler/sysroot pin remains to be verified against candidate upstream. Ethereum standalone build still requires matching kernel/loader artifacts from new checkout. Next: clean checkout, install toolkit, build stock Dabao, regenerate three lockfiles, build apps, audit old active pins and verify image addresses/hashes/ABI. No flashing until gates pass; no bootloader or wallet storage changes.
