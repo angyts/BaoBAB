@@ -9,6 +9,8 @@ pub mod display;
 pub mod epaper;
 #[path = "display/service.rs"]
 pub mod display_service;
+#[path = "display/text.rs"]
+pub mod text;
 #[path = "display/schedule.rs"]
 pub mod display_schedule;
 #[path = "../../drivers/display/softspi.rs"]
