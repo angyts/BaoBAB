@@ -1,5 +1,6 @@
 //! Wallet entropy adapter and diagnostic probes for the pinned Xous TRNG service.
 //! No random values leave this module. This is not entropy certification.
+#[cfg(feature = "debug-tools")]
 pub fn probe(names: &xous_names::XousNames, cached: &mut Option<xous::CID>) -> bool {
     log::info!("TRNG probe: requesting existing Xous service");
     let cid = match *cached {
@@ -24,6 +25,7 @@ pub fn probe(names: &xous_names::XousNames, cached: &mut Option<xous::CID>) -> b
  
 /// Diagnostic samples are discarded and must never become wallet entropy.
 /// Timing includes IPC, hashing and counters, but excludes summary logging.
+#[cfg(feature = "debug-tools")]
 pub fn benchmark(names: &xous_names::XousNames, cached: &mut Option<xous::CID>, timer: &ticktimer::Ticktimer) -> bool {
     use sha2::{Digest, Sha256};
     let cid = match *cached {
