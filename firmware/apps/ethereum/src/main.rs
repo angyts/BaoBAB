@@ -9,11 +9,16 @@ fn main() -> ! {
     // logging at compile time. Owner requested debug-only ping and logging;
     // see ROAD_TO_HACKATHON.md for coordinated client/server build changes.
     // Never gate security checks on debug settings.
+    #[cfg(feature = "debug-tools")]
     log::set_max_level(log::LevelFilter::Info);
+    #[cfg(not(feature = "debug-tools"))]
+    log::set_max_level(log::LevelFilter::Warn);
+    #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] started PID {}", xous::process::id());
     // Register a named IPC endpoint; the console discovers it through Xous Names.
     let names = xous_names::XousNames::new().expect("Names unavailable");
     let sid = names.register_name("_BaoBAB Ethereum_", None).expect("Register Ethereum");
+    #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
@@ -28,8 +33,11 @@ fn main() -> ! {
             // "eth ping", sends opcode 0 with four zero arguments, and prints
             // "pong" when the numeric reply is 1. This process never sees text.
             // A scalar is a single numeric value, not a string or buffer.
+            #[cfg(feature = "debug-tools")]
             let reply = if scalar.id == 0 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 { 1 } else { 0 };
+            #[cfg(not(feature = "debug-tools"))]
+            let reply = 0;
             // sender identifies the pending call; return_scalar wakes its caller.
             // let _ deliberately discards the Result; improve error handling later.
             let _ = xous::return_scalar(msg.sender, reply);
