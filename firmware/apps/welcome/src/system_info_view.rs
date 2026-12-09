@@ -8,7 +8,7 @@
 //! This is passive UI code: it performs no Xous IPC, hardware access or tests.
 
 use crate::display::{Color, Framebuffer, HEIGHT, WIDTH};
-use baobab_system_core::text::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
+pub use baobab_system_core::text::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
 use crate::system_info::{
     InfoField, InfoValue, MemoryInfo, Provenance, SystemInfoPage, SystemInfoSnapshot,
 };
