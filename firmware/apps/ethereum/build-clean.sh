@@ -52,8 +52,10 @@ if [[ "$DEBUG_TOOLS" == 1 ]]; then
     grep -F '"eth trng test"' "$STOCK_DIR/apps-dabao/dabao-console/src/cmds.rs"
     strings "$CONSOLE_ELF" > "$STAGE/console-strings.txt"
     grep -F "TRNG smoke test OK" "$STAGE/console-strings.txt"
+    grep -F "Crypto self-test OK" "$STAGE/console-strings.txt"
     strings "$ELF" > "$STAGE/ethereum-strings.txt"
     grep -F "TRNG benchmark complete" "$STAGE/ethereum-strings.txt"
+    grep -F "Crypto Keccak vector" "$STAGE/ethereum-strings.txt"
 fi
 # Report differences; do not silently replace the existing kernel/loader.
 for image in xous.uf2 loader.uf2; do
