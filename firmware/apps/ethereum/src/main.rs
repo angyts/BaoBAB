@@ -82,28 +82,43 @@ fn main() {
 fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
     use button_matrix::{Button, Debouncer};
     let mut selected = 0;
-    if !screen::render(display, Some(selected)) { return 0; }
+    log::info!("Menu start: rendering initial frame");
+    if !screen::render(display, Some(selected)) { log::warn!("Menu initial render failed or refresh budget exhausted"); return 0; }
+    log::info!("Menu frame ready; waiting for neutral then fresh press/release");
     let start = timer.elapsed_ms();
     let mut debounce = Debouncer::new();
     debounce.cancel(start);
     let mut armed = false;
     let mut pressed = 0;
+    let mut last_raw = None;
+    let mut last_report = start;
     while timer.elapsed_ms().saturating_sub(start) < 30_000 {
         let raw = matrix.scan_raw(timer);
         let now = timer.elapsed_ms();
+        if last_raw != Some(raw) {
+            log::info!("Menu raw={:03x} elapsed={}ms armed={} pressed={:03x}", raw, now.saturating_sub(start), armed, pressed);
+            last_raw = Some(raw);
+        }
+        if now.saturating_sub(last_report) >= 2000 {
+            log::info!("Menu waiting raw={:03x} armed={} pressed={:03x}", raw, armed, pressed);
+            last_report = now;
+        }
         if raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw) {
             log::warn!("Menu invalid raw={:03x}", raw);
             return 14;
         }
         if let Some(stable) = debounce.update(raw, now) {
+            log::info!("Menu debounced={:03x} armed={} pressed={:03x}", stable, armed, pressed);
             if stable == 0 {
                 if armed && pressed != 0 {
                     match pressed {
-                        x if x == Button::Select as u16 => return 10 + selected,
-                        x if x == Button::UpperRight as u16 => return 12,
+                        x if x == Button::Select as u16 => { log::info!("Menu selected {}", selected); return 10 + selected; },
+                        x if x == Button::UpperRight as u16 => { log::info!("Menu cancelled by upper-right"); return 12; },
                         x if x == Button::Up as u16 || x == Button::Down as u16 => {
                             selected ^= 1;
-                            if !screen::render(display, Some(selected)) { return 0; }
+                            log::info!("Menu navigation: rendering selection {}", selected);
+                            if !screen::render(display, Some(selected)) { log::warn!("Menu navigation render failed or refresh budget exhausted"); return 0; }
+                            log::info!("Menu navigation frame ready; rearming");
                             debounce.cancel(timer.elapsed_ms());
                             armed = false;
                             pressed = 0;
@@ -112,12 +127,13 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
                         _ => { log::warn!("Menu unsupported key={:03x}", pressed); return 15; },
                     }
                 }
+                log::info!("Menu armed after neutral");
                 armed = true;
                 pressed = 0;
             } else if !armed {
                 // A key held during display refresh is not a fresh gesture.
                 // Wait for debounced neutral before accepting any press.
-                continue;
+                log::info!("Menu ignoring held key until neutral");
             } else if pressed == 0 {
                 pressed = stable;
             } else {
@@ -125,7 +141,8 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
                 return 16;
             }
         }
-        if timer.sleep_ms(10).is_err() { return 0; }
+        if let Err(error) = timer.sleep_ms(10) { log::warn!("Menu timer error: {:?}", error); return 0; }
     }
+    log::info!("Menu timed out after 30 seconds");
     13
 }
