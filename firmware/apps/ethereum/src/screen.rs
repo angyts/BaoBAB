@@ -2,6 +2,47 @@
 use baobab_system_core::{display::{Color, Framebuffer, FRAME_BYTES}, display_service::DisplayService, softspi::SoftSpiTransport};
 use crate::gpio_spi::GpioSpiIo;
 
+use baobab_welcome::system_info_view::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
+use blitstr2::fonts;
+
+// Same glyph adapter as the physically tested Welcome UI.
+struct BlitstrGlyphs;
+
+impl GlyphSource for BlitstrGlyphs {
+    fn glyph(&self, ch: char, style: TextStyle) -> Option<GlyphBitmap> {
+        let sprite = match style {
+            TextStyle::Friendly => fonts::small_glyph(ch).or_else(|_| fonts::regular_glyph(ch)),
+            TextStyle::Monospace => fonts::mono_glyph(ch),
+        }
+        .ok()?;
+
+        let width = sprite.wide.min(16);
+        let height = sprite.high.min(16);
+        let mut rows = [0u16; 16];
+
+        // blitstr2 stores each 16x16 glyph as eight u32 words, row-major,
+        // with the least-significant bit of the first word at the top-left.
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                let pixel_index = y * 16 + x;
+                let word_index = pixel_index / 32;
+                let bit_index = pixel_index % 32;
+                if sprite.glyph.get(word_index).map(|word| *word & (1u32 << bit_index) != 0).unwrap_or(false) {
+                    rows[y] |= 1u16 << (15 - x);
+                }
+            }
+        }
+
+        Some(GlyphBitmap {
+            width,
+            height,
+            advance: sprite.wide.saturating_add(sprite.kern),
+            rows,
+        })
+    }
+}
+
+
 pub type Screen = DisplayService<SoftSpiTransport<GpioSpiIo>>;
 
 pub fn show(owner: &mut Option<Screen>) -> bool {
@@ -18,11 +59,12 @@ pub fn show(owner: &mut Option<Screen>) -> bool {
     }
     // Keep the owner alive across requests to preserve refresh history.
     let mut frame = Framebuffer::default();
-    frame.fill_rect(0, 0, 250, 8, Color::Black);
-    frame.fill_rect(0, 114, 250, 8, Color::Black);
-    frame.fill_rect(20, 30, 40, 40, Color::Black);
-    frame.fill_rect(190, 30, 40, 40, Color::Black);
-    frame.fill_rect(90, 45, 70, 10, Color::Black);
+    let font = BlitstrGlyphs;
+    draw_text(&mut frame, &font, 8, 8, "BaoBAB Ethereum", TextStyle::Friendly, 1);
+    frame.fill_rect(8, 30, 234, 2, Color::Black);
+    draw_text(&mut frame, &font, 8, 42, "SEPOLIA TESTNET", TextStyle::Monospace, 1);
+    draw_text(&mut frame, &font, 8, 68, "Display ready", TextStyle::Friendly, 1);
+    draw_text(&mut frame, &font, 8, 94, "No wallet loaded", TextStyle::Friendly, 1);
     let mut scratch = [0u8; FRAME_BYTES];
     match owner.as_mut().unwrap().present(&frame, &mut scratch) {
         Ok(outcome) => { log::info!("Display: {:?}", outcome); true }
