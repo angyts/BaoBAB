@@ -31,3 +31,5 @@ Artifacts are local, not uploaded. Runtime version alone cannot distinguish patc
 ## Build integration
 
 Until build scripts are updated and tested, do not flash kernel artifacts emitted by existing unmodified build paths. For Ethereum apps-only work, use the matching experimental kernel already installed, and verify ABI and rollback before flashing apps. Welcome builds must preserve the USB workaround alongside the console overlay. The current stock-console image does not contain Ethereum or Welcome. Requalify integrated configurations before claiming success.
+
+Build integration update: main now applies the guarded USB baseline in both Welcome and Ethereum build scripts; Ethereum packages the kernel/loader from its patched signer worktree. CI triggers include the patch. Target compilation and physical integration remain unverified; verify generated hashes and ABI before flashing. This supersedes earlier statements that build integration is pending.
