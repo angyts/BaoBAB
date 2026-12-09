@@ -12,6 +12,8 @@ mod gpio_spi;
 mod screen;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod entropy;
+#[cfg(feature = "debug-tools")]
+mod crypto_test;
 
 #[cfg(target_os = "xous")]
 fn main() -> ! {
@@ -73,6 +75,14 @@ fn main() -> ! {
                 if entropy::probe(&names, &mut trng_cid) { 21 } else { 0 }
             } else if scalar.id == 6 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 if entropy::benchmark(&names, &mut trng_cid, &timer) { 22 } else { 23 }
+            } else if scalar.id == 7 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                let start = timer.elapsed_ms();
+                let hash = crypto_test::keccak_test();
+                log::info!("Crypto Keccak vector pass={} elapsed_ms={}", hash, timer.elapsed_ms().saturating_sub(start));
+                let start = timer.elapsed_ms();
+                let curve = crypto_test::curve_test();
+                log::info!("Crypto curve address and signature roundtrip pass={} elapsed_ms={}", curve, timer.elapsed_ms().saturating_sub(start));
+                if hash && curve { 24 } else { 25 }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
