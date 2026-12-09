@@ -38,6 +38,8 @@ Owner explicitly requests global build-time debug controls now. Implement next s
 
 ## 3. Button matrix — first peripheral
 
+Dec 9 owner UAT: debug profile eth ping passed; raw matrix diagnostic after 6c9b8bd worked except bottom-right, previously intermittent. Exclude bottom-right from navigation/approval; any unexpected or ambiguous input cancels pending approval. Exact fault cause unknown. No-debug profile not physically tested. Current raw scanner is owned by Ethereum through mediated HAL; do not instantiate a second scanner. Debounced approval remains unimplemented.
+
 Reuse canonical scanner and previous resident input implementation. Read docs/design and AGENTS pin rules: PB5/PB1 rows, PC12/PC9/PC7/PC1/PB14 columns, 1 ms settle, 20 ms debounce. Confirm exact source and HAL access. One scanner only; no duplicate console/driver ownership. Start with explicit debug read-only command, no boot hardware tests. Verify raw neutral, all nine actions, press/release, held key, ambiguous multi-key rejection, stale events, queue overflow and cancellation. Preserve physical confirmation separate from host commands. Later implement trusted approval event bound to pending request, fresh press after display completion, neutral before arming, reject on ambiguity/reset/timeout. No auto-approval.
 
 ## 4. E-paper — second peripheral
