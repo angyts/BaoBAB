@@ -7,6 +7,10 @@ publish = false
 # Standalone target package, like the existing device applications.
 [workspace]
 
+[features]
+default = ["debug-tools"]
+debug-tools = []
+
 [target.'cfg(target_os = "xous")'.dependencies]
 # Compatible version range, not an exact pin. Keep the kernel/API revision
 # matched rather than upgrading during the hackathon.
