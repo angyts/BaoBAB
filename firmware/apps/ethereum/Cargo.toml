@@ -9,11 +9,14 @@ publish = false
 
 [features]
 default = ["debug-tools"]
-debug-tools = ["dep:sha2", "dep:sha3", "dep:k256"]
+debug-tools = ["dep:sha2"]
 
 [dependencies]
-sha3 = { version = "=0.10.8", default-features = false, optional = true }
-k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"], optional = true }
+bip39 = { version = "=2.2.0", default-features = false, features = ["zeroize"] }
+bip32 = { version = "=0.5.3", default-features = false, features = ["secp256k1", "alloc"] }
+zeroize = { version = "=1.8.1", default-features = false }
+sha3 = { version = "=0.10.8", default-features = false }
+k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 
 [target.'cfg(target_os = "xous")'.dependencies]
 # Match the candidate Xous source/API generation; regenerate the lockfile before building.
