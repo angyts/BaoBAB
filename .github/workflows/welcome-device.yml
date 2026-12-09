@@ -10,6 +10,7 @@ on:
       - "firmware/services/**"
       - "firmware/api/**"
       - "firmware/patches/xous-console-overlay/**"
+      - "firmware/patches/xous-usb-baseline/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   pull_request:
@@ -20,6 +21,7 @@ on:
       - "firmware/services/**"
       - "firmware/api/**"
       - "firmware/patches/xous-console-overlay/**"
+      - "firmware/patches/xous-usb-baseline/**"
       - "Cargo.toml"
       - ".github/workflows/welcome-device.yml"
   workflow_dispatch:
