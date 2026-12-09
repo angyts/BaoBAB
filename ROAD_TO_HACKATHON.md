@@ -2,6 +2,12 @@
 
 Checkpoint: 9 December 2026, 01:27 Singapore time. Submission target: 15 December 2026. This is the immediate execution plan, superseding the paused Welcome migration for the hackathon only. Read AGENTS.md, docs/SECURITY.md, docs/ENGINEERING_GUIDELINES.md and HANDOFF.md. Preserve their safety rules and historical evidence. No production wallet claims, real keys or funds.
 
+## Deadline amendment — 9 December
+
+Owner must submit by the night of December 12 (Singapore time), ahead of travel. Dec 9 debug/buttons/display; Dec 10 TRNG and crypto; Dec 11 native ETH signing and physical approval; Dec 12 final UAT, video and submission. Defer persistence and mnemonic if necessary. Time-box debug work to 30 minutes.
+
+Reuse candidates to inspect before implementing crypto: https://github.com/ethereum/ethereum-app (Xous DC34 signer, QR transport; upstream warns not human-audited), https://ethglobal.com/showcase/railbao-1gz22 (Dabao Xous Ethereum signer with WebHID). Check exact source, licence, dependencies, target compatibility, footprint and security assumptions before copying. Prefer existing Xous entropy and keystore APIs, reviewed crypto libraries, and portable transaction parsing. Do not replace working USB/IPC or upgrade kernel just to reuse an app. Preserve attribution and hackathon originality. No irreversible counter or provisioning changes.
+
 ## 0. What actually works tonight
 
 Owner physical UAT after 4bfdda6:
