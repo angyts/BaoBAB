@@ -30,13 +30,13 @@ pub const BUTTONS: [Button; 9] = [
     Button::LowerRight,
 ];
 
-/// Return whether the matrix sample is ambiguous or contains an absent key.
+/// Return whether the matrix sample is ambiguous or contains an out-of-range key.
 ///
 /// The row/column ghost-detection algorithm is unchanged from the driver.
 pub fn ambiguous(raw: u16) -> bool {
     let r1 = raw & 0x1f;
     let r2 = (raw >> 5) & 0x1f;
-    r2 & 0x10 != 0 || (r1 & r2).count_ones() >= 2
+    raw & !0x1ff != 0 || (r1 & r2).count_ones() >= 2
 }
 
 /// Portable debounce state machine; timing and behavior match the matrix driver.
