@@ -30,3 +30,5 @@ Read [engineering guidelines](docs/ENGINEERING_GUIDELINES.md), [lessons learned]
 
 ## Required Xous USB baseline (2026-12-09)
 - Pin Xous to ce9a96e16c18aaff69a3a17635c177c3e4026df6 with USB driver restored from its first parent, as documented in [USB CDC regression](docs/research/USB_CDC_REGRESSION_2026-12-09.md). Do not flash unmodified kernels or silently change this baseline. Preserve the tested local artifacts. Build integration and full transport qualification remain pending; the workaround is development-only.
+
+Build integration update: main now applies the guarded USB baseline in both Welcome and Ethereum build scripts; Ethereum packages the kernel/loader from its patched signer worktree. CI triggers include the patch. Target compilation and physical integration remain unverified; verify generated hashes and ABI before flashing. This supersedes earlier statements that build integration is pending.
