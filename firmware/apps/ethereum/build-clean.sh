@@ -2,9 +2,9 @@
 set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$APP_DIR/../../.." && pwd)"
-XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-clean}"
+XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-ce9a96e}"
 TARGET=riscv32imac-unknown-xous-elf
-EXPECTED=bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9
+EXPECTED=ce9a96e16c18aaff69a3a17635c177c3e4026df6
 DEBUG_TOOLS="${BAOBAB_DEBUG_TOOLS:-1}"
 case "$DEBUG_TOOLS" in
   1) FEATURES=(--features debug-tools); OUT="$APP_DIR/target/signer-candidate";;
@@ -24,7 +24,7 @@ test -f "$RELEASE/xous.uf2"
 test -f "$RELEASE/loader.uf2"
 STAGE="$(mktemp -d "$OUT/.stage.XXXXXX")"
 # Build stock console in a separate pinned checkout; preserve the diagnostic overlay.
-STOCK_DIR="${BAOBAB_STOCK_XOUS_DIR:-$ROOT/../xous-core-signer-stock}"
+STOCK_DIR="${BAOBAB_STOCK_XOUS_DIR:-$ROOT/../xous-core-signer-ce9a96e}"
 if [[ ! -e "$STOCK_DIR" ]]; then
     git -C "$XOUS_CORE_DIR" worktree add --detach "$STOCK_DIR" "$EXPECTED"
 fi
