@@ -45,8 +45,6 @@ rm -f "$CANDIDATE_DIR/apps.uf2" \
 printf 'Build started for BaoBAB %s; no flashable apps.uf2 until successful completion.\\n' \
     "$(git -C "$ROOT" rev-parse HEAD)" > "$CANDIDATE_DIR/BUILD-INCOMPLETE.txt"
 
-python3 "$ROOT/firmware/patches/xous-usb-baseline/apply.py" "$XOUS_CORE_DIR"
-
 OVERLAY_SCRIPT="$ROOT/firmware/patches/xous-console-overlay/apply.py"
 if [[ ! -f "$OVERLAY_SCRIPT" ]]; then
     echo "Missing source-controlled console overlay: $OVERLAY_SCRIPT" >&2
