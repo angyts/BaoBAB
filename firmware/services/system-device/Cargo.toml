@@ -7,16 +7,16 @@ publish = false
 [dependencies]
 baobab-system-api = { path = "../../api/system" }
 baobab-system-core = { path = "../system" }
-xous = "0.9.70"
-xous-names = { package = "xous-api-names", version = "0.9.71" }
-log-server = { package = "xous-api-log", version = "0.1.69" }
+xous = "0.9.71"
+xous-names = { package = "xous-api-names", version = "0.9.73" }
+log-server = { package = "xous-api-log", version = "0.1.71" }
 log = "0.4.14"
-bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
-ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
+bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["std"] }
+ticktimer = { package = "xous-api-ticktimer", version = "0.9.72" }
 
 [patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
-rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6"
 
 # These are independent Xous application packages, outside the Xous workspace.
 # Mirror the pinned Xous release profile explicitly; workspace profiles do not
