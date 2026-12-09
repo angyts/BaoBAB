@@ -9,11 +9,12 @@ publish = false
 
 [features]
 default = ["debug-tools"]
-debug-tools = []
+debug-tools = ["dep:sha2"]
 
 [target.'cfg(target_os = "xous")'.dependencies]
 # Compatible version range, not an exact pin. Keep the kernel/API revision
 # matched rather than upgrading during the hackathon.
+sha2 = { version = "=0.10.9", default-features = false, optional = true }
 blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["bao1x", "board-baosec"] }
 bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
 baobab-system-core = { path = "../../services/system" }
