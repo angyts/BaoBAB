@@ -35,4 +35,7 @@ if target.read_bytes() not in (original, expected):
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line != " M " + path for line in dirty):
     raise SystemExit("Unexpected tracked changes in signer worktree")
-target.write_bytes(expected)
+mode = sys.argv[2] if len(sys.argv) > 2 else "1"
+if mode not in ("0", "1"):
+    raise SystemExit("Invalid debug profile")
+target.write_bytes(expected if mode == "1" else original)
