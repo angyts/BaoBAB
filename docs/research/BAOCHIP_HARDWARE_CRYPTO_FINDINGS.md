@@ -107,3 +107,22 @@ Third-party [Renode model](https://github.com/nahualito/bao1x-renode) describes 
 
 ### Status
 No firmware changes, builds or physical tests. Exact RTL revision, SDK examples, full PKE datapath, SHA ISA availability, keystore and fix history still outstanding. These findings refine the earlier matrix: CPU AES acceleration is source-confirmed, generic PKE operations source-confirmed, exact Ethereum acceleration remains unqualified.
+
+
+## 16. Owner-approved selectable cryptographic backend specification
+Research/design only; no implementation in this commit. Preserve three independently selectable backends: Software (RustCrypto reference), CpuCrypto (verified RISC-V crypto instructions), Sce (authorized dedicated accelerator). Selection is per algorithm, not a claim that every backend supports every algorithm. A hybrid profile is permitted. Default to existing software for deterministic primitives until alternatives qualify; entropy remains a separate hardware-backed service and security gate.
+
+Illustrative Rust design (not compiled):
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CryptoBackend {
+    Software,
+    CpuCrypto,
+    Sce,
+}
+```
+Use a small typed capability interface for each algorithm, fixed-size buffers where practical, explicit Unsupported/Unavailable/Timeout/HardwareFault errors. Prefer existing RustCrypto traits where compatible; avoid inventing cryptographic algorithms. No raw MMIO in ordinary apps. SCE requires authorized exclusive ownership, serialized operations, bounded waits, context isolation and cleanup. CPU backend requires verified ISA and target feature selection. No silent fallback after hardware failure; any permitted fallback must be explicit policy and observable in non-secret diagnostics. Production selection is trusted build/config policy, not host-controlled or mutable during transaction review. Do not expose arbitrary hash signing or private-key operations via diagnostic IPC.
+
+Proposed future diagnostic syntax (not implemented): eth crypto test software; eth crypto test cpu; eth crypto test sce; eth crypto test all; eth crypto bench all; eth crypto capabilities. Use only public fixtures, report requested and actual backend per algorithm, unsupported separately from pass/fail, never report a software fallback as hardware success. Compare full digest, deterministic signature r/s/recovery parity, public key and address against independent KAT and software reference. Test empty/multi-block/boundary inputs, invalid inputs, concurrent requests, timeout and cleanup. Benchmark cold/warm latency, median/p95/max, RRAM delta, stack/SRAM, IPC/DMA cost and measured energy. Keep identical compiler settings and payloads; report exact revisions and feature flags. Separate build profiles for footprint attribution, optional multi-backend diagnostic build for differential tests. No secret logging or runtime backend changes during pending approval. Backend mismatch blocks qualification; do not vote between implementations.
+
+Initial capability policy: Software supports existing SHA2/Keccak/k256; CPU AES source-confirmed but not physically qualified here, SHA2 ISA support pending, Keccak/secp256k1 CPU-specific backend unverified; SCE SHA2 boot driver confirmed but app access pending, Keccak/HMAC/PKE exact compatibility pending. Unsupported is not failure of a supported operation. No additional process for MVP; if no existing authorized SCE service is suitable, defer SCE integration rather than violate ownership. Before Dec 12 prioritize software baseline, entropy and approval gates; implement alternative backends in small separately qualified steps after migration. This section supersedes any earlier implication that one backend must be permanently selected.
