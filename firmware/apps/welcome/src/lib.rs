@@ -17,6 +17,7 @@ pub mod diagnostics;
 pub mod silicon_smoke;
 pub mod system_info;
 pub mod system_info_view;
+pub use baobab_system_core::text::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
 pub mod menu;
 
 /// Single-contact press/release recognizer for ordinary navigation.
