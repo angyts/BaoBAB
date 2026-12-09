@@ -92,7 +92,8 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
         let raw = matrix.scan_raw(timer);
         let now = timer.elapsed_ms();
         if raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw) {
-            return 0;
+            log::warn!("Menu invalid raw={:03x}", raw);
+            return 14;
         }
         if let Some(stable) = debounce.update(raw, now) {
             if stable == 0 {
@@ -108,15 +109,20 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
                             pressed = 0;
                             continue;
                         }
-                        _ => return 0,
+                        _ => { log::warn!("Menu unsupported key={:03x}", pressed); return 15; },
                     }
                 }
                 armed = true;
                 pressed = 0;
-            } else if armed && pressed == 0 {
+            } else if !armed {
+                // A key held during display refresh is not a fresh gesture.
+                // Wait for debounced neutral before accepting any press.
+                continue;
+            } else if pressed == 0 {
                 pressed = stable;
             } else {
-                return 0;
+                log::warn!("Menu changed key before release: {:03x}", stable);
+                return 16;
             }
         }
         if timer.sleep_ms(10).is_err() { return 0; }
