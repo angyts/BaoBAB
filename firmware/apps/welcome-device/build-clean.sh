@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP_DIR="$ROOT/firmware/apps/welcome-device"
-XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-clean}"
-EXPECTED_XOUS_REV="bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-ce9a96e}"
+EXPECTED_XOUS_REV="ce9a96e16c18aaff69a3a17635c177c3e4026df6"
 TARGET="riscv32imac-unknown-xous-elf"
 XOUS_RELEASE_DIR="$XOUS_CORE_DIR/target/$TARGET/release"
 ELF="$APP_DIR/target/$TARGET/release/baobab-welcome-device"
