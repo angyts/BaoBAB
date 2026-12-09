@@ -8,7 +8,6 @@ mod button_matrix;
 // The canonical GPIO adapter still uses the historical crate name.
 // Alias the shared core, not the Welcome application.
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-extern crate baobab_system_core as baobab_welcome;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 #[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
