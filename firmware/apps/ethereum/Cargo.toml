@@ -14,6 +14,8 @@ debug-tools = []
 [target.'cfg(target_os = "xous")'.dependencies]
 # Compatible version range, not an exact pin. Keep the kernel/API revision
 # matched rather than upgrading during the hackathon.
+bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
+baobab-system-core = { path = "../../services/system" }
 xous = "0.9.70"
 xous-names = { package = "xous-api-names", version = "0.9.71" }
 ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
