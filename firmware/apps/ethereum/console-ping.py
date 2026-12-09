@@ -47,7 +47,7 @@ target = root / path
 if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
-if any(line != " M " + path for line in dirty):
+if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
     raise SystemExit("Unexpected tracked changes in signer worktree")
 mode = sys.argv[2] if len(sys.argv) > 2 else "1"
 if mode not in ("0", "1"):
