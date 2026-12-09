@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-EXPECTED_REV = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+EXPECTED_REV = "ce9a96e16c18aaff69a3a17635c177c3e4026df6"
 MARKER = "// BAOBAB_CONSOLE_OVERLAY_V1"
 
 HERE = Path(__file__).resolve().parent
@@ -93,7 +93,7 @@ def verify_overlay():
     manifest = MANIFEST.read_text()
     if 'debug-boot = []' not in manifest:
         raise SystemExit("Console debug-boot feature is missing.")
-    if 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]' not in manifest:
+    if 'default = ["extra-cmds", "bio-math-test", "bio-wheel-test", "debug-boot"]' not in manifest:
         raise SystemExit("Console debug-boot feature is not enabled for development builds.")
     for source, target in OVERLAY_FILES:
         expected = (HERE / source).read_bytes()
@@ -116,8 +116,8 @@ def apply_overlay():
         verify_status(allow_missing_protocol=True)
 
         manifest = MANIFEST.read_text()
-        old_default = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
-        new_default = 'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]'
+        old_default = 'default = []'
+        new_default = 'default = ["extra-cmds", "bio-math-test", "bio-wheel-test", "debug-boot"]'
         if old_default in manifest:
             MANIFEST.write_text(manifest.replace(old_default, new_default, 1))
 
@@ -248,15 +248,15 @@ def apply_overlay():
         1,
     )
     main = main.replace(
-        "        usb.serial_console_input_injection();",
-        "        usb.serial_console_input_injection();\n"
-        '        log::info!("[BAOBAB_CONSOLE_BOOT 05] USB serial input injection active");',
+        "    usb.serial_console_input_injection();",
+        "    usb.serial_console_input_injection();\n"
+        '    log::info!("[BAOBAB_CONSOLE_BOOT 05] USB serial input injection active");',
         1,
     )
     main = main.replace(
-        "    // idle the main thread, all children are spawned",
+        "    // This idiom creates a dummy server that blocks. This effectively parks the parent",
         '    log::info!("[BAOBAB_CONSOLE_BOOT 06] console ready");\n'
-        "    // idle the main thread, all children are spawned",
+        "    // This idiom creates a dummy server that blocks. This effectively parks the parent",
         1,
     )
     main = main.replace(
@@ -270,12 +270,12 @@ def apply_overlay():
     MAIN.write_text(main)
 
     manifest = MANIFEST.read_text()
-    default_line = 'default = ["usb", "bio-math-test", "bio-wheel-test"]'
+    default_line = 'default = []'
     if default_line not in manifest:
         raise SystemExit("Pinned console Cargo.toml feature table differs from expected upstream source.")
     manifest = manifest.replace(
         default_line,
-        'default = ["usb", "bio-math-test", "bio-wheel-test", "debug-boot"]\ndebug-boot = []',
+        'default = ["extra-cmds", "bio-math-test", "bio-wheel-test", "debug-boot"]\ndebug-boot = []',
         1,
     )
     MANIFEST.write_text(manifest)
@@ -286,5 +286,5 @@ def apply_overlay():
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: apply.py /path/to/xous-core-clean")
+        raise SystemExit("usage: apply.py /path/to/xous-core-ce9a96e")
     apply_overlay()
