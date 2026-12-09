@@ -2,7 +2,7 @@
 use baobab_system_core::{display::{Color, Framebuffer, FRAME_BYTES}, display_service::DisplayService, softspi::SoftSpiTransport};
 use crate::gpio_spi::GpioSpiIo;
 
-use baobab_welcome::system_info_view::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
+use baobab_system_core::text::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
 use blitstr2::fonts;
 
 // Same glyph adapter as the physically tested Welcome UI.
