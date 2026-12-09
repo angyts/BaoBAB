@@ -1,9 +1,19 @@
-//! Ethereum IPC probe. No signing or peripheral ownership yet.
+//! Ethereum IPC and hardware diagnostics. No signing yet.
 // Conditional compilation: only include this entry point on Xous, like C #ifdef.
 // The other main below is for host builds. The ! return type means never returns.
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
+
+// The canonical GPIO adapter still uses the historical crate name.
+// Alias the shared core, not the Welcome application.
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+extern crate baobab_system_core as baobab_welcome;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[path = "../../../drivers/display/gpio_spi.rs"]
+mod gpio_spi;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+mod screen;
 
 #[cfg(target_os = "xous")]
 fn main() -> ! {
@@ -28,6 +38,8 @@ fn main() -> ! {
     let mut matrix: Option<button_matrix::ButtonMatrix> = None;
     #[cfg(feature = "debug-tools")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
+    #[cfg(feature = "debug-tools")]
+    let mut display = None;
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
@@ -49,6 +61,9 @@ fn main() -> ! {
                 // Explicit diagnostic only: initialize once, no boot-time scan.
                 let raw = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new).scan_raw(&timer);
                 0x1000 | raw as usize
+            } else if scalar.id == 2 && scalar.arg1 == 0 && scalar.arg2 == 0
+                && scalar.arg3 == 0 && scalar.arg4 == 0 {
+                if screen::show(&mut display) { 2 } else { 0 }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
