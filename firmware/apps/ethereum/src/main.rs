@@ -5,9 +5,6 @@
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 
-// The canonical GPIO adapter still uses the historical crate name.
-// Alias the shared core, not the Welcome application.
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 #[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
@@ -63,6 +60,9 @@ fn main() -> ! {
             } else if scalar.id == 2 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 {
                 if screen::show(&mut display) { 2 } else { 0 }
+            } else if scalar.id == 3 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                menu_test(matrix, &timer, &mut display)
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
@@ -76,4 +76,50 @@ fn main() -> ! {
 #[cfg(not(target_os = "xous"))]
 fn main() {
     println!("BaoBAB Ethereum: host build only");
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+    use button_matrix::{Button, Debouncer};
+    let mut selected = 0;
+    if !screen::render(display, Some(selected)) { return 0; }
+    let start = timer.elapsed_ms();
+    let mut debounce = Debouncer::new();
+    debounce.cancel(start);
+    let mut armed = false;
+    let mut pressed = 0;
+    while timer.elapsed_ms().saturating_sub(start) < 30_000 {
+        let raw = matrix.scan_raw(timer);
+        let now = timer.elapsed_ms();
+        if raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw) {
+            return 0;
+        }
+        if let Some(stable) = debounce.update(raw, now) {
+            if stable == 0 {
+                if armed && pressed != 0 {
+                    match pressed {
+                        x if x == Button::Select as u16 => return 10 + selected,
+                        x if x == Button::UpperRight as u16 => return 12,
+                        x if x == Button::Up as u16 || x == Button::Down as u16 => {
+                            selected ^= 1;
+                            if !screen::render(display, Some(selected)) { return 0; }
+                            debounce.cancel(timer.elapsed_ms());
+                            armed = false;
+                            pressed = 0;
+                            continue;
+                        }
+                        _ => return 0,
+                    }
+                }
+                armed = true;
+                pressed = 0;
+            } else if armed && pressed == 0 {
+                pressed = stable;
+            } else {
+                return 0;
+            }
+        }
+        if timer.sleep_ms(10).is_err() { return 0; }
+    }
+    13
 }
