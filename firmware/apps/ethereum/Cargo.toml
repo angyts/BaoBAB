@@ -16,25 +16,24 @@ sha3 = { version = "=0.10.8", default-features = false, optional = true }
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"], optional = true }
 
 [target.'cfg(target_os = "xous")'.dependencies]
-# Compatible version range, not an exact pin. Keep the kernel/API revision
-# matched rather than upgrading during the hackathon.
+# Match the candidate Xous source/API generation; regenerate the lockfile before building.
 sha2 = { version = "=0.10.9", default-features = false, optional = true }
-blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["bao1x", "board-baosec"] }
-bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9", features = ["std"] }
+blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["bao1x", "board-baosec"] }
+bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["std"] }
 baobab-system-core = { path = "../../services/system" }
-xous = "0.9.70"
-xous-names = { package = "xous-api-names", version = "0.9.71" }
-ticktimer = { package = "xous-api-ticktimer", version = "0.9.70" }
+xous = "0.9.71"
+xous-names = { package = "xous-api-names", version = "0.9.73" }
+ticktimer = { package = "xous-api-ticktimer", version = "0.9.72" }
 # log is the generic facade; xous-api-log installs the Xous backend.
 # Cargo renames log-server to log_server in Rust source.
-log-server = { package = "xous-api-log", version = "0.1.69" }
+log-server = { package = "xous-api-log", version = "0.1.71" }
 log = "0.4.14"
 
 # Offer the pinned Git package instead of crates.io. Cargo must still select
 # a compatible version; Cargo.lock records the actual resolution.
 [patch.crates-io.xous]
 git = "https://github.com/betrusted-io/xous-core"
-rev = "bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9"
+rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6"
 
 # Mirror the pinned Xous release profile.
 [profile.release]
