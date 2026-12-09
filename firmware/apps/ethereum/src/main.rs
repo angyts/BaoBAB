@@ -71,6 +71,8 @@ fn main() -> ! {
                 monitor_buttons(matrix.get_or_insert_with(button_matrix::ButtonMatrix::new), &timer)
             } else if scalar.id == 5 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 if entropy::probe(&names, &mut trng_cid) { 21 } else { 0 }
+            } else if scalar.id == 6 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                if entropy::benchmark(&names, &mut trng_cid, &timer) { 22 } else { 23 }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
