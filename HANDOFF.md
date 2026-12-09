@@ -1,5 +1,9 @@
 # Next engineering session
 
+## Crypto backend research gate — 9 December
+
+Owner requests deferring further crypto implementation until native Baochip/Xous accelerator research is complete. Existing software Keccak/address vectors and ECDSA roundtrip physically passed (1 ms / 106 ms); preserve as regression reference, not final backend selection. Investigate SCE support for exact Ethereum algorithms, native APIs, key wrapping and TRNG conditioning. Pinned Dabao trng/dabao.rs initial seed nested copy loops appear to overwrite each chunk repeatedly; investigate impact and upstream fixes before wallet generation. Benchmark is conditioned service output, not raw entropy. No wallet generation or signing implementation until research reviewed. No counter/provisioning changes.
+
 ## Checkpoint — 9 December: pause signer for Xous upgrade
 
 Owner explicitly requests pausing signer development and upgrading Xous before resuming. Preserve the old pinned revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 and working signer source at 5053d440e0a9d3e0354799864f661461214326d4 as rollback references. Actual local HEAD and Cargo.lock must be recorded separately if different.
