@@ -30,9 +30,11 @@ patch = """        // BaoBAB transport probe: no signing or hardware access.
 """
 previous = source.replace(anchor, patch + anchor).encode()
 patch = patch.replace('if line.trim() == "eth ping" {', 'if matches!(line.trim(), "eth ping" | "eth buttons") {\n                let buttons = line.trim() == "eth buttons";').replace("new_blocking_scalar(0, 0, 0, 0, 0)", "new_blocking_scalar(if buttons { 1 } else { 0 }, 0, 0, 0, 0)").replace('Ok(xous::Result::Scalar1(1)) => "pong".into(),', 'Ok(xous::Result::Scalar1(1)) if !buttons => "pong".into(),\n                    Ok(xous::Result::Scalar1(raw)) if buttons && raw & !0x3ff == 0x1000 => format!("raw={:03x}", raw & 0x3ff),')
+previous_buttons = source.replace(anchor, patch + anchor).encode()
+patch = patch.replace('"eth ping" | "eth buttons"', '"eth ping" | "eth buttons" | "eth screen"').replace('let buttons = line.trim() == "eth buttons";', 'let buttons = line.trim() == "eth buttons";\n                let screen = line.trim() == "eth screen";').replace("if buttons { 1 } else { 0 }", "if screen { 2 } else if buttons { 1 } else { 0 }").replace('Ok(xous::Result::Scalar1(1)) if !buttons', 'Ok(xous::Result::Scalar1(2)) if screen => "display OK".into(),\n                    Ok(xous::Result::Scalar1(1)) if !buttons && !screen')
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line != " M " + path for line in dirty):
