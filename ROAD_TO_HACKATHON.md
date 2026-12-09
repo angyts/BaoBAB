@@ -1,5 +1,21 @@
 # Road to hackathon — BaoBAB Ethereum signer
 
+## Checkpoint — 9 December: pause signer for Xous upgrade
+
+Owner explicitly requests pausing signer development and upgrading Xous before resuming. Preserve the old pinned revision bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9 and working signer source at 5053d440e0a9d3e0354799864f661461214326d4 as rollback references. Actual local HEAD and Cargo.lock must be recorded separately if different.
+
+Physical UAT:
+- Two detached processes, console and Ethereum; ping passed.
+- Nine raw button contacts observed, idle monitor 5000 clean samples before/after display; navigation and partial refresh demonstrated. Earlier phantom 00a and overlapping 018 unresolved; latest menu approval/rejection not qualified.
+- E-paper text rendering passed. Shared renderer in system core.
+- TRNG availability and five benchmark runs passed; 20 distinct fingerprints, 160 KiB sampled. See https://github.com/angyts/baobab-hardware-tests/blob/main/trng/2026-12-09/README.md . Not entropy certification.
+- Owner physical crypto UAT: eth crypto test -> Keccak vector pass=true elapsed_ms=1; curve address and signature roundtrip pass=true elapsed_ms=106; Crypto self-test OK. Public fixtures only; signature roundtrip is not independent signature KAT.
+- Last measured RRAM remaining 452 KiB before k256/sha3 addition; final crypto footprint and SRAM unknown.
+- No wallet generation, persistent secrets, transaction parser, qualified approval or transaction signing yet. No-debug physical UAT pending.
+
+Before upgrade: archive actual working apps.uf2 and matching installed kernel/loader, hashes, build info, lockfile and local HEAD outside target. Candidate loader previously differed; do not assume it matches installed loader. Use separate upgrade branch/worktree, inspect upstream changes and migration requirements, preserve old rollback artifacts. No fuse, boot0/boot1, security counter or provisioning changes. Requalify boot, IPC, buttons, display, TRNG and crypto on new revision before resuming wallet work. Deadline remains night of Dec 12 Singapore time; time-box migration and revert if it threatens demo. Next signer step after upgrade: review entropy conditioning, independent signature vector, then ephemeral wallet generation.
+
+
 Checkpoint: 9 December 2026, 01:27 Singapore time. Submission target: 15 December 2026. This is the immediate execution plan, superseding the paused Welcome migration for the hackathon only. Read AGENTS.md, docs/SECURITY.md, docs/ENGINEERING_GUIDELINES.md and HANDOFF.md. Preserve their safety rules and historical evidence. No production wallet claims, real keys or funds.
 
 ## Deadline amendment — 9 December
