@@ -63,6 +63,8 @@ fn main() -> ! {
             } else if scalar.id == 3 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
                 menu_test(matrix, &timer, &mut display)
+            } else if scalar.id == 4 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                monitor_buttons(matrix.get_or_insert_with(button_matrix::ButtonMatrix::new), &timer)
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
@@ -145,4 +147,49 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
     }
     log::info!("Menu timed out after 30 seconds");
     13
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn monitor_buttons(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer) -> usize {
+    let start = timer.elapsed_ms();
+    let mut last = None;
+    let mut changed = start;
+    let mut samples = 0usize;
+    let mut nonzero = 0usize;
+    let mut invalid = 0usize;
+    let mut transitions = 0usize;
+    let mut longest = 0u64;
+    let mut debounce = button_matrix::Debouncer::new();
+    debounce.cancel(start);
+    log::info!("Monitor start: leave all buttons untouched for 30 seconds");
+    while timer.elapsed_ms().saturating_sub(start) < 30_000 {
+        let raw = matrix.scan_raw(timer);
+        let now = timer.elapsed_ms();
+        samples += 1;
+        if raw != 0 { nonzero += 1; }
+        let bad = raw & !0xff != 0 || raw.count_ones() > 1 || button_matrix::ButtonMatrix::ambiguous(raw);
+        if bad { invalid += 1; }
+        if last != Some(raw) {
+            let duration = now.saturating_sub(changed);
+            if let Some(previous) = last {
+                if previous != 0 { longest = longest.max(duration); }
+                log::info!("Monitor previous={:03x} duration={}ms", previous, duration);
+            }
+            log::info!("Monitor raw={:03x} elapsed={}ms invalid={}", raw, now.saturating_sub(start), bad);
+            last = Some(raw);
+            changed = now;
+            transitions += 1;
+        }
+        // Observe even invalid masks for diagnosis only; never authorize input.
+        if let Some(stable) = debounce.update(raw, now) {
+            log::info!("Monitor debounced={:03x} elapsed={}ms", stable, now.saturating_sub(start));
+        }
+        if let Err(error) = timer.sleep_ms(10) {
+            log::warn!("Monitor timer error: {:?}", error);
+            return 0;
+        }
+    }
+    if last.unwrap_or(0) != 0 { longest = longest.max(timer.elapsed_ms().saturating_sub(changed)); }
+    log::info!("Monitor summary samples={} nonzero={} invalid={} transitions={} longest_nonzero_ms={}", samples, nonzero, invalid, transitions, longest);
+    20
 }
