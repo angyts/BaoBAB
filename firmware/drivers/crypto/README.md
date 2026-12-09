@@ -1,0 +1,4 @@
+# Crypto driver archive
+Source snapshot: https://github.com/angyts/baobab-hardware-tests/tree/d9edecd5df98233ee1b7516d27d51cf4ca4b6105/crypto/2026-12-09 . Original CrossBar notices retained; Apache-2.0 license: https://www.apache.org/licenses/LICENSE-2.0 .
+sce/ contains physically exercised Keccak source and mapped I/O. vendor/ contains original C source and selected compatibility files. Neither is wired into the production build. This is not a standalone crate or complete build tree. The reproducible staging script, qualification fixtures, startup and benchmark harness remain in the pinned test repository. PKE failed during cache workaround (stage 1, status 0x8); do not use for secrets. See docs/research/CRYPTO_BACKEND_BENCHMARK_SPEC.md and HANDOFF.md.
+The exact compiled archive libbaobab_vendor.a is generated on the owner's Mac; not included in this source import. Archive it with provenance in the test repository, not as an automatic production dependency.
