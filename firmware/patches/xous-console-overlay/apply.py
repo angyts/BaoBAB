@@ -107,6 +107,8 @@ def verify_overlay():
 
 
 def apply_overlay():
+    usb_patch = HERE.parent / "xous-usb-baseline/apply.py"
+    subprocess.check_call([sys.executable, str(usb_patch), str(XOUS)])
     revision = git("rev-parse", "HEAD")
     if revision != EXPECTED_REV:
         raise SystemExit(f"Wrong Xous revision {revision}; expected {EXPECTED_REV}")
@@ -154,7 +156,7 @@ def apply_overlay():
         return
 
     status = git("status", "--porcelain", "--untracked-files=all")
-    if status.strip() != 'M libs/bao1x-hal/src/usb/driver.rs':
+    if status.strip() != 'M  libs/bao1x-hal/src/usb/driver.rs':
         raise SystemExit(
             "Refusing to apply the BaoBAB console overlay to a dirty Xous checkout.\n"
             + status
