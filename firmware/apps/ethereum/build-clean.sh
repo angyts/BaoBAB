@@ -87,7 +87,7 @@ PY
 }
 
 (
- cd "$XOUS_CORE_DIR"
+ cd "$STOCK_DIR"
  cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$CONSOLE_ELF" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
  grep -F "PID 1: dabao-console" "$STAGE/inventory.txt"
  grep -F "PID 2: baobab-ethereum" "$STAGE/inventory.txt"
