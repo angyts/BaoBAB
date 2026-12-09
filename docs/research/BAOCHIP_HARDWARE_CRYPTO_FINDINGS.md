@@ -1,0 +1,89 @@
+# Baochip hardware cryptography findings
+2026-12-09 — research only; preliminary source audit, not security qualification. Internal deadline: night of Dec 12 SGT. No firmware changes.
+
+## 1. Executive summary
+Keep the working software Keccak and k256 regression baseline. Native SHA-2 exists but its boot implementation is explicitly machine-mode-only. The migration candidate fixes the old Dabao seed-copy defect. Do not generate wallet secrets until the installed HAL/kernel and entropy policy are reviewed. No real funds, Sepolia only. Do not add a process or raw MMIO for the MVP.
+
+## 2–3. Silicon and Xous availability
+Evidence anchors: [manufacturer guide](https://baochip.github.io/baochip-1x/), [RTL tree](https://github.com/baochip/baochip-1x/tree/main/rtl/modules/crypto_top/rtl), [candidate combohash enum](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/libs/bao1x-api/src/sce/combohash.rs). RTL and SDK/SVD exhaustive review remains outstanding; silicon claims below are leads, not independent physical verification.
+
+| Capability | Evidence | Xous/app status | Decision |
+|---|---|---|---|
+| SHA256/512 | ComboHash enum and boot driver | Boot driver direct MMIO; ordinary app IPC not established | Retain software; investigate adaptation |
+| SHA3 | Enum Sha3=6 and SHA3 constants | No qualified app driver found | Defer |
+| Keccak256 | SHA3 permutation promising; padding control unverified | No reviewed app backend found | Retain sha3 |
+| HMAC256/512 | KeyHash, Pass1, Pass2 enum operations | No qualified app service found | Retain software |
+| AES | RTL aes.sv lead; Xous aes 0.8.4 | bao1x and loader features exist; app ownership unverified | Defer |
+| Modular multiply/inverse | PKE/ALU RTL leads | Reviewed app interface not found | Defer |
+| ECC scalar multiply | PKE and dalek boot implementations | Curve25519 is not secp256k1 | Retain k256 |
+| ECDSA secp256k1 | No exact backend located | No physical demonstration established | Retain k256 |
+| TRNG | Kernel RO driver and ChaCha8 pools | Existing _TRNG manager_ IPC physically exercised | Use existing hardware-backed API after gates |
+| Key wrap/storage | Gen2 keystore and app-keys | Read/write 32-byte client API exists; authorization and storage lifecycle unverified | Defer |
+| DMA/crypto RAM | SCE RTL scedma_pkg.sv, sce.sv, cryptoram_verilate.sv leads | Privileged ownership and cleanup not established | Defer |
+
+No independent physical accelerator benchmarks were verified. Generic ECC, SHA3 or hardware key wrapping does not prove Ethereum compatibility or secure persistent custody.
+
+## 4. Ethereum compatibility
+| Operation | Recommendation |
+|---|---|
+| Keccak256 | Retain software sha3 0.10.8 Keccak256, not Sha3_256 |
+| Public key derivation | Retain k256 0.13.4 secp256k1 |
+| Address | Retain software: uncompressed SEC1 point without prefix, Keccak, final 20 bytes |
+| Deterministic ECDSA | Retain k256 recoverable prehash signing; RFC6979 |
+| Low-s and parity | Retain k256; verify normalized signature and matching recovery parity; reject unrepresentable recovery IDs |
+| Recovery | Retain k256 recover_from_prehash |
+| BIP39 SHA256 checksum | Retain software sha2 |
+| SHA512/HMAC512 | Retain software; hardware adaptation later |
+| PBKDF2-HMAC512 | Retain reviewed software, 2048 rounds per BIP39 |
+| BIP32 | Retain reviewed bip32 implementation with secp256k1 |
+| BIP39 | Retain reviewed bip39 crate; defer mnemonic UI until entropy and approval gates |
+
+A hybrid backend is plausible in principle, but k256 does not gain PKE support by changing the hash crate. Do not implement scalar arithmetic, inversion or nonce generation ourselves. Need exact curve parameters, exceptional point behavior, constant-time guarantees and reviewed backend before adapting PKE.
+
+## 5. Reuse and exact sources
+Candidate revision ce9a96e16c18aaff69a3a17635c177c3e4026df6 is in the current BaoBAB Ethereum manifest. Actual installed images and lockfile not verified.
+- [sha2-bao1x manifest](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/bao1x-boot/sha2-bao1x/Cargo.toml): 0.10.9, digest ^0.10.7, bao1x feature.
+- [core_api.rs](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/bao1x-boot/sha2-bao1x/src/core_api.rs): Sha256VarCore and Sha512VarCore access shared hardware state; comments explicitly restrict safety to single-threaded machine mode. Clone does not establish independent hardware contexts.
+- [sha256.rs](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/bao1x-boot/sha2-bao1x/src/sha256.rs): compress256 writes message RAM, configures endianness and waits for completion without timeout. Debug feature can print input. Never enable for secrets.
+- [workspace manifest](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/Cargo.toml): patches sha2 to betrusted-io/hashes branch sha2-v0.10.8-xous, aes to services/aes, curve25519-dalek and getrandom. Cargo patches apply at workspace root, not transitively to standalone BaoBAB workspace. Current BaoBAB patches xous only. Do not infer acceleration from crate name or version. Inspect patched hash backend and target cfg before adopting.
+- [AES manifest](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/services/aes/Cargo.toml): aes 0.8.4, bao1x, loader-baosec, loader-dabao features.
+- [keystore API](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/libs/keystore-api/src/gen2_api.rs), [client](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/services/keystore/src/lib.rs): app-keys feature, read_app_key/write_app_key. Do not enable until authorization, slot ownership, atomicity, erasure, rollback and actual RRAM mapping are reviewed. Client returning bytes is not a non-exportable signing key.
+
+## 6–7. Entropy and revision comparison
+[Old Dabao source](https://github.com/betrusted-io/xous-core/blob/bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9/services/bao1x-hal-service/src/trng/dabao.rs), [candidate](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/services/bao1x-hal-service/src/trng/dabao.rs), [dev](https://github.com/betrusted-io/xous-core/blob/dev/services/bao1x-hal-service/src/trng/dabao.rs). Old blob e3c0792d0a5a997e86ce472862bfd11253e7d7a1; candidate and retrieved dev blob 8b3f9745147ef188bd0f0af850cde62d6159cd32. Old nested copy loop is defective; candidate/dev use zip and preserve each word. Initial seed diversity was reduced despite kernel whitening; subsequent reseeding uses all words and can mitigate for future outputs, not retroactively protect earlier secrets. Exact entropy cannot be inferred from seed width. Fix commit and issue history not yet identified. Privately discuss remaining concerns with maintainers before public vulnerability claims.
+
+[Candidate kernel rand.rs](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/kernel/src/platform/bao1x/rand.rs): kernel owns RO TRNG, setup_raw_generation(256), eight initial words and 64 warm-up pool updates. Each get_u32 mixes eight raw words into a 256-bit pool, diffuses using ChaCha8 and returns one word. Comments recommend supplementary noise source for user applications. Raw sample count is not entropy bits. HAL setup, startup timing, characterization, health tests and old kernel comparison still need review.
+
+Dabao service uses ChaCha8 seeded from two create_server_id calls; reseeds periodically by XORing new conditioned kernel words into prior seed. RESEED_INTERVAL=128; counter comparison is strictly greater and counts RNG calls, not elapsed time. Scalar IPC count=2 invokes get_u32 twice. Do not rely on consuming a certain number of outputs as a security workaround. No explicit seed zeroization demonstrated in this code.
+
+[Server](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/services/bao1x-hal-service/src/servers/trng.rs): Dabao HealthStats, ErrorStats, ErrorNotification unimplemented; do not invoke in UAT. Baosec external avalanche path differs. No evidence of complete health-test reporting on Dabao. Kernel raw diagnostic syscall is not preferred wallet API.
+[Getrandom](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/imports/getrandom/src/xous.rs): standard wrapper uses same service, scalar for small requests and memory IPC for large ones; inspect panic/error behavior and bulk boundaries before adoption. Existing bounded scalar probe is a useful reference. Manufacturer-preferred supplementary source design remains unresolved. No production wallet qualification.
+
+## 8–9. Performance and security
+Owner-reported physical results: Keccak empty KAT 1 ms; combined address/sign/verify/recover/wrong-message test 106 ms. Not isolated signing time. Conditioned random throughput 47.7 KiB/s, not raw entropy rate. App partition 872.75 KiB, 452 KiB free before crypto addition. Final RRAM, stack, SRAM, IPC/DMA overhead, CPU, energy and hardware initialization cost unknown. Hardware may be slower for short messages. Shared state, concurrent clients, preemption, cancellation, DMA bounds, residual key material and side channels require review. Software constant-time intent does not establish physical side-channel resistance. Do not log entropy, keys, HMAC inputs or intermediate secret values. No raw MMIO, boot/fuse/counter changes.
+
+## 10–11. Architecture and integration gates
+Preserve console and Ethereum processes, exclusive peripheral ownership, trusted e-paper and physical buttons. Host submits typed transaction, device validates Sepolia chain and canonical encoding, displays exact fields, binds one-use approval to immutable transaction, signs internally only after approval. No arbitrary hash signing or blind signing. RAM-only disposable test wallet if entropy gate passed; persistence and mnemonic optional after MVP. If entropy gate cannot be cleared, use public fixed fixtures for demonstration only, never fund them.
+1. Finish migration separately; record actual kernel/HAL/app revision and rollback images.
+2. Re-run existing diagnostics, measure final installed size and stack.
+3. Add independent public signature KAT in separate future commit.
+4. Review entropy with maintainer; verify correct deployed service, failure policy and supplementary source requirement.
+5. Qualify trusted display and approval, then narrowly scoped transaction parsing and signing in small compilable steps.
+6. After deadline, investigate authorized hash service and hardware HMAC, then exact PKE backend. No new implementation in this research commit.
+
+## 12. Tests
+Public Rust example (existing API pattern, not newly compiled):
+```rust
+use sha3::{Digest, Keccak256};
+let digest = Keccak256::digest(b"");
+assert_eq!(&digest[..4], &[0xc5, 0xd2, 0x46, 0x01]);
+// Full 32-byte comparison required in actual KAT.
+```
+Existing crypto_test.rs checks full empty hash, scalar-one address, recoverable signature roundtrip and wrong digest. Add independent RFC6979/secp256k1 fixture from reviewed implementation, exact r/s/parity, high-s rejection, invalid scalar and point tests, independent EIP1559 serialization/recovery. SHA2 NIST vectors including padding boundaries; RFC4231 HMAC; BIP39 official vectors and BIP32 vectors. Compare Keccak and SHA3 distinct empty outputs and multi-block inputs. Sources: https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki ; https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki ; https://www.rfc-editor.org/rfc/rfc4231 ; https://www.rfc-editor.org/rfc/rfc6979 ; https://eips.ethereum.org/EIPS/eip-1559 ; https://github.com/C2SP/wycheproof .
+Benchmark each operation separately, cold and warm, 30 repetitions, batch short hashes to overcome millisecond resolution, report median/p95/max and exact build configuration. Measure identical payloads on software/hardware, include IPC and initialization, compare installed UF2 address usage and ELF sections, stack high-water and peak SRAM. Measure energy with external instrument, not estimated clock cycles. Test concurrent requests and cleanup only in authorized lab service. TRNG smoke tests are not entropy certification; no actual wallet entropy in logs.
+
+## 13. Licensing
+Preserve upstream copyright/SPDX and notices. Kernel rand.rs Apache-2.0. RustCrypto commonly MIT/Apache-2.0; verify exact versions and all transitive dependencies, boot forks, SDK and RTL separately before redistribution. BaoBAB README says project licence not yet selected. No code copied into firmware. Record exact source revisions and modifications.
+
+## 14. Outstanding blockers
+This is an interim audit, not exhaustive requested RTL/SVD/SDK review. Required BaoBAB docs were requested from GitHub; not all full contents were reviewed in this pass. Old and candidate Dabao TRNG source directly compared; latest dev blob compared but immutable dev head and fix commit history not independently established. Need old/candidate HAL RNG and raw characterization, patched sha2 backend, PKE exact secp256k1 support, AES ownership, key-wrap/slot mapping, physical third-party evidence, full license audit and hardware benchmarks. No build, flash, UAT or security certification performed. Prior signer findings referring to absent display are historical: external e-paper now exists, but trusted approval remains unqualified. Deadline favors keeping software primitives and completing security gates rather than porting accelerators.
