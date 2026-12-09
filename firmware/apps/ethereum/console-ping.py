@@ -7,7 +7,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 path = "apps-dabao/dabao-console/src/cmds.rs"
 original = subprocess.check_output(["git", "-C", str(root), "show", "HEAD:" + path])
-assert hashlib.sha1(b"blob " + str(len(original)).encode() + b"\0" + original).hexdigest() == "df42007b80f13cff05dbe48c1b4ca85baf6cd2db"
+assert hashlib.sha1(b"blob " + str(len(original)).encode() + b"\0" + original).hexdigest() == "24de39b6b3f3676f60723a3e2e58539f7e490eec"
 source = original.decode()
 anchor = "        let mut ret = String::new();"
 assert source.count(anchor) == 1
