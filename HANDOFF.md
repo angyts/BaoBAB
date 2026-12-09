@@ -196,3 +196,5 @@ Owner superseded separate-branch requirement: migrate on main. Rollback checkpoi
 
 ## 2026-12-09 USB baseline override (owner decision)
 Use Xous ce9a96e16 with pre-#1021 USB driver only; see [USB regression evidence](docs/research/USB_CDC_REGRESSION_2026-12-09.md). Experimental stock console is currently installed; Ethereum apps must be restored separately with ABI/rollback checks. Keep experimental kernel SHA256 bbc23d670feb021f870a84ece6383be9bc47365fe85f0272942792f127902999. Existing build scripts are not yet integrated with this workaround; do not flash their unmodified kernels. Upstream issue filed by owner; permanent upstream correction and TX integrity qualification pending.
+
+Build integration update: main now applies the guarded USB baseline in both Welcome and Ethereum build scripts; Ethereum packages the kernel/loader from its patched signer worktree. CI triggers include the patch. Target compilation and physical integration remain unverified; verify generated hashes and ABI before flashing. This supersedes earlier statements that build integration is pending.
