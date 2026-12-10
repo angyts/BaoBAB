@@ -27,13 +27,13 @@ use utralib::utra::bio_bdma;
 const BIO_SCK: u8 = 16;
 const BIO_DATA: u8 = 18;
 const BIO_CS: u8 = 19;
-const BIO_PIN_MASK: u32 = (1 << BIO_SCK) | (1 << BIO_DATA) | (1 << BIO_CS);
+const BIO_PIN_MASK: u32 = (1 << BIO_SCK) | (1 << BIO_DATA) | (1 << BIO_CS) | 0x1c;
 const CLOCK_MASK: u32 = 1 << BIO_SCK;
 const DATA_MASK: u32 = 1 << BIO_DATA;
 const CS_MASK: u32 = 1 << BIO_CS;
 const SPI_QUANTUM_HZ: u32 = 1_000_000; // two quanta per bit => 500kHz, matching MicroPython SoftSPI
 const FIFO_TIMEOUT_MS: u64 = 2_000;
-const _: () = assert!(BIO_PIN_MASK == ((1 << 16) | (1 << 18) | (1 << 19)));
+const _: () = assert!(BIO_PIN_MASK == ((1 << 16) | (1 << 18) | (1 << 19) | 0x1c));
 const _: () = assert!(SPI_QUANTUM_HZ / 2 == 500_000);
 const CONTROL_FLUSH: u32 = 2;
 const BIO_UNMAP_MASK: u32 = !BIO_PIN_MASK;
@@ -46,7 +46,14 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "mv x6, x17",
     "mv x7, x17",
     "mv x26, x4",       // constrain all BIO GPIO operations to claimed pins
-    "mv x24, x4",       // configure SCK, DATA and CS as outputs
+    "andi x13, x4, -17",
+    "mv x24, x13",
+    "li x13, 16",
+    "mv x25, x13",
+    "li x13, 8",
+    "mv x22, x13",
+    "li x13, -5",
+    "mv x23, x13",
     "xori x10, x5, -1",
     "mv x23, x10",       // SCK idle low
     "xori x10, x6, -1",
@@ -65,6 +72,16 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "beq x8, x13, 80f",
     "li x13, 5",
     "beq x8, x13, 90f",
+    "li x13, 6",
+    "beq x8, x13, 100f",
+    "li x13, 7",
+    "beq x8, x13, 110f",
+    "li x13, 8",
+    "beq x8, x13, 120f",
+    "li x13, 9",
+    "beq x8, x13, 130f",
+    "li x13, 10",
+    "beq x8, x13, 140f",
     // control 1: release CS and return a completion token
     "mv x22, x7",
     "addi x13, x0, 0xa5",
@@ -78,6 +95,29 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "xori x10, x7, -1",
     "mv x23, x10",       // CS low
     "mv x20, x0",       // CS setup quantum
+    "j 10b",
+    "100:",
+    "li x13, -5",
+    "mv x23, x13",
+    "j 25b",
+    "110:",
+    "li x13, 4",
+    "mv x22, x13",
+    "j 25b",
+    "120:",
+    "li x13, -9",
+    "mv x23, x13",
+    "j 25b",
+    "130:",
+    "li x13, 8",
+    "mv x22, x13",
+    "j 25b",
+    "140:",
+    "mv x13, x21",
+    "andi x13, x13, 16",
+    "snez x13, x13",
+    "ori x13, x13, 0x200",
+    "mv x18, x13",
     "j 10b",
     "70:", // SDA input, retain CS and clock
     "mv x25, x6",
@@ -156,7 +196,6 @@ pub struct BioSpiIo {
     core_initialized: bool,
     core_running: bool,
     pins_mapped: bool,
-    gpio_mode: bool,
     transaction_started_ms: Option<u64>,
 }
 
@@ -347,7 +386,6 @@ impl BioSpiIo {
             core_initialized: true,
             core_running: true,
             pins_mapped: true,
-            gpio_mode: false,
             transaction_started_ms: None,
         })
     }
@@ -469,43 +507,25 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn set_cs(&mut self, high: bool) -> Result<(), TransportError> {
-        if self.gpio_mode {
-            self.iox.set_gpio_pin_value(IoxPort::PC, 3, if high { IoxValue::High } else { IoxValue::Low });
-            Ok(())
-        } else {
-            self.send_control(if high { 1 } else { 0 })
-        }
+        self.send_control(if high { 1 } else { 0 })
     }
 
     fn set_dc(&mut self, data_mode: bool) -> Result<(), TransportError> {
         self.current_dc_data = data_mode;
-        #[cfg(feature = "debug-boot")]
-        log::trace!("[WELCOME-SPI] DC={}", if data_mode { "DATA" } else { "COMMAND" });
-        self.iox.set_gpio_pin_value(
-            IoxPort::PB,
-            2,
-            if data_mode { IoxValue::High } else { IoxValue::Low },
-        );
-        Ok(())
+        self.push_fifo1(if data_mode {7} else {6})?;
+        self.wait_bio_completion()
     }
 
     // SCK and DATA are driven by the BIO core, not by per-edge IOX IPC.
     fn set_sck(&mut self, high: bool) -> Result<(), TransportError> {
-        if self.gpio_mode {
-            self.iox.set_gpio_pin_value(IoxPort::PC, 0, if high { IoxValue::High } else { IoxValue::Low });
-        }
         Ok(())
     }
 
     fn set_data_output(&mut self, high: bool) -> Result<(), TransportError> {
-        if self.gpio_mode {
-            self.iox.set_gpio_pin_value(IoxPort::PC, 2, if high { IoxValue::High } else { IoxValue::Low });
-        }
         Ok(())
     }
 
     fn wait_transfer_complete(&mut self) -> Result<(), TransportError> {
-        if self.gpio_mode { return Err(TransportError::Io); }
         self.flush_transfer()
     }
 
@@ -530,52 +550,23 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn set_reset(&mut self, high: bool) -> Result<(), TransportError> {
-        #[cfg(feature = "debug-boot")]
-        log::debug!("[WELCOME-SPI] RESET={}", if high { "HIGH" } else { "LOW" });
-        self.iox.set_gpio_pin_value(IoxPort::PB, 3, if high { IoxValue::High } else { IoxValue::Low });
-        Ok(())
+        self.push_fifo1(if high {9} else {8})?;
+        self.wait_bio_completion()
     }
 
     fn wait_busy_level(&mut self, high: bool, timeout_us: u64) -> Result<(), TransportError> {
-        self.busy_wait_sequence = self.busy_wait_sequence.saturating_add(1);
-        let sequence = self.busy_wait_sequence;
-        let timeout_ms = timeout_us.saturating_add(999) / 1_000;
         let start = self.ticktimer.elapsed_ms();
-        let initial = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
-        #[cfg(feature = "debug-boot")]
-        log::trace!(
-            "[WELCOME-BUSY {}] wait PB4={} timeout={}ms initial={}",
-            sequence, if high { "HIGH" } else { "LOW" }, timeout_ms, initial
-        );
-        if initial == high {
-            log::trace!("[WELCOME-BIO-BUSY] target={} elapsed_ms=0", if high { "assert" } else { "release" });
-            #[cfg(feature = "debug-boot")]
-            log::trace!("[WELCOME-BUSY {}] satisfied immediately", sequence);
-            return Ok(());
-        }
-        let mut poll_count = 0u8;
+        let timeout_ms = timeout_us.saturating_add(999)/1000;
         loop {
-            let is_high = self.iox.get_gpio_pin_value(IoxPort::PB, 4) == IoxValue::High;
-            if is_high == high {
-                let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
-                log::trace!("[WELCOME-BIO-BUSY] target={} elapsed_ms={}",
-                    if high { "assert" } else { "release" }, elapsed);
-                #[cfg(feature = "debug-boot")]
-                log::trace!("[WELCOME-BUSY {}] reached {} after {}ms", sequence, if high { "HIGH" } else { "LOW" }, elapsed);
-                return Ok(());
+            self.push_fifo1(10)?;
+            while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2)==0 {
+                if self.ticktimer.elapsed_ms().saturating_sub(start)>=timeout_ms { return Err(TransportError::BusyTimeout); }
+                self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
             }
-            // PB4 sampling remains at 1ms cadence, but Ticktimer IPC is only
-            // needed periodically for the deadline. The maximum timeout
-            // overshoot is therefore bounded by seven polling intervals.
-            poll_count = poll_count.wrapping_add(1);
-            if poll_count & 0x07 == 0 {
-                let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
-                if elapsed >= timeout_ms {
-                    #[cfg(feature = "debug-boot")]
-                    log::error!("[WELCOME-BUSY {}] TIMEOUT waiting {}; last PB4={}; elapsed={}ms", sequence, if high { "HIGH" } else { "LOW" }, is_high, elapsed);
-                    return Err(TransportError::BusyTimeout);
-                }
-            }
+            let word=self.rx.csr.r(bio_bdma::SFR_RXF2);
+            if word & !1 != 0x200 { return Err(TransportError::Io); }
+            if (word & 1 != 0)==high { return Ok(()); }
+            if self.ticktimer.elapsed_ms().saturating_sub(start)>=timeout_ms { return Err(TransportError::BusyTimeout); }
             self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
         }
     }
@@ -589,7 +580,6 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn transfer_bytes(&mut self, bytes: &[u8], _half_period_us: u32) -> Result<(), TransportError> {
-        if self.gpio_mode { return Err(TransportError::Io); }
         #[cfg(feature = "debug-boot")]
         log::trace!(
             "[WELCOME-SPI] BIO transfer {} bytes mode={}",
