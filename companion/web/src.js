@@ -1,6 +1,7 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import { contactKey, contact, review, speakReview } from './contacts.js';
 import { networks, parseAddress, getBalance } from './ethereum.js';
 
 createApp({
@@ -12,9 +13,54 @@ createApp({
     const balance = ref('');
     const walletError = ref('');
     const balanceBusy = ref(false);
+    const contacts = ref([]);
+    const contactName = ref('');
+    const contactAddress = ref('');
+    const recipient = ref('');
+    const amount = ref('');
+    const draft = ref(null);
+    const reviewStep = ref(0);
+    const contactError = ref('');
+    const speechStatus = ref('');
+    try {
+      const stored = JSON.parse(localStorage.getItem(contactKey) || '[]');
+      contacts.value = stored.map(c=>contact(c.chainId,c.name,c.address));
+    } catch { contactError.value = 'Saved contacts unavailable or invalid'; }
+    function clearReview() { draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
+    function saveContacts(next) {
+      localStorage.setItem(contactKey,JSON.stringify(next)); contacts.value=next; clearReview();
+    }
+    function addContact() {
+      try {
+        const item=contact(networks[network.value].chainId,contactName.value,contactAddress.value);
+        if (contacts.value.some(c=>c.chainId===item.chainId && c.address.toLowerCase()===item.address.toLowerCase())) throw new Error('Address already saved; remove old contact explicitly first');
+        saveContacts([...contacts.value,item]); contactName.value=''; contactAddress.value=''; contactError.value='';
+      } catch(e) { contactError.value=e.message; }
+    }
+    function removeContact(item) {
+      try { saveContacts(contacts.value.filter(c=>c.chainId!==item.chainId || c.address.toLowerCase()!==item.address.toLowerCase())); contactError.value=''; }
+      catch(e) { contactError.value=e.message; }
+    }
+    function prepareReview() {
+      clearReview(); contactError.value='';
+      try {
+        draft.value=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),amount.value.trim());
+        reviewStep.value=1; replayReview();
+      } catch(e) { contactError.value=e.message; }
+    }
+    function replayReview() {
+      if (!draft.value) return;
+      try { speechStatus.value=speakReview(draft.value)?'Local speech requested':'Local voice unavailable; read the warning below'; }
+      catch { speechStatus.value='Speech unavailable; read the warning below'; }
+    }
+    function confirmReview() {
+      if (!draft.value) return;
+      if (reviewStep.value===1 && !draft.value.name) { reviewStep.value=2; return; }
+      if (reviewStep.value===1 || reviewStep.value===2) reviewStep.value=3;
+    }
     let requestEpoch = 0;
     function invalidateBalance() { requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
-    function changeNetwork() { rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    function changeNetwork() { clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
     function resetRpc() { rpc.value = networks[network.value].rpc; invalidateBalance(); }
     async function refreshBalance() {
       invalidateBalance();
@@ -225,6 +271,7 @@ createApp({
 
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
+      contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
@@ -250,6 +297,29 @@ createApp({
         <button @click="refreshBalance" :disabled="!address||balanceBusy">{{balanceBusy?'Loading…':'Refresh balance'}}</button>
         <p v-if="walletError" role="alert">{{walletError}}</p>
         <p class="muted small">RPC provider receives your public address. Verify receiving address on device. No signing or seed export.</p>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">LOCAL ADDRESS BOOK</p><h2>Contacts</h2>
+        <p class="muted">Contacts are stored in this browser, separately for each network. Verify addresses independently before saving.</p>
+        <form @submit.prevent="addContact"><input v-model="contactName" placeholder="Name" maxlength="48" required><input v-model="contactAddress" placeholder="0x recipient address" required><button>Save contact</button></form>
+        <div v-for="item in contacts.filter(c=>c.chainId===networks[network].chainId)" :key="item.address" style="margin-top:12px">
+          <strong>{{item.name}}</strong><p style="overflow-wrap:anywhere">{{item.address}}</p>
+          <div class="actions"><button class="secondary" @click="recipient=item.address;clearReview()">Use recipient</button><button class="secondary" @click="removeContact(item)">Remove</button></div>
+        </div>
+        <h2>Prepare transfer (preview only)</h2>
+        <label>Recipient <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
+        <label>Amount ETH <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
+        <button @click="prepareReview">Review transfer</button>
+        <p v-if="contactError" role="alert">{{contactError}}</p>
+        <div v-if="draft" style="margin-top:16px">
+          <strong>{{draft.name ? 'Saved contact: '+draft.name : 'WARNING: Unknown recipient'}}</strong>
+          <p>{{draft.speech}}</p><p style="overflow-wrap:anywhere">{{draft.address}}</p>
+          <p class="muted">{{speechStatus}}</p>
+          <button class="secondary" @click="replayReview">Replay audio</button>
+          <p v-if="reviewStep===2">Double-check the entire recipient address. Confirm again only if correct.</p>
+          <div class="actions"><button v-if="reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
+          <p v-if="reviewStep===3">Review complete. Nothing signed or sent. Hardware approval is not implemented yet.</p>
+        </div>
       </section>
       <section v-if="audioState!=='idle'" class="panel audio">
         <p class="eyebrow">CLIENT-SIDE AUDIO TEST</p><h2>Birdsong</h2>
