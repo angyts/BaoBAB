@@ -190,7 +190,6 @@ pub struct BioSpiIo {
     iox: IoxHal,
     ticktimer: Ticktimer,
     current_dc_data: bool,
-    busy_wait_sequence: u32,
     bio_completion_sequence: u32,
     last_normal_refresh_completed_ms: Option<u64>,
     core_initialized: bool,
@@ -369,7 +368,7 @@ impl BioSpiIo {
         #[cfg(feature = "debug-boot")]
         log::debug!("[WELCOME-BOOT BIO 07] FIFO handles mapped and BIO program bootstrapped");
 
-        Ok(Self {
+        let mut owner = Self {
             bio,
             grant,
             core,
@@ -380,14 +379,16 @@ impl BioSpiIo {
             iox,
             ticktimer,
             current_dc_data: false,
-            busy_wait_sequence: 0,
             bio_completion_sequence: 0,
             last_normal_refresh_completed_ms: None,
             core_initialized: true,
             core_running: true,
             pins_mapped: true,
             transaction_started_ms: None,
-        })
+        };
+        // Verify the bootstrap completed before accepting any display request.
+        owner.flush_transfer()?;
+        Ok(owner)
     }
 
     /// Read-only diagnostic snapshot. No pins are reconfigured and no FIFO
@@ -517,11 +518,11 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     // SCK and DATA are driven by the BIO core, not by per-edge IOX IPC.
-    fn set_sck(&mut self, high: bool) -> Result<(), TransportError> {
+    fn set_sck(&mut self, _high: bool) -> Result<(), TransportError> {
         Ok(())
     }
 
-    fn set_data_output(&mut self, high: bool) -> Result<(), TransportError> {
+    fn set_data_output(&mut self, _high: bool) -> Result<(), TransportError> {
         Ok(())
     }
 
