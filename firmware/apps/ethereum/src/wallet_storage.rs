@@ -104,14 +104,14 @@ impl Slots for XousKeystore {
 /// Metadata is intentionally committed last.
 /// Interpret only fully successful reads. A failed read is never interpreted as a blank slot.
 pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
-    let mut all_zero = true;
+    let mut all_erased = true;
     for item in slots {
         match item {
-            Ok(data) => all_zero &= data.iter().all(|b| *b == 0),
+            Ok(data) => all_erased &= data.iter().all(|b| *b == 0xFF),
             Err(_) => return WalletState::StorageUnavailable,
         }
     }
-    if all_zero { return WalletState::Uninitialized; }
+    if all_erased { return WalletState::Uninitialized; }
 
     let (Ok(payload0), Ok(payload1), Ok(meta)) = (&slots[0], &slots[1], &slots[2]) else {
         return WalletState::StorageUnavailable;
@@ -167,10 +167,10 @@ mod tests {
 
     #[test]
     fn blank_only_when_all_assigned_slots_are_confirmed_zero() {
-        assert_eq!(classify(&empty()), WalletState::Uninitialized);
-        let mut partial = empty(); partial[0] = Ok([1;32]);
+        assert_eq!(classify(&[Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]), WalletState::Uninitialized);
+        let mut partial = [Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]; partial[0] = Ok([1;32]);
         assert_eq!(classify(&partial), WalletState::InterruptedProvisioning);
-        let mut denied = empty(); denied[1] = Err(StorageError::AccessDenied);
+        let mut denied = [Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]; denied[1] = Err(StorageError::AccessDenied);
         assert_eq!(classify(&denied), WalletState::StorageUnavailable);
     }
 
