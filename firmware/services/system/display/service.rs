@@ -125,6 +125,15 @@ impl<T: Transport> DisplayService<T> {
             return Err(DisplayServiceError::ScratchTooSmall);
         }
 
+        // A valid, ready controller with an identical frame needs no refresh,
+        // even at the partial-update budget. Changed frames still obey it.
+        if self.controller.state() == ControllerState::Ready
+            && !self.tracker.needs_full_refresh()
+            && self.tracker.prepare_region(frame, scratch).is_none()
+        {
+            return Ok(PresentOutcome::Unchanged);
+        }
+
         if self.tracker.needs_full_refresh()
             || self.controller.partial_updates_since_full() >= budget
         {
