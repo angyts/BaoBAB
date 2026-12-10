@@ -66,9 +66,42 @@ previous_keyboard = source.replace(anchor, patch + anchor).encode()
 patch = patch.replace('"eth keyboard test") {', '"eth keyboard test" | "eth wallet receive" | "eth receive") {')
 patch = patch.replace('"eth keyboard test" => 16, _ => 0', '"eth keyboard test" => 16, "eth wallet receive" | "eth receive" => 17, _ => 0')
 patch = patch.replace('Ok(xous::Result::Scalar1(68)) if storage == 16', 'Ok(xous::Result::Scalar1(70)) if storage == 17 => "Sepolia receive QR displayed".into(),\n                    Ok(xous::Result::Scalar1(71)) if storage == 17 => "Receive unavailable".into(),\n                    Ok(xous::Result::Scalar1(68)) if storage == 16')
+previous_receive = source.replace(anchor, patch + anchor).encode()
+sign_patch = """        if let Some(line) = maybe_cmdline.as_ref() {
+            if let Some(hex) = line.trim().strip_prefix("eth sign ") {
+                if hex.len() != 184 || !hex.as_bytes().iter().all(|b| b.is_ascii_hexdigit()) {
+                    return Ok(Some("ERR invalid transaction request".into()));
+                }
+                let mut wire = [0u8; 96];
+                for i in 0..92 {
+                    wire[i] = match u8::from_str_radix(&hex[i*2..i*2+2],16) {
+                        Ok(b) => b, Err(_) => return Ok(Some("ERR invalid hex".into())),
+                    };
+                }
+                let cid = match self.common_env.xns.request_connection("_BaoBAB Ethereum_") {
+                    Ok(cid) => cid, Err(_) => return Ok(Some("ERR Ethereum unavailable".into())),
+                };
+                let send = |op, a, b, c, d| xous::send_message(cid,xous::Message::new_blocking_scalar(op,a,b,c,d));
+                if !matches!(send(18,0,0,0,0),Ok(xous::Result::Scalar1(72))) {
+                    return Ok(Some("ERR transaction begin".into()));
+                }
+                for (i,chunk) in wire.chunks_exact(12).enumerate() {
+                    let word = |j:usize| u32::from_be_bytes([chunk[j],chunk[j+1],chunk[j+2],chunk[j+3]]) as usize;
+                    if !matches!(send(19,i*12,word(0),word(4),word(8)),Ok(xous::Result::Scalar1(72))) {
+                        return Ok(Some("ERR transaction upload".into()));
+                    }
+                }
+                return Ok(Some(match send(20,0,0,0,0) {
+                    Ok(xous::Result::Scalar1(74)) => "BAOBAB/1 TX_OK".into(),
+                    _ => "BAOBAB/1 TX_FAILED".into(),
+                }));
+            }
+        }
+"""
+patch = sign_patch + patch
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
