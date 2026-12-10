@@ -1,5 +1,7 @@
 # BaoBAB display subsystem handoff — 2026-12-04
 
+> **Current checkpoint — 10 December 2026:** Historical MicroPython handoff below is superseded for current Ethereum development by persistent BIO display with six signals and native readback; two non-secret cleanup runs passed. Do not interpret historical next steps as current implementation status. See [10 December wallet/BIO checkpoint](../research/WALLET_BIO_CHECKPOINT_2026-12-10.md) for evidence, current allocation and next UAT. Historical sections below are retained for provenance where applicable.
+
 ## Resume here
 Hardware experiments are complete for today. Board is running standalone MicroPython, panel received sleep command, final physical image white after dummy-secret secure cleaning. No real seed words used. Do not reflash until local source and firmware backups are checked. Pull BaoBAB main. Earlier report: [qualification](../../component-tests/epaper/QUALIFICATION_2026-12-04.md). Load [baseline](../../component-tests/epaper/micropython/qualification_20261204.py) then [advanced](../../component-tests/epaper/micropython/qualification_advanced_20261204.py) into same REPL namespace. Files reconstructed from tested snippets, not rerun as combined files. No production Rust implementation yet. This handoff supersedes earlier recommendation to disable regional refresh: FC + post-write now works in bounded tests.
 
