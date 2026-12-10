@@ -120,64 +120,124 @@ pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     true
 }
 
+// Recovery input is deliberately separate from destructive confirmation.
+// Ambiguous gestures are discarded, then a fresh release is required.
+fn recovery_gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Option<Button> {
+    loop {
+        let mut debounce = Debouncer::new();
+        debounce.cancel(timer.elapsed_ms());
+        let mut armed = false;
+        let mut pressed = 0;
+        loop {
+            let raw = matrix.scan_raw(timer);
+            if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1
+                || (pressed != 0 && raw != 0 && raw != pressed) {
+                break;
+            }
+            if let Some(stable) = debounce.update(raw, timer.elapsed_ms()) {
+                if stable == 0 {
+                    if armed && pressed != 0 {
+                        if let Some(button) = [Button::UpperLeft, Button::UpperRight, Button::Up, Button::Down, Button::Left, Button::Right]
+                            .into_iter().find(|b| *b as u16 == pressed) { return Some(button); }
+                        break;
+                    }
+                    armed = true;
+                } else if armed { pressed = stable; }
+            }
+            timer.sleep_ms(10).ok()?;
+        }
+        timer.sleep_ms(10).ok()?;
+    }
+}
+
+fn confirm_quit(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+    display: &mut Option<screen::Screen>) -> Option<bool> {
+    if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  UR: resume"]) { return None; }
+    loop {
+        match recovery_gesture(matrix,timer)? {
+            Button::UpperLeft => return Some(true),
+            Button::UpperRight => return Some(false),
+            _ => {}
+        }
+    }
+}
+
 /// Local dictionary selection. No mnemonic material crosses USB.
-/// Up/down select a valid next letter; UL accepts it; UR cancels.
-/// The selected prefix is wiped on every word and on exit.
 pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
-        let mut phrase = Zeroizing::new(String::with_capacity(216));
-        for index in 0..24 {
-            log::info!("[RESTORE] entering word {}/24", index+1);
-            let mut prefix = Zeroizing::new(String::with_capacity(8));
-            let mut selected = 0usize;
-            loop {
-                let mut candidates = [0u8;27];
-                let mut count = 0usize;
-                let mut matches = 0usize;
-                let mut unique = "";
-                for &word in dictionary.iter().filter(|w| w.starts_with(prefix.as_str())) {
-                    matches += 1; unique = word;
-                    let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
-                    if !candidates[..count].contains(&next) {
-                        candidates[count] = next; count += 1;
-                    }
+        let mut indices = Zeroizing::new([0u16;24]);
+        let mut index = 0usize;
+        let mut prefix = Zeroizing::new(String::with_capacity(8));
+        let mut selected = 0usize;
+        use zeroize::Zeroize;
+        loop {
+            if index == 24 {
+                let mut phrase = Zeroizing::new(String::with_capacity(216));
+                for (i, &word) in indices.iter().enumerate() {
+                    if i != 0 { phrase.push(' '); }
+                    phrase.push_str(dictionary[word as usize]);
                 }
-                if count == 0 { return None; }
-                let heading = format!("Restore word {:02}/24", index+1);
-                if matches == 1 {
-                    if !screen::recovery_page(display, &[&heading, unique, "UL: accept UR: cancel"]) { return None; }
-                    if gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? != Button::UpperLeft { return None; }
-                    if index != 0 { phrase.push(' '); }
-                    phrase.push_str(unique);
-                    break;
-                }
-                selected %= count;
-                let next = candidates[selected];
-                let mut shown = Zeroizing::new(String::with_capacity(16));
-                shown.push_str(&prefix);
-                if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
-                if !screen::recovery_page(display, &[&heading, &shown, "Up/Down: letter", "UL: select UR: cancel"]) { return None; }
-                match gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? {
-                    Button::Up => selected = (selected+count-1)%count,
-                    Button::Down => selected = (selected+1)%count,
-                    Button::UpperLeft if next == 0 => {
-                        if index != 0 { phrase.push(' '); }
-                        phrase.push_str(&prefix);
-                        break;
-                    }
-                    Button::UpperLeft => { prefix.push(next as char); selected=0; }
-                    Button::UpperRight => return None,
+                let root = wallet_crypto::restore_entropy(&phrase);
+                drop(phrase);
+                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  Left: edit", "UR: quit"] }
+                    else { ["Checksum incorrect", "Left: edit last word", "UR: quit"] };
+                if !screen::recovery_page(display, &lines) { return None; }
+                match recovery_gesture(matrix,timer)? {
+                    Button::UpperLeft if root.is_ok() => return root.ok(),
+                    Button::Left => { index -= 1; prefix.zeroize(); selected = 0; },
+                    Button::UpperRight => if confirm_quit(matrix,timer,display)? { return None; },
                     _ => {}
                 }
+                continue;
+            }
+            let mut candidates = [0u8;27];
+            let mut count = 0usize;
+            let mut matches = 0usize;
+            let mut unique = 0usize;
+            for (i, &word) in dictionary.iter().enumerate().filter(|(_,w)| w.starts_with(prefix.as_str())) {
+                matches += 1; unique = i;
+                let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
+                if !candidates[..count].contains(&next) { candidates[count] = next; count += 1; }
+            }
+            if count == 0 { return None; }
+            selected %= count;
+            let next = candidates[selected];
+            let heading = format!("Restore word {:02}/24", index+1);
+            let mut shown = Zeroizing::new(String::with_capacity(16));
+            if matches == 1 { shown.push_str(dictionary[unique]); }
+            else {
+                shown.push_str(&prefix);
+                if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
+            }
+            let hint = if matches == 1 { "UL: accept word" } else { "Up/Down: letter UL: OK" };
+            if !screen::recovery_page(display, &[&heading, &shown, hint, "Left: back UR: quit"]) { return None; }
+            match recovery_gesture(matrix,timer)? {
+                Button::Up if matches > 1 => selected = (selected+count-1)%count,
+                Button::Down if matches > 1 => selected = (selected+1)%count,
+                Button::UpperLeft if matches == 1 || next == 0 => {
+                    let chosen = if matches == 1 { unique } else { dictionary.iter().position(|w| *w == prefix.as_str())? };
+                    indices[index] = chosen as u16;
+                    index += 1; prefix.zeroize(); selected = 0;
+                    log::info!("[RESTORE] words accepted={}/24", index);
+                }
+                Button::UpperLeft => { prefix.push(next as char); selected=0; }
+                Button::Left => {
+                    if !prefix.is_empty() {
+                        let last = prefix.len()-1;
+                        // Clear the removed ASCII byte before shortening the string.
+                        prefix.replace_range(last.., " ");
+                        prefix.truncate(last);
+                    } else if index > 0 { index -= 1; indices[index] = 0; }
+                    selected = 0;
+                }
+                Button::UpperRight => if confirm_quit(matrix,timer,display)? { return None; },
+                _ => {}
             }
         }
-        let root = wallet_crypto::restore_entropy(&phrase).map_err(|_| log::warn!("[RESTORE] mnemonic checksum validation failed")).ok()?;
-        if !screen::recovery_page(display, &["Recovery checksum OK", "Restore this wallet?", "UL: yes UR: cancel"]) { return None; }
-        if gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? != Button::UpperLeft { return None; }
-        Some(root)
     })();
+    let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
     if cleaned { result } else { None }
