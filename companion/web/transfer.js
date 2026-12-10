@@ -1,0 +1,36 @@
+// Browser-side EIP-1559 preparation and verification using viem.
+import { createPublicClient, http, parseEther, getAddress, parseTransaction, recoverTransactionAddress, keccak256 } from 'viem';
+export async function prepareTransfer(network, endpoint, sender, draft) {
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) throw new Error('Invalid RPC URL');
+  if (url.username || url.password) throw new Error('RPC credentials unsupported');
+  const client = createPublicClient({ transport: http(url.href, {timeout:15000,retryCount:0}) });
+  if (await client.getChainId() !== network.chainId || draft.chainId !== network.chainId) throw new Error('Chain mismatch');
+  const from=getAddress(sender), to=getAddress(draft.address), value=parseEther(draft.amount);
+  const nonce=await client.getTransactionCount({address:from,blockTag:'pending'});
+  const gas=await client.estimateGas({account:from,to,value,data:'0x'});
+  const fees=await client.estimateFeesPerGas({type:'eip1559'});
+  const tx=Object.freeze({chainId:network.chainId,nonce,gas,to,value,maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
+  if (value<=0n || gas<21000n || tx.maxPriorityFeePerGas>tx.maxFeePerGas || tx.maxFeePerGas<=0n) throw new Error('Invalid transfer');
+  if (await client.getBalance({address:from}) < value+gas*tx.maxFeePerGas) throw new Error('Insufficient balance including maximum fee');
+  return {client,from,tx,wire:encodeWire(tx)};
+}
+export function encodeWire(tx) {
+  const n=(v,size)=>{const b=BigInt(v);if(b<0n || b>=1n<<BigInt(size*8)) throw new Error('Field exceeds device limits');return b.toString(16).padStart(size*2,'0');};
+  return n(tx.chainId,8)+n(tx.nonce,8)+n(tx.maxPriorityFeePerGas,16)+n(tx.maxFeePerGas,16)+n(tx.gas,8)+getAddress(tx.to).slice(2)+n(tx.value,16);
+}
+export async function verifySigned(prepared,raw) {
+  if (!/^0x02[0-9a-fA-F]+$/.test(raw) || raw.length>514 || raw.length%2) throw new Error('Invalid signed envelope');
+  const actual=parseTransaction(raw), expected=prepared.tx;
+  if(actual.type!=='eip1559' || (actual.data??'0x')!=='0x' || (actual.accessList??[]).length) throw new Error('Unexpected transaction type or payload');
+  for(const key of ['chainId','nonce','gas','value','maxFeePerGas','maxPriorityFeePerGas']) if(actual[key]!==expected[key]) throw new Error('Signed field mismatch: '+key);
+  if(getAddress(actual.to)!==expected.to || getAddress(await recoverTransactionAddress({serializedTransaction:raw}))!==prepared.from) throw new Error('Recipient or signer mismatch');
+  return keccak256(raw);
+}
+export async function broadcastTransfer(prepared,raw) {
+  const expectedHash=await verifySigned(prepared,raw);
+  if(await prepared.client.getChainId()!==prepared.tx.chainId) throw new Error('RPC chain changed');
+  const hash=await prepared.client.sendRawTransaction({serializedTransaction:raw});
+  if(hash.toLowerCase()!==expectedHash.toLowerCase()) throw new Error('RPC returned unexpected hash; check transaction status before retrying');
+  return hash;
+}
