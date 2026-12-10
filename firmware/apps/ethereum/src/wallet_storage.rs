@@ -329,3 +329,18 @@ impl XousKeystore {
         Ok(entropy)
     }
 }
+
+/// Logical reset only, not a forensic erase guarantee. Caller must collect
+/// three fresh physical approvals and recheck the record before calling.
+#[cfg(target_os = "xous")]
+pub(crate) fn logical_reset(store: &mut XousKeystore, expected: &[u8;40]) -> Result<(), StorageError> {
+    if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Err(StorageError::QualificationRequired); }
+    if &load_wrapped(store)? != expected { return Err(StorageError::ReadbackMismatch); }
+    // Invalidate commit first; a power cut leaves an interrupted record.
+    for index in [2, 0, 1] {
+        store.write(index, &[0;32])?;
+        if store.read(index)? != [0;32] { return Err(StorageError::ReadbackMismatch); }
+    }
+    if inspect(store) != WalletState::BlankCandidate { return Err(StorageError::ReadbackMismatch); }
+    Ok(())
+}
