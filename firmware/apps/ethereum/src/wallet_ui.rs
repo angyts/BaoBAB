@@ -126,6 +126,7 @@ struct RecoveryInput {
     queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
+    last_event_ms: std::cell::Cell<u64>,
 }
 impl RecoveryInput {
     fn new() -> Self {
@@ -162,7 +163,7 @@ impl RecoveryInput {
             }
             s.store(true,Ordering::Release);
         });
-        Self { queue, stop, worker:Some(worker) }
+        Self { queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
     }
     fn next(&self,timer:&ticktimer::Ticktimer, visible_since:u64, navigation:bool)->Option<Button> {
         use std::sync::atomic::Ordering;
@@ -171,17 +172,18 @@ impl RecoveryInput {
             let event=self.queue.lock().unwrap().pop_front();
             if let Some((button,began))=event {
                 let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if began>visible_since || (navigation && directional) { return Some(button); }
+                if began>visible_since || (navigation && directional) { self.last_event_ms.set(began); return Some(button); }
             } else { timer.sleep_ms(5).ok()?; }
         }
     }
     // Consume only consecutive navigation events. Never cross an action boundary.
     fn coalesce(&self, mut selected:usize, count:usize) -> usize {
         let mut queue=self.queue.lock().unwrap();
-        while let Some(&(button,_))=queue.front() {
+        while let Some(&(button,began))=queue.front() {
             if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
             queue.pop_front();
             selected=keyboard_move(selected,count,button);
+            self.last_event_ms.set(began);
         }
         selected
     }
@@ -340,7 +342,8 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
         }
         let start = timer.elapsed_ms();
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
-        log::info!("[KEYBOARD] event_batches={} present_ms={}", events, timer.elapsed_ms().saturating_sub(start));
+        let finished = timer.elapsed_ms();
+        log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
         match input.next(timer,timer.elapsed_ms(),true) {
             Some(Button::LowerRight) => return true,
             Some(d) => { selected = input.coalesce(keyboard_move(selected,26,d),26); events += 1; },
@@ -354,4 +357,21 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
     let cleaned = screen::wallet_clean(display);
     log::info!("[KEYBOARD] secure cleanup success={} elapsed_ms={}", cleaned, timer.elapsed_ms().saturating_sub(started));
     result && cleaned
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+    #[test]
+    fn every_direction_wraps_and_stays_in_bounds() {
+        for count in 1..=27 {
+            for pos in 0..count {
+                for (a,b) in [(Button::Left,Button::Right),(Button::Right,Button::Left),(Button::Up,Button::Down),(Button::Down,Button::Up)] {
+                    let next=keyboard_move(pos,count,a);
+                    assert!(next<count);
+                    assert_eq!(keyboard_move(next,count,b),pos);
+                }
+            }
+        }
+    }
 }
