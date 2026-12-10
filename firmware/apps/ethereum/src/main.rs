@@ -48,11 +48,13 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
     #[cfg(feature = "debug-tools")]
-    let matrix = wallet_ui::RecoveryInput::new();
+    let mut matrix = None;
     #[cfg(feature = "debug-tools")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
     #[cfg(feature = "debug-tools")]
-    let mut display = screen::init();
+    let mut display = None;
+    #[cfg(feature = "debug-tools")]
+    let mut display_attempted = false;
     #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
     loop {
@@ -64,6 +66,18 @@ fn main() -> ! {
         // A blocking caller waits for a reply; nonblocking scalar callers do not.
         // Only blocking scalar requests are allowed; never reply to a nonblocking message.
         if let xous::Message::BlockingScalar(scalar) = &msg.body {
+            #[cfg(feature = "debug-tools")]
+            if [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                if matches!(scalar.id, 1 | 3 | 4 | 12 | 14 | 15 | 16) && matrix.is_none() {
+                    log::info!("[BIO-BUTTONS] explicit first initialization");
+                    matrix = Some(wallet_ui::RecoveryInput::new());
+                }
+                if matches!(scalar.id, 2 | 3 | 12 | 13 | 14 | 15 | 16) && !display_attempted {
+                    display_attempted = true;
+                    log::info!("[BIO-DISPLAY] explicit first initialization");
+                    display = screen::init();
+                }
+            }
             // console-ping.py patches the separate upstream console: it parses
             // "eth ping", sends opcode 0 with four zero arguments, and prints
             // "pong" when the numeric reply is 1. This process never sees text.
@@ -93,7 +107,7 @@ fn main() -> ! {
                             log::warn!("[WALLET] nonblank or unavailable storage; creation refused");
                             return Some(61);
                         }
-                        let matrix = &matrix;
+                        let matrix = matrix.as_ref().expect("input initialized");
                         let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
                         log::info!("[WALLET] local backup confirmed; saving");
@@ -133,7 +147,7 @@ fn main() -> ! {
                     let expected = wallet_storage::load_wrapped(&mut store).ok()?;
                     // Verify the existing root before offering destructive reset.
                     drop(store.load().ok()?);
-                    let matrix = &matrix;
+                    let matrix = matrix.as_ref().expect("input initialized");
                     if !wallet_ui::confirm_reset(matrix, &timer, &mut display) { return Some(65); }
                     if let Err(e) = wallet_storage::logical_reset(&mut store, &expected) {
                         log::warn!("[WALLET] reset failed: {:?}", e);
@@ -155,7 +169,7 @@ fn main() -> ! {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
                     if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
-                    let matrix = &matrix;
+                    let matrix = matrix.as_ref().expect("input initialized");
                     let root = wallet_ui::restore(matrix, &timer, &mut display)?;
                     let words = wallet_crypto::mnemonic(&root).ok()?;
                     let expected = wallet_crypto::address(&words).ok()?;
@@ -185,7 +199,7 @@ fn main() -> ! {
             }
             #[cfg(feature = "debug-tools")]
             if scalar.id == 16 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let matrix = &matrix;
+                let matrix = matrix.as_ref().expect("input initialized");
                 let ok = wallet_ui::keyboard_test(matrix, &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, if ok { 68 } else { 69 });
                 continue;
@@ -215,16 +229,16 @@ fn main() -> ! {
             else if scalar.id == 1 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 {
                 // Explicit diagnostic only: initialize once, no boot-time scan.
-                let raw = matrix.scan_raw().unwrap_or(0x400);
+                let raw = matrix.as_ref().and_then(|m| m.scan_raw()).unwrap_or(0x400);
                 0x1000 | raw as usize
             } else if scalar.id == 2 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 {
                 if screen::show(&mut display) { 2 } else { 0 }
             } else if scalar.id == 3 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
-                let matrix = &matrix;
+                let matrix = matrix.as_ref().expect("input initialized");
                 menu_test(matrix, &timer, &mut display)
             } else if scalar.id == 4 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
-                monitor_buttons(&matrix, &timer)
+                monitor_buttons(matrix.as_ref().expect("input initialized"), &timer)
             } else if scalar.id == 5 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 if entropy::probe(&names, &mut trng_cid) { 21 } else { 0 }
             } else if scalar.id == 6 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
