@@ -43,7 +43,6 @@ pub trait Slots {
 
 #[cfg(target_os = "xous")]
 pub struct XousKeystore {
-    conn: xous::CID,
     keys: keystore_api::Keystore,
 }
 
@@ -51,15 +50,11 @@ pub struct XousKeystore {
 impl XousKeystore {
     pub fn connect() -> Result<Self, StorageError> {
         let names = xous_names::XousNames::new().map_err(|_| StorageError::ServiceUnavailable)?;
-        let conn = names.request_connection_blocking(keystore_api::SERVER_NAME_KEYS)
-            .map_err(|_| StorageError::ServiceUnavailable)?;
         let keys = keystore_api::Keystore::new_key(&names, DOMAIN);
-        Ok(Self { conn, keys })
+        Ok(Self { keys })
     }
 
     pub fn wrap_entropy(&self, entropy: &[u8; 32]) -> Result<Zeroizing<[u8; 40]>, StorageError> {
-        // Xous Gen-2 AES-KWP pads this 32-byte value to an 8-byte multiple and
-        // adds an 8-byte integrity/wrap overhead. Keep returned bytes zeroizing.
         let mut wrapped = self.keys.wrap_key(entropy).map_err(|_| StorageError::WrapFailed)?;
         if wrapped.len() != 40 { wrapped.zeroize(); return Err(StorageError::InvalidWrappedLength); }
         let mut result = Zeroizing::new([0u8; 40]);
@@ -69,8 +64,8 @@ impl XousKeystore {
     }
 
     pub fn unwrap_entropy(&self, wrapped: &[u8; 40]) -> Result<Zeroizing<[u8; 32]>, StorageError> {
-        // Upstream client returns a Vec that is explicitly documented as not
-        // zeroized on drop. Copy it into a Zeroizing buffer, then wipe the Vec.
+        // Upstream v0.10.2 Keystore unwrap returns a Vec not zeroized on drop.
+        // Copy immediately into a zeroizing owner and wipe the returned Vec.
         let mut plaintext = self.keys.unwrap_key(wrapped, 32).map_err(|_| StorageError::UnwrapFailed)?;
         if plaintext.len() != 32 { plaintext.zeroize(); return Err(StorageError::UnwrapFailed); }
         let mut result = Zeroizing::new([0u8; 32]);
