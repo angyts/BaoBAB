@@ -12,19 +12,19 @@ default = ["debug-tools"]
 debug-tools = []
 
 [dependencies]
+sha2 = { version = "=0.10.9", default-features = false }
 bip39 = { version = "=2.2.0", default-features = false, features = ["zeroize"] }
 bip32 = { version = "=0.5.3", default-features = false, features = ["secp256k1", "alloc"] }
-zeroize = { version = "=1.8.1", default-features = false }
+zeroize = { version = "1.9", default-features = false }
 sha3 = { version = "=0.10.8", default-features = false }
-keystore-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["gen2", "app-keys"] }
-xous-ipc = "0.10.12"
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 
 [target.'cfg(target_os = "xous")'.dependencies]
+keystore-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["gen2", "app-keys"] }
+xous-ipc = "0.10.12"
 # Match the candidate Xous source/API generation; regenerate the lockfile before building.
-sha2 = { version = "=0.10.9", default-features = false, optional = true }
-blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["bao1x", "board-dabao"] }
-bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["std", "board-dabao"] }
+blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["bao1x", "board-baosec"] }
+bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["std"] }
 baobab-system-core = { path = "../../services/system" }
 xous = "0.9.71"
 xous-names = { package = "xous-api-names", version = "0.9.73" }
@@ -34,8 +34,6 @@ ticktimer = { package = "xous-api-ticktimer", version = "0.9.72" }
 log-server = { package = "xous-api-log", version = "0.1.71" }
 log = "0.4.14"
 
-# Shared by record metadata checks and debug diagnostics, without gating wallet security.
-sha2 = { version = "=0.10.9", default-features = false }
 
 # Offer the pinned Git package instead of crates.io. Cargo must still select
 # a compatible version; Cargo.lock records the actual resolution.
