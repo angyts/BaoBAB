@@ -882,3 +882,14 @@ Immediate order:
 ## Final architectural statement
 
 BaoBAB will reuse Baochip/Xous security foundations rather than invent a raw RRAM driver or custom wallet cryptography. It will selectively adapt RailBao's application-slot abstraction and crash-consistent provisioning pattern, but will improve error handling and require at-rest confidentiality before storing a wallet root. The persistent root is 32-byte BIP39 entropy; mnemonic words, BIP39 seed and Ethereum private keys are derived when needed. Xous is upgraded as one coherent, pinned source/API/build baseline. Wallet provisioning remains an ordinary application lifecycle event and never increments OWC or changes boot trust state.
+
+
+## 17. Owner-approved wallet lifecycle and debug reset requirements
+
+- Use genuine Xous TRNG entropy for first-time wallet creation. Persist only the wrapped 32-byte entropy through AppKeyOp, after storage confidentiality qualification.
+- On application open, inspect all assigned slots; load an existing valid wallet rather than generating another. Display the first EIP-55 Ethereum address at m/44'/60'/0'/0/0 for independent backup verification and reboot comparison.
+- Debug fresh-device simulation may use an isolated in-memory slot backend; it must never mask or overwrite a real wallet record or enable signing against the simulated state.
+- A genuine wallet reset, including in debug builds, requires three distinct fresh local physical confirmations, with haptic feedback and spoken warnings of irreversible loss without a backup. Cancel on timeout, ambiguous input, or required feedback failure. No USB-only bypass.
+- Invalidate the commit marker first, then use a qualified erase operation and verify all assigned slots are blank. Do not assume zero or FF writes are secure erase. If erase or trusted voice output is unavailable, destructive reset remains disabled.
+- No automatic replacement on corruption, read failure, or unwrap failure. No OWC, fuse, boot trust or unrelated slot changes.
+- The existing pinned Xous signer baseline is retained; continue wallet implementation directly on main as directed by the owner.
