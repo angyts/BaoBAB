@@ -121,5 +121,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
     let mut frame = Framebuffer::default();
     let mut scratch = [0u8; FRAME_BYTES];
     let mut readback = [0u8; FRAME_BYTES + 1];
-    screen.secure_clean(&mut frame, &mut scratch, &mut readback).is_ok()
+    let result = screen.secure_clean(&mut frame, &mut scratch, &mut readback);
+    log::info!("[WALLET-DISPLAY] secure cleanup result={:?}", result);
+    result.is_ok()
 }
