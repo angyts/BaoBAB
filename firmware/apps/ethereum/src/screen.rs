@@ -180,7 +180,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
          if draw_text(&mut frame,&font,8,16+i as i32*21,line,TextStyle::Monospace,scale)!=line.len() as u16 { return false; }
      }
      frame.fill_rect(8,101,234,1,Color::Black);
-     draw_text(&mut frame,&font,8,105,"UL next / Hold SEL cancel",TextStyle::Monospace,1);
+     draw_text(&mut frame,&font,8,105,"UL prev UR next / SEL hold",TextStyle::Monospace,1);
      service.present_interactive(&frame,&mut scratch).is_ok()
  }
 
@@ -205,7 +205,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
      frame.fill_rect(8,49,234,20,Color::Black);
      frame.fill_rect(9,50,232,18,Color::White);
      if step>0 {frame.fill_rect(9,50,232*step.min(4)/4,18,Color::Black);}
-     let label=["0 / 2 seconds","0.5 / 2 seconds","1 / 2 seconds","1.5 / 2 seconds","2 / 2 seconds"][step.min(4) as usize];
+     let label=["0 / 1 second","0.25 / 1 second","0.5 / 1 second","0.75 / 1 second","1 / 1 second"][step.min(4) as usize];
      draw_text(&mut frame,&font,8,77,label,TextStyle::Monospace,1);
      frame.fill_rect(8,101,234,1,Color::Black);
      draw_text(&mut frame,&font,8,105,"Hold SELECT: cancel",TextStyle::Monospace,1);
