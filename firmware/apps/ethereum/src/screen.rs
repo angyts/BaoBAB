@@ -163,7 +163,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
      let mut scratch=[0u8;FRAME_BYTES];
      let mut max_width=0u32;
      let mut max_height=0u32;
-     for chunk in address.as_bytes().chunks(14) {
+     for chunk in address.as_bytes().chunks(11) {
          let mut width=0u32;
          for &ch in chunk {
              let Some(g)=font.glyph(ch as char,TextStyle::Monospace) else { return false; };
@@ -172,13 +172,42 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
          }
          max_width=max_width.max(width);
      }
-     let scale=if max_width*2<=234 && max_height*2<=27 {2} else {1};
-     if max_width>234 || max_height>27 { return false; }
+     let scale=if max_width*2<=234 && max_height*2<=21 {2} else {1};
+     if max_width>234 || max_height>21 { return false; }
      draw_text(&mut frame,&font,8,2,"Verify recipient",TextStyle::Monospace,1);
-     for (i,chunk) in address.as_bytes().chunks(14).enumerate() {
+     for (i,chunk) in address.as_bytes().chunks(11).enumerate() {
          let Ok(line)=core::str::from_utf8(chunk) else { return false; };
-         if draw_text(&mut frame,&font,8,19+i as i32*27,line,TextStyle::Monospace,scale)!=14 { return false; }
+         if draw_text(&mut frame,&font,8,16+i as i32*21,line,TextStyle::Monospace,scale)!=line.len() as u16 { return false; }
      }
-     draw_text(&mut frame,&font,8,103,"UL next / UR reject",TextStyle::Monospace,1);
+     frame.fill_rect(8,101,234,1,Color::Black);
+     draw_text(&mut frame,&font,8,105,"UL next / UR reject",TextStyle::Monospace,1);
      service.present_interactive(&frame,&mut scratch).is_ok()
+ }
+
+ pub fn signing_page(owner:&mut Option<Screen>,lines:&[&str],footer:&str)->bool {
+     if lines.len()>6 {return false;}
+     let Some(service)=owner.as_mut() else {return false;};
+     let mut frame=Framebuffer::default();
+     let font=BlitstrGlyphs;
+     for (i,line) in lines.iter().enumerate() {
+         if draw_text(&mut frame,&font,8,2+i as i32*16,line,TextStyle::Monospace,1)!=line.chars().count() as u16 {return false;}
+     }
+     frame.fill_rect(8,101,234,1,Color::Black);
+     if draw_text(&mut frame,&font,8,105,footer,TextStyle::Monospace,1)!=footer.chars().count() as u16 {return false;}
+     service.present_interactive(&frame,&mut [0u8;FRAME_BYTES]).is_ok()
+ }
+ pub fn signing_hold(owner:&mut Option<Screen>,step:u32)->bool {
+     let Some(service)=owner.as_mut() else {return false;};
+     let mut frame=Framebuffer::default();
+     let font=BlitstrGlyphs;
+     draw_text(&mut frame,&font,8,4,"Authorize transaction",TextStyle::Monospace,1);
+     draw_text(&mut frame,&font,8,25,"Hold UL + UR",TextStyle::Monospace,1);
+     frame.fill_rect(8,49,234,20,Color::Black);
+     frame.fill_rect(9,50,232,18,Color::White);
+     if step>0 {frame.fill_rect(9,50,232*step.min(4)/4,18,Color::Black);}
+     let label=["0 / 2 seconds","0.5 / 2 seconds","1 / 2 seconds","1.5 / 2 seconds","2 / 2 seconds"][step.min(4) as usize];
+     draw_text(&mut frame,&font,8,77,label,TextStyle::Monospace,1);
+     frame.fill_rect(8,101,234,1,Color::Black);
+     draw_text(&mut frame,&font,8,105,"Hold SELECT: cancel",TextStyle::Monospace,1);
+     service.present_interactive(&frame,&mut [0u8;FRAME_BYTES]).is_ok()
  }
