@@ -137,12 +137,19 @@ impl RecoveryInput {
             let mut armed = false;
             let mut pressed = 0;
             let mut began = 0;
+            let mut scans = 0u32;
+            let mut report = timer.elapsed_ms();
             while !s.load(Ordering::Acquire) {
                 let Some(raw) = matrix.scan(&timer) else {
                     log::error!("[BIO-BUTTONS] scan failed");
                     break;
                 };
                 sample.store(raw as u32,Ordering::Release);
+                scans = scans.saturating_add(1);
+                if timer.elapsed_ms().saturating_sub(report) >= 5000 {
+                    log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
+                    scans = 0; report = timer.elapsed_ms();
+                }
                 let now = timer.elapsed_ms();
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
                     armed=false; pressed=0; debounce.cancel(now);
@@ -219,6 +226,7 @@ fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
 pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
     let input = matrix;
+    log::info!("[WALLET-UI] input session begin");
     input.clear();
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
