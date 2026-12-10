@@ -9,6 +9,9 @@ mod button_matrix;
 #[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[path = "../../../drivers/display/bio_spi.rs"]
+mod bio_spi;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod screen;
 #[cfg(target_os = "xous")]
 mod entropy;
