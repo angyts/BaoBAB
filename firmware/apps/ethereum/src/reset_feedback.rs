@@ -37,3 +37,12 @@ pub fn feedback(stage: ResetStage) -> Result<(), FeedbackError> {
     let haptic = vibrate_warning(stage);
     voice.and(haptic)
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum WalletStage { Start, Generating, RecoveryPage, ConfirmBackup, BackupAccepted, Cleaning, Saving, Success, Failure }
+pub fn wallet_voice(_stage: WalletStage) { /* TODO: fixed public prompts only; never speak recovery words */ }
+pub fn wallet_haptic(_stage: WalletStage) { /* TODO: trusted haptic owner */ }
+pub fn wallet_feedback(stage: WalletStage) {
+    wallet_voice(stage);
+    wallet_haptic(stage);
+}
