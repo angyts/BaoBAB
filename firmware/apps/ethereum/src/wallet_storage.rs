@@ -2,8 +2,8 @@
 //! Application slots are Open/ReadWrite: persist only AES-KWP-wrapped entropy.
 //! This module deliberately exposes inspection and harmless qualification only;
 //! provisioning/reset remain disabled until effective ACL and unwrap isolation pass.
-use core::convert::TryInto;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
+
 
 pub const FIRST_SLOT: usize = 132; // maps to global data slot 516 (relative + APPLICATION base 384)
 pub const SLOT_COUNT: usize = 3;
@@ -43,7 +43,6 @@ pub trait Slots {
 #[cfg(target_os = "xous")]
 pub struct XousKeystore {
     conn: xous::CID,
-    names: xous_names::XousNames,
     keys: keystore_api::Keystore,
 }
 
@@ -54,16 +53,17 @@ impl XousKeystore {
         let conn = names.request_connection_blocking(keystore_api::SERVER_NAME_KEYS)
             .map_err(|_| StorageError::ServiceUnavailable)?;
         let keys = keystore_api::Keystore::new_key(&names, DOMAIN);
-        Ok(Self { conn, names, keys })
+        Ok(Self { conn, keys })
     }
 
     pub fn wrap_entropy(&self, entropy: &[u8; 32]) -> Result<Zeroizing<[u8; 40]>, StorageError> {
         // Xous Gen-2 AES-KWP pads this 32-byte value to an 8-byte multiple and
         // adds an 8-byte integrity/wrap overhead. Keep returned bytes zeroizing.
-        let wrapped = self.keys.wrap_key(entropy).map_err(|_| StorageError::WrapFailed)?;
-        if wrapped.len() != 40 { return Err(StorageError::InvalidWrappedLength); }
+        let mut wrapped = self.keys.wrap_key(entropy).map_err(|_| StorageError::WrapFailed)?;
+        if wrapped.len() != 40 { wrapped.zeroize(); return Err(StorageError::InvalidWrappedLength); }
         let mut result = Zeroizing::new([0u8; 40]);
         result.copy_from_slice(&wrapped);
+        wrapped.zeroize();
         Ok(result)
     }
 
