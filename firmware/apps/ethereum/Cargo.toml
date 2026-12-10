@@ -12,6 +12,7 @@ default = ["debug-tools"]
 debug-tools = []
 
 [dependencies]
+qrcodegen = "=1.8.0"
 sha2 = { version = "=0.10.9", default-features = false }
 bip39 = { version = "=2.2.0", default-features = false, features = ["zeroize"] }
 bip32 = { version = "=0.5.3", default-features = false, features = ["secp256k1", "alloc"] }
