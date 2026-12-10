@@ -581,6 +581,7 @@ mod keyboard_tests {
      let fee=eth(fee);
      let address=wallet_crypto::checksum_address(&tx.to);
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
+     let nonce=format!("Nonce: {}",tx.nonce);
      let mut page=0usize;
      loop {
          if page==2 {
@@ -593,6 +594,7 @@ mod keyboard_tests {
                  lines.push(line);
              }
              lines.push(unit);
+             if page==1 { lines.push(nonce.as_str()); }
              if !screen::signing_page(display,&lines,"Move / Hold SEL cancel") {return false;}
          }
          let visible=timer.elapsed_ms();
