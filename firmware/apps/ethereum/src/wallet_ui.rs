@@ -279,13 +279,15 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     selected = input.coalesce(keyboard_move(selected, count, direction), count);
                 },
                 Button::UpperLeft if matches == 1 || next == 0 => {
+                    input.clear();
                     let chosen = if matches == 1 { unique } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index] = chosen as u16;
                     index += 1; prefix.zeroize(); selected = 0;
                     log::info!("[RESTORE] words accepted={}/24", index);
                 }
-                Button::UpperLeft => { prefix.push(next as char); selected=0; }
+                Button::UpperLeft => { input.clear(); prefix.push(next as char); selected=0; }
                 Button::UpperRight => {
+                    input.clear();
                     if !prefix.is_empty() {
                         let last = prefix.len()-1;
                         // Clear the removed ASCII byte before shortening the string.
