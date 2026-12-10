@@ -46,3 +46,7 @@ pub fn wallet_feedback(stage: WalletStage) {
     wallet_voice(stage);
     wallet_haptic(stage);
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum SigningStage { HoldStarted, Authorized, Success, Failure, Cancelled }
+pub fn signing_haptic(_stage: SigningStage) { /* TODO: nonblocking trusted haptic owner; never grants approval */ }
