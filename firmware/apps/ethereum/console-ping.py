@@ -58,9 +58,13 @@ patch = patch.replace('"eth wallet verify") {', '"eth wallet verify" | "eth wall
 patch = patch.replace('"eth wallet verify" => 13, _ => 0', '"eth wallet verify" => 13, "eth wallet reset" => 14, "eth wallet restore" => 15, _ => 0')
 patch = patch.replace('if storage == 12 => "Wallet storage not blank"', 'if storage == 12 || storage == 15 => "Wallet storage not blank"')
 patch = patch.replace('Ok(xous::Result::Scalar1(62)) if storage >= 12', 'Ok(xous::Result::Scalar1(64)) if storage == 12 => "Existing wallet verified; creation blocked".into(),\n                    Ok(xous::Result::Scalar1(65)) if storage == 14 => "Reset cancelled; wallet preserved".into(),\n                    Ok(xous::Result::Scalar1(66)) if storage == 14 => "Reset complete; storage verified blank".into(),\n                    Ok(xous::Result::Scalar1(67)) if storage == 14 => "Reset failed; check wallet status".into(),\n                    Ok(xous::Result::Scalar1(62)) if storage >= 12')
+previous_reset_restore = source.replace(anchor, patch + anchor).encode()
+patch = patch.replace('"eth wallet restore") {', '"eth wallet restore" | "eth keyboard test") {')
+patch = patch.replace('"eth wallet restore" => 15, _ => 0', '"eth wallet restore" => 15, "eth keyboard test" => 16, _ => 0')
+patch = patch.replace('Ok(xous::Result::Scalar1(64)) if storage == 12', 'Ok(xous::Result::Scalar1(68)) if storage == 16 => "Keyboard test complete".into(),\n                    Ok(xous::Result::Scalar1(69)) if storage == 16 => "Keyboard test failed".into(),\n                    Ok(xous::Result::Scalar1(64)) if storage == 12')
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
