@@ -120,41 +120,77 @@ pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     true
 }
 
-// Recovery input is deliberately separate from destructive confirmation.
-// Ambiguous gestures are discarded, then a fresh release is required.
-fn recovery_gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Option<Button> {
-    loop {
-        let mut debounce = Debouncer::new();
-        debounce.cancel(timer.elapsed_ms());
-        let mut armed = false;
-        let mut pressed = 0;
+// Dedicated CPU input worker, independent of blocking display refresh.
+// Only directional gestures may be buffered across a display update.
+struct RecoveryInput {
+    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+impl RecoveryInput {
+    fn new() -> Self {
+        use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}};
+        let queue = Arc::new(Mutex::new(std::collections::VecDeque::with_capacity(32)));
+        let stop = Arc::new(AtomicBool::new(false));
+        let q = queue.clone(); let s = stop.clone();
+        let worker = std::thread::spawn(move || {
+            let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
+            let matrix = ButtonMatrix::new();
+            let mut debounce = Debouncer::new();
+            debounce.cancel(timer.elapsed_ms());
+            let mut armed = false;
+            let mut pressed = 0;
+            let mut began = 0;
+            while !s.load(Ordering::Acquire) {
+                let raw = matrix.scan_raw(&timer);
+                let now = timer.elapsed_ms();
+                if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
+                    armed=false; pressed=0; debounce.cancel(now);
+                } else if let Some(stable)=debounce.update(raw,now) {
+                    if stable==0 {
+                        if armed && pressed!=0 {
+                            if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
+                                let mut q=q.lock().unwrap();
+                                if q.len()<32 { q.push_back((button,began)); }
+                                else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
+                            }
+                        }
+                        armed=true; pressed=0;
+                    } else if armed { pressed=stable; began=now; }
+                }
+                if timer.sleep_ms(5).is_err() { break; }
+            }
+            s.store(true,Ordering::Release);
+        });
+        Self { queue, stop, worker:Some(worker) }
+    }
+    fn next(&self,timer:&ticktimer::Ticktimer, visible_since:u64, navigation:bool)->Option<Button> {
+        use std::sync::atomic::Ordering;
         loop {
-            let raw = matrix.scan_raw(timer);
-            if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1
-                || (pressed != 0 && raw != 0 && raw != pressed) {
-                break;
-            }
-            if let Some(stable) = debounce.update(raw, timer.elapsed_ms()) {
-                if stable == 0 {
-                    if armed && pressed != 0 {
-                        if let Some(button) = [Button::UpperLeft, Button::UpperRight, Button::LowerRight, Button::Up, Button::Down, Button::Left, Button::Right]
-                            .into_iter().find(|b| *b as u16 == pressed) { return Some(button); }
-                        break;
-                    }
-                    armed = true;
-                } else if armed { pressed = stable; }
-            }
-            timer.sleep_ms(10).ok()?;
+            if self.stop.load(Ordering::Acquire) { return None; }
+            let event=self.queue.lock().unwrap().pop_front();
+            if let Some((button,began))=event {
+                let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
+                if began>visible_since || (navigation && directional) { return Some(button); }
+            } else { timer.sleep_ms(5).ok()?; }
         }
-        timer.sleep_ms(10).ok()?;
+    }
+    fn clear(&self) { self.queue.lock().unwrap().clear(); }
+}
+impl Drop for RecoveryInput {
+    fn drop(&mut self) {
+        self.stop.store(true,std::sync::atomic::Ordering::Release);
+        if let Some(worker)=self.worker.take() { let _=worker.join(); }
     }
 }
 
-fn confirm_quit(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<bool> {
     if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  LR: resume"]) { return None; }
+    let visible = timer.elapsed_ms();
+    input.clear();
     loop {
-        match recovery_gesture(matrix,timer)? {
+        match input.next(timer,visible,false)? {
             Button::UpperLeft => return Some(true),
             Button::LowerRight | Button::UpperRight => return Some(false),
             _ => {}
@@ -165,6 +201,8 @@ fn confirm_quit(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
 /// Local dictionary selection. No mnemonic material crosses USB.
 pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
+    matrix.release();
+    let input = RecoveryInput::new();
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
         let mut indices = Zeroizing::new([0u16;24]);
@@ -184,10 +222,10 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LR: cancel"] }
                     else { ["Checksum incorrect", "UR: edit last word", "LR: cancel"] };
                 if !screen::recovery_page(display, &lines) { return None; }
-                match recovery_gesture(matrix,timer)? {
+                match input.next(timer,timer.elapsed_ms(),false)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
                     Button::UpperRight => { index -= 1; prefix.zeroize(); selected = 0; },
-                    Button::LowerRight => if confirm_quit(matrix,timer,display)? { return None; },
+                    Button::LowerRight => if confirm_quit(&input,timer,display)? { return None; },
                     _ => {}
                 }
                 continue;
@@ -244,11 +282,13 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     } else if index > 0 { index -= 1; indices[index] = 0; }
                     selected = 0;
                 }
-                Button::LowerRight => if confirm_quit(matrix,timer,display)? { return None; },
+                Button::LowerRight => if confirm_quit(&input,timer,display)? { return None; },
                 _ => {}
             }
         }
     })();
+    drop(input);
+    matrix.activate();
     let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
@@ -276,6 +316,9 @@ fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
 }
 
 pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
+    matrix.release();
+    let input = RecoveryInput::new();
+    let result = (|| {
     let mut selected = 0;
     let mut events = 0;
     loop {
@@ -288,10 +331,14 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
         let start = timer.elapsed_ms();
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
         log::info!("[KEYBOARD] events={} present_ms={}", events, timer.elapsed_ms().saturating_sub(start));
-        match recovery_gesture(matrix,timer) {
+        match input.next(timer,timer.elapsed_ms(),true) {
             Some(Button::LowerRight) => return true,
             Some(d) => { selected = keyboard_move(selected,26,d); events += 1; },
             None => return false,
         }
     }
+    })();
+    drop(input);
+    matrix.activate();
+    result
 }
