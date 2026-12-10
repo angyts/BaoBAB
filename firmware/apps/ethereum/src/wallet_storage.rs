@@ -6,7 +6,7 @@ use zeroize::{Zeroize, Zeroizing};
 use sha2::{Digest, Sha256};
 
 
-pub const FIRST_SLOT: usize = 132; // maps to global data slot 516 (relative + APPLICATION base 384)
+pub const FIRST_SLOT: usize = 132; // AppKeyOp-relative index; global data slot 516 after APPLICATION base 384
 pub const SLOT_COUNT: usize = 3;
 pub const DOMAIN: &str = "BaoBAB/Ethereum/WalletRoot/v1";
 pub const MAGIC: &[u8; 8] = b"BAOBETH1";
@@ -166,7 +166,7 @@ mod tests {
     fn empty() -> [Result<Slot, StorageError>; 3] { [Ok([0;32]), Ok([0;32]), Ok([0;32])] }
 
     #[test]
-    fn blank_only_when_all_assigned_slots_are_confirmed_zero() {
+    fn blank_only_when_all_assigned_slots_are_confirmed_erased() {
         assert_eq!(classify(&[Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]), WalletState::Uninitialized);
         let mut partial = [Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]; partial[0] = Ok([1;32]);
         assert_eq!(classify(&partial), WalletState::InterruptedProvisioning);
