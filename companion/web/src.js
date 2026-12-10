@@ -1,10 +1,36 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import { networks, parseAddress, getBalance } from './ethereum.js';
 
 createApp({
   setup() {
     const connected = ref(false);
+    const network = ref('sepolia');
+    const rpc = ref(networks.sepolia.rpc);
+    const address = ref('');
+    const balance = ref('');
+    const walletError = ref('');
+    const balanceBusy = ref(false);
+    let requestEpoch = 0;
+    function invalidateBalance() { requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
+    function changeNetwork() { rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    function resetRpc() { rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    async function refreshBalance() {
+      invalidateBalance();
+      const epoch = requestEpoch;
+      balanceBusy.value = true;
+      try {
+        const value = await getBalance(networks[network.value], rpc.value, address.value);
+        if (epoch === requestEpoch) balance.value = value;
+      } catch (error) {
+        if (epoch === requestEpoch) walletError.value = 'Balance unavailable. Check RPC URL, network and browser CORS support.';
+      } finally { if (epoch === requestEpoch) balanceBusy.value = false; }
+    }
+    async function readAddress() {
+      address.value = ''; invalidateBalance();
+      await sendLine('eth wallet address');
+    }
     const log = ref('');
     const command = ref('');
     const busy = ref(false);
@@ -75,6 +101,8 @@ createApp({
     }
 
     async function handleLine(line) {
+      const found = parseAddress(line);
+      if (found && found !== address.value) { address.value = found; invalidateBalance(); }
       const event = parseCompanionLine(line);
       if (!event) return;
       if (event.type === 'hello') {
@@ -117,6 +145,7 @@ createApp({
       await port.open({ baudRate: 1000000 });
       writer = port.writable.getWriter();
       reader = port.readable.getReader();
+      address.value = ''; invalidateBalance();
       connected.value = true;
       audioState.value = 'idle';
       append('\n[serial] connected\n');
@@ -196,7 +225,8 @@ createApp({
 
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
-      protocolVersion, browserSupported,
+      protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
+      changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
       submit: () => safe(submit), confirmAudio: heard => safe(() => confirmAudio(heard)), save
     };
@@ -208,6 +238,18 @@ createApp({
         <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
         <div class="actions"><button @click="connect" :disabled="connected||!browserSupported">Connect device</button><button class="secondary" @click="disconnect" :disabled="!connected">Disconnect</button></div>
         <p class="muted small">Protocol: {{protocolVersion}} · Audio is unlocked by the Connect gesture.</p>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">ETHEREUM · READ ONLY</p><h2>Wallet</h2>
+        <label>Network <select v-model="network" @change="changeNetwork"><option v-for="(item,key) in networks" :key="key" :value="key">{{item.name}}</option></select></label>
+        <p class="muted small">Chain ID: {{networks[network].chainId}} · Network selection applies to browser balance only.</p>
+        <label>RPC URL <input v-model="rpc" @input="invalidateBalance" type="url" autocomplete="off" spellcheck="false"></label>
+        <div class="actions"><button class="secondary" @click="resetRpc">Reset default RPC</button><button @click="readAddress" :disabled="!connected">Read device address</button></div>
+        <p class="muted">Public wallet address</p><p style="overflow-wrap:anywhere">{{address || 'Read address from BaoBAB'}}</p>
+        <h2>{{balance === '' ? '—' : balance}} ETH</h2>
+        <button @click="refreshBalance" :disabled="!address||balanceBusy">{{balanceBusy?'Loading…':'Refresh balance'}}</button>
+        <p v-if="walletError" role="alert">{{walletError}}</p>
+        <p class="muted small">RPC provider receives your public address. Verify receiving address on device. No signing or seed export.</p>
       </section>
       <section v-if="audioState!=='idle'" class="panel audio">
         <p class="eyebrow">CLIENT-SIDE AUDIO TEST</p><h2>Birdsong</h2>
