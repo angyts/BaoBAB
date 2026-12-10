@@ -119,3 +119,36 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
     log::info!("[WALLET-DISPLAY] secure cleanup result={:?}", result);
     result.is_ok()
 }
+
+ // Public receiving address only; no secret material in this frame.
+ pub fn receive(owner: &mut Option<Screen>, address: &str) -> bool {
+     use qrcodegen::{QrCode, QrCodeEcc};
+     if address.len() != 42 || !address.starts_with("0x") || !address.as_bytes()[2..].iter().all(|b| b.is_ascii_hexdigit()) { return false; }
+     let Some(service) = owner.as_mut() else { return false; };
+     let payload = format!("ethereum:{}@11155111", address);
+     let Ok(qr) = QrCode::encode_text(&payload, QrCodeEcc::Medium) else { return false; };
+     let size = qr.size();
+     let scale = 122 / (size + 8);
+     if scale < 2 { return false; }
+     let mut frame = Framebuffer::default();
+     let origin = (122 - size * scale) / 2;
+     for y in 0..size {
+         for x in 0..size {
+             if qr.get_module(x,y) {
+                 frame.fill_rect(origin+x*scale,origin+y*scale,scale as u32,scale as u32,Color::Black);
+             }
+         }
+     }
+     let font = BlitstrGlyphs;
+     draw_text(&mut frame,&font,124,5,"Receive ETH",TextStyle::Monospace,1);
+     draw_text(&mut frame,&font,124,24,"SEPOLIA ONLY",TextStyle::Monospace,1);
+     for (i,chunk) in address.as_bytes().chunks(11).enumerate() {
+         let Ok(line) = core::str::from_utf8(chunk) else { return false; };
+         draw_text(&mut frame,&font,124,(43+i*17) as _,line,TextStyle::Monospace,1);
+     }
+     let mut scratch = [0u8; FRAME_BYTES];
+     match service.present_interactive(&frame,&mut scratch) {
+         Ok(_) => true,
+         Err(e) => { log::warn!("[RECEIVE] display failed: {:?}",e); false }
+     }
+ }
