@@ -1,6 +1,7 @@
 //! Trusted local backup of a TRNG-generated wallet root. No secret IPC or logging.
 use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
+use crate::reset_feedback::{wallet_feedback, WalletStage};
 
 fn gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Option<Button> {
     let start = timer.elapsed_ms();
@@ -48,8 +49,10 @@ pub fn create(
     timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
+    wallet_feedback(WalletStage::Start);
     if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "Backup required", "Write backup privately", "UL: yes  UR: cancel"])
         || gesture(matrix, timer) != Some(Button::UpperLeft) { return None; }
+    wallet_feedback(WalletStage::Generating);
     let mut root = Zeroizing::new([0u8; 32]);
     entropy::fill_wallet_entropy(names, cid, &mut root).ok()?;
     let words = wallet_crypto::mnemonic(&root).ok()?;
@@ -67,22 +70,33 @@ pub fn create(
                 write!(&mut *lines[i % 4], "{:02} {:<8} ", page * 8 + i + 1, word).ok()?;
             }
             let header = ["Recovery words 1/3", "Recovery words 2/3", "Recovery words 3/3"][page];
-            if !screen::wallet_page(display, &[header, &lines[0], &lines[1], &lines[2], &lines[3], "Up/Down  UL: done"]) { return None; }
+            let footer = match page { 0 => "Down: next UR: cancel", 1 => "Up/Down  UR: cancel", _ => "Up  UL: done UR: cancel" };
+            if !screen::wallet_page(display, &[header, &lines[0], &lines[1], &lines[2], &lines[3], footer]) { return None; }
+            wallet_feedback(WalletStage::RecoveryPage);
             visits |= 1 << page;
-            match gesture(matrix, timer)? {
-                Button::Down if page < 2 => page += 1,
-                Button::Up if page > 0 => page -= 1,
+            loop { match gesture(matrix, timer)? {
+                Button::Down if page < 2 => { page += 1; break; },
+                Button::Up if page > 0 => { page -= 1; break; },
                 Button::UpperLeft if visits == 7 && page == 2 => {
+                    wallet_feedback(WalletStage::ConfirmBackup);
                     if !screen::wallet_page(display, &["Backup complete?", "All 24 words written?", "Keep them private", "UL: yes  UR: cancel"]) { return None; }
                     return (gesture(matrix, timer) == Some(Button::UpperLeft)).then_some(());
                 }
-                _ => return None,
-            }
+                Button::UpperRight => return None,
+                _ => { log::info!("[WALLET-UI] ignored navigation at page={}", page+1); }
+            } }
         }
         None
     })().is_some();
     drop(words);
+    if backed_up {
+        wallet_feedback(WalletStage::BackupAccepted);
+        let _ = screen::wallet_page(display, &["Backup successful", "Please wait", "Cleaning for security", "This may take minutes"]);
+    }
+    wallet_feedback(WalletStage::Cleaning);
+    let started = timer.elapsed_ms();
     let cleaned = screen::wallet_clean(display);
+    log::info!("[WALLET-UI] cleanup success={} elapsed_ms={}", cleaned, timer.elapsed_ms().saturating_sub(started));
     if !backed_up || !cleaned { return None; }
     Some(Wallet { entropy: root, address })
 }
