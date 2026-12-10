@@ -521,17 +521,21 @@ mod keyboard_tests {
      display: &mut Option<screen::Screen>) -> bool {
      use crate::reset_feedback::{signing_haptic, SigningStage};
      let result=(|| -> Option<bool> {
-         if !screen::recovery_page(display,&["Authorize transaction","Hold UL + UR for 2 sec","Release early to abort","Hold SELECT to cancel"]) { return None; }
+         if !screen::signing_hold(display,0) { return None; }
          let visible=timer.elapsed_ms();
          input.clear();
          let mut armed=false;
          let mut holding=false;
+         let mut shown=0u64;
+         let mut last_raw=u16::MAX;
          let chord=Button::UpperLeft as u16 | Button::UpperRight as u16;
          if ButtonMatrix::ambiguous(chord) { return None; }
          while timer.elapsed_ms().saturating_sub(visible)<120_000 {
              if input.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
              let (sample,raw,since)=*input.signing_sample.lock().ok()?;
              let now=timer.elapsed_ms();
+             input.clear();
+             if raw!=last_raw { log::info!("[SIGN-HOLD] raw={:#05x} expected={:#05x}",raw,chord); last_raw=raw; }
              if sample<=visible || now.saturating_sub(sample)>100 {
                  armed=false; holding=false;
              } else if raw==Button::Select as u16 && since>visible && sample.saturating_sub(since)>=2000 {
@@ -548,6 +552,8 @@ mod keyboard_tests {
              } else if holding || raw & !chord != 0 {
                  armed=false; holding=false;
              }
+             let progress=if holding && raw==chord {sample.saturating_sub(since).min(2000)/500} else {0};
+             if progress!=shown { if !screen::signing_hold(display,progress as u32) {return None;} shown=progress; }
              timer.sleep_ms(10).ok()?;
          }
          None
@@ -567,18 +573,20 @@ mod keyboard_tests {
          s
      }
      let Some(fee)=tx.maximum_fee() else { return false; };
-     let chain=format!("Chain: {}",tx.chain_id);
+     let chain=format!("Chain ID: {}",tx.chain_id);
+     let network=match tx.chain_id {1=>"Ethereum Mainnet",11155111=>"Ethereum Sepolia",_=>"Custom EVM network"};
+     let unit=if matches!(tx.chain_id,1|11155111) {"ETH"} else {"native units"};
      let amount=eth(tx.value);
      let fee=eth(fee);
      // Separate pages and bounded chunks prevent truncation of large quantities.
-     for (title,value) in [("Send native currency",amount.as_str()),("Maximum network fee",fee.as_str())] {
-         let mut lines=vec![title,chain.as_str()];
-         for chunk in value.as_bytes().chunks(16) {
+     for (title,value) in [("Send",amount.as_str()),("Maximum network fee",fee.as_str())] {
+         let mut lines=vec![title,network,chain.as_str()];
+         for chunk in value.as_bytes().chunks(22) {
              let Ok(line)=core::str::from_utf8(chunk) else { return false; };
              lines.push(line);
          }
-         lines.push("UL next / UR reject");
-         if lines.len()>6 || !screen::recovery_page(display,&lines) || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
+         lines.push(unit);
+         if lines.len()>6 || !screen::signing_page(display,&lines,"UL next / UR cancel") || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
      }
      let address=wallet_crypto::checksum_address(&tx.to);
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
