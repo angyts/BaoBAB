@@ -21,6 +21,7 @@ mod entropy;
 #[cfg(feature = "debug-tools")]
 mod crypto_test;
 mod wallet_crypto;
+mod transaction;
 mod wallet_storage;
 mod reset_feedback;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
