@@ -126,10 +126,12 @@ impl RecoveryInput {
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
-            // Explicit development rollback: never claim BIO matrix pins in this build.
-            // The display keeps its independent BIO ownership.
-            let matrix = ButtonMatrix::new();
-            log::info!("[GPIO-BUTTONS] CPU reference scanner active");
+            let Some(mut matrix) = crate::bio_matrix::BioMatrix::new() else {
+                log::error!("[BIO-BUTTONS] initialization failed");
+                s.store(true,Ordering::Release);
+                return;
+            };
+            log::info!("[BIO-BUTTONS] scanner active");
             // Independent timestamp-based debounce, following QMK deferred per-key
             // and Zephyr asymmetric press/release timing. No external dependency.
             let mut candidate = 0u16;
@@ -144,12 +146,15 @@ impl RecoveryInput {
             let mut emitted = 0u32;
             let mut report = timer.elapsed_ms();
             while !s.load(Ordering::Acquire) {
-                let raw = matrix.scan_raw(&timer);
+                let Some(raw) = matrix.scan(&timer) else {
+                    log::error!("[BIO-BUTTONS] scan failed");
+                    break;
+                };
                 sample.store(raw as u32,Ordering::Release);
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
-                    log::info!("[GPIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
-                    log::info!("[GPIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
+                    log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
+                    log::info!("[BIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
                     rejected=0; emitted=0;
                     scans = 0; report = timer.elapsed_ms();
                 }
