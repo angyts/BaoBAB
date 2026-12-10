@@ -529,7 +529,7 @@ mod keyboard_tests {
          let mut holding=false;
          let mut shown=0u64;
          let mut last_raw=u16::MAX;
-         let chord=Button::UpperLeft as u16 | Button::UpperRight as u16;
+         let chord=Button::LowerLeft as u16 | Button::LowerRight as u16;
          if ButtonMatrix::ambiguous(chord) { return None; }
          while timer.elapsed_ms().saturating_sub(visible)<120_000 {
              if input.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
