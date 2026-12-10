@@ -33,9 +33,21 @@ fn kwp(cid: xous::CID, domain: &str, input: &[u8], unwrap: bool) -> Option<KeyWr
         domain: domain.into(), op: if unwrap { KeyWrapOp::Unwrap } else { KeyWrapOp::Wrap },
         result: Some(KeywrapError::IntegrityCheckFailed), expected_len: if unwrap {32} else {0} };
     req.data[..input.len()].copy_from_slice(input);
-    let mut buf = Buffer::into_buf(req).ok()?;
-    buf.lend_mut(cid, Opcode::AesKwp as u32).ok()?;
-    buf.to_original::<KeyWrapper,_>().ok()
+    log::info!("[KWP-TEST] domain={} unwrap={} input_len={}", domain, unwrap, input.len());
+    let mut buf = match Buffer::into_buf(req) { Ok(b) => b, Err(_) => { log::warn!("[KWP-TEST] serialization failed"); return None; } };
+    if let Err(e) = buf.lend_mut(cid, Opcode::AesKwp as u32) { log::warn!("[KWP-TEST] IPC failed: {:?}", e); return None; }
+    let reply = match buf.to_original::<KeyWrapper,_>() { Ok(r) => r, Err(_) => { log::warn!("[KWP-TEST] decode failed"); return None; } };
+    let status = match reply.result {
+        None => "success",
+        Some(KeywrapError::IntegrityCheckFailed) => "integrity failure",
+        Some(KeywrapError::InvalidDataSize) => "invalid data size",
+        Some(KeywrapError::InvalidOutputSize) => "invalid output size",
+        Some(KeywrapError::InvalidKekSize) => "invalid KEK size",
+        Some(KeywrapError::NoDomainSeperator) => "missing domain",
+        Some(KeywrapError::UpgradeToNew(_)) => "legacy upgrade response",
+    };
+    log::info!("[KWP-TEST] reply status={} len={}", status, reply.len);
+    Some(reply)
 }
 pub fn wrap(cid: xous::CID) -> bool {
     let Some(w) = kwp(cid, DOMAIN, &PATTERN, false) else {return false;};
