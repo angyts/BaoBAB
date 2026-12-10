@@ -35,3 +35,25 @@ Target submission: **December 15, 2026** (repository, demonstration video, write
 
 ## After hackathon
 Custom PCB, battery, enclosure, Bitcoin/Lightning and optional AI.
+
+## December 11 status checkpoint (Singapore)
+See [Ethereum handoff](ETHEREUM-2026-12-11-HANDOFF.md) for evidence and limitations. Original dated checklist above is retained as planning history, not a current status assertion.
+
+### Demonstrated
+- Xous build, USB console, BIO display and button scanner; resource allocation documented.
+- BIP39 restoration, wrapped persistent wallet storage, receive QR, balance, contacts and spoken review.
+- Physical approval, native EIP-1559 signing, independent browser verification, automatic broadcast and successful Sepolia receipt.
+
+### December 12 target: functional demo freeze
+- [ ] Archive working artifacts and hashes; rerun Rust/browser tests, production build and RRAM validation.
+- [ ] Verify navigation, cancellation, nonce override, review expiry, offline retry and duplicate submission handling on Sepolia.
+- [ ] Verify physical audio/haptic proof or explicitly label browser speech and firmware placeholders in demo.
+- [ ] Review existing risk simulation implementation and demonstrate supported scope; unsupported contract calls must not be presented as supported.
+- [ ] Capture reproducible BIO/crypto measurements and document SCE/PKE blocker.
+
+### December 13–15: submission
+- [ ] Reproducible instructions, dependency licences, attribution, video and write-up.
+- [ ] Explicitly distinguish experimental native ETH MVP from production wallet; no real funds or unsupported ERC-20 claims.
+
+### Deferred unless time permits
+USD fee quote, final authorization back navigation, durable signed transaction recovery, QR interoperability, custom network metadata polish. Production security audit, PCB/enclosure, EMC, battery, Bitcoin/Lightning and hardware PKE qualification are later work.
