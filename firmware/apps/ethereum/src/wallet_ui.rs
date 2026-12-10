@@ -1,4 +1,4 @@
-//! RAM-only disposable wallet creation. No secret IPC or logging.
+//! Interactive wallet backup UI. Persistent provisioning is gated on qualified protected storage.
 use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
 
