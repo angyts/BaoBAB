@@ -84,6 +84,14 @@ pub fn render(owner: &mut Option<Screen>, selection: Option<usize>) -> bool {
 /// Render a bounded wallet page using the existing normal refresh policy.
 /// Never log page contents: they may contain recovery words.
 pub fn wallet_page(owner: &mut Option<Screen>, lines: &[&str]) -> bool {
+    wallet_page_mode(owner, lines, false)
+}
+
+pub fn recovery_page(owner: &mut Option<Screen>, lines: &[&str]) -> bool {
+    wallet_page_mode(owner, lines, true)
+}
+
+fn wallet_page_mode(owner: &mut Option<Screen>, lines: &[&str], interactive: bool) -> bool {
     use zeroize::Zeroize;
     if lines.len() > 6 { return false; }
     if owner.is_none() {
@@ -97,7 +105,11 @@ pub fn wallet_page(owner: &mut Option<Screen>, lines: &[&str]) -> bool {
         draw_text(&mut frame, &font, 8, (5 + i * 19) as _, line, TextStyle::Monospace, 1);
     }
     let mut scratch = [0u8; FRAME_BYTES];
-    let ok = owner.as_mut().unwrap().present(&frame, &mut scratch).is_ok();
+    let service = owner.as_mut().unwrap();
+    let result = if interactive { service.present_interactive(&frame, &mut scratch) } else { service.present(&frame, &mut scratch) };
+    // Only operation outcome, never frame or text contents.
+    log::info!("[WALLET-DISPLAY] interactive={} result={:?}", interactive, result);
+    let ok = result.is_ok();
     frame.zeroize();
     scratch.zeroize();
     ok
