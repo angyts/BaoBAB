@@ -49,3 +49,12 @@ pub fn wrap(cid: xous::CID) -> bool {
     wrong.result == Some(KeywrapError::IntegrityCheckFailed) &&
         tampered.result == Some(KeywrapError::IntegrityCheckFailed)
 }
+
+// Public fixture only: exercise the actual wallet record domain without
+// creating a real secret or writing any wallet slot.
+pub fn wallet_domain_probe(cid: xous::CID) -> bool {
+    let Some(w) = kwp(cid, crate::wallet_storage::DOMAIN, &PATTERN, false) else { return false; };
+    if w.result.is_some() || w.len != 40 { return false; }
+    let Some(p) = kwp(cid, crate::wallet_storage::DOMAIN, &w.data[..40], true) else { return false; };
+    p.result.is_none() && p.len == 32 && p.data[..32] == PATTERN
+}
