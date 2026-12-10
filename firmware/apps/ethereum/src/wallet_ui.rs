@@ -134,6 +134,7 @@ impl RecoveryInput {
             log::info!("[BIO-BUTTONS] scanner active");
             // Independent timestamp-based debounce, following QMK deferred per-key
             // and Zephyr asymmetric press/release timing. No external dependency.
+            let mut repeat_at = [0u64; 9];
             let mut candidate = 0u16;
             let mut stable_mask = 0u16;
             let mut changed_at = [timer.elapsed_ms(); 10];
@@ -173,15 +174,27 @@ impl RecoveryInput {
                         changed = true;
                     }
                 }
-                // Navigation uses independent debounced rising edges, not the
-                // strict release-qualified approval stream. Reject true ghosts.
-                if !ButtonMatrix::ambiguous(raw) {
-                    let rising = stable_mask & !old_stable & raw & 0x17;
-                    if rising.count_ones() == 1 {
-                        if let Some(button) = crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16 == rising) {
+                // Conventional key-down events with directional auto-repeat.
+                // Security prompts consume only the separate strict gesture stream.
+                if ButtonMatrix::ambiguous(raw) {
+                    repeat_at = [0; 9];
+                } else {
+                    let rising = stable_mask & !old_stable & raw;
+                    for button in crate::button_matrix::BUTTONS {
+                        let mask = button as u16;
+                        let bit = mask.trailing_zeros() as usize;
+                        let directional = mask & 0x17 != 0;
+                        if raw & mask == 0 || stable_mask & mask == 0 {
+                            repeat_at[bit] = 0;
+                            continue;
+                        }
+                        let down = rising & mask != 0;
+                        let repeat = directional && repeat_at[bit] != 0 && now >= repeat_at[bit];
+                        if down || repeat {
                             let mut q = q.lock().unwrap();
                             if q.len() < 32 { q.push_back((button,now,false)); }
                             else { q.clear(); log::warn!("[KEYBOARD] input queue overflow"); }
+                            repeat_at[bit] = now.saturating_add(if down {350} else {120});
                         }
                     }
                 }
@@ -248,7 +261,7 @@ impl RecoveryInput {
             let event = self.queue.lock().unwrap().pop_front();
             if let Some((button, began, strict)) = event {
                 let directional = matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
-                if strict && directional { continue; }
+                if strict { continue; }
                 self.last_event_ms.set(began);
                 if directional {
                     *selected = self.coalesce(keyboard_move(*selected,count,button),count);
