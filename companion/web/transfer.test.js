@@ -20,3 +20,17 @@ test('signed transfer matches immutable request and signer',async()=>{
  }
  await assert.rejects(verifySigned({...prepared,from:'0x'+'33'.repeat(20)},raw));
 });
+
+test('rejects signed calldata and access lists even with correct signer',async()=>{
+ const prepared={tx,from:account.address};
+ for(const patch of [{data:'0x1234'},{accessList:[{address:tx.to,storageKeys:[]}]}]){
+   const raw=await account.signTransaction({...tx,...patch});
+   await assert.rejects(verifySigned(prepared,raw));
+ }
+});
+test('rejects malformed and non-EIP-1559 envelopes',async()=>{
+ const prepared={tx,from:account.address};
+ for(const raw of ['0x','0x02','0x02zz','0x01abcd','0x02'+'ff'.repeat(300)]){
+   await assert.rejects(verifySigned(prepared,raw));
+ }
+});
