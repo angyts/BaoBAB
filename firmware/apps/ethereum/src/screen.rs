@@ -1,6 +1,6 @@
 //! Explicit static display probe using the existing GPIO transport and policy.
 use baobab_system_core::{display::{Color, Framebuffer, FRAME_BYTES}, display_service::DisplayService, softspi::SoftSpiTransport};
-use crate::gpio_spi::GpioSpiIo;
+use crate::bio_spi::BioSpiIo;
 
 use baobab_system_core::text::{draw_text, GlyphBitmap, GlyphSource, TextStyle};
 use blitstr2::fonts;
@@ -43,7 +43,7 @@ impl GlyphSource for BlitstrGlyphs {
 }
 
 
-pub type Screen = DisplayService<SoftSpiTransport<GpioSpiIo>>;
+pub type Screen = DisplayService<SoftSpiTransport<BioSpiIo>>;
 
 pub fn show(owner: &mut Option<Screen>) -> bool { render(owner, None) }
 
@@ -53,7 +53,7 @@ pub fn render(owner: &mut Option<Screen>, selection: Option<usize>) -> bool {
             Ok(timer) => timer,
             Err(_) => return false,
         };
-        let io = match GpioSpiIo::new(timer) {
+        let io = match BioSpiIo::new(timer) {
             Ok(io) => io,
             Err(error) => { log::warn!("Display init: {:?}", error); return false; }
         };
@@ -96,7 +96,7 @@ fn wallet_page_mode(owner: &mut Option<Screen>, lines: &[&str], interactive: boo
     if lines.len() > 6 { return false; }
     if owner.is_none() {
         let Ok(timer) = ticktimer::Ticktimer::new() else { return false; };
-        let Ok(io) = GpioSpiIo::new(timer) else { return false; };
+        let Ok(io) = BioSpiIo::new(timer) else { return false; };
         *owner = Some(DisplayService::new(SoftSpiTransport::new(io)));
     }
     let mut frame = Framebuffer::default();
