@@ -1,14 +1,14 @@
 //! Ethereum IPC and hardware diagnostics. No signing yet.
 // Conditional compilation: only include this entry point on Xous, like C #ifdef.
 // The other main below is for host builds. The ! return type means never returns.
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 mod screen;
 #[cfg(target_os = "xous")]
 mod entropy;
@@ -35,13 +35,13 @@ fn main() -> ! {
     let sid = names.register_name("_BaoBAB Ethereum_", None).expect("Register Ethereum");
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
-    #[cfg(feature = "debug-tools")]
+    #[cfg(target_os = "xous")]
     let mut matrix: Option<button_matrix::ButtonMatrix> = None;
-    #[cfg(feature = "debug-tools")]
+    #[cfg(target_os = "xous")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
-    #[cfg(feature = "debug-tools")]
+    #[cfg(target_os = "xous")]
     let mut display = None;
-    #[cfg(feature = "debug-tools")]
+    #[cfg(target_os = "xous")]
     let mut trng_cid = None;
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
@@ -84,6 +84,17 @@ fn main() -> ! {
                 let curve = crypto_test::curve_test();
                 log::info!("Crypto curve address and signature roundtrip pass={} elapsed_ms={}", curve, timer.elapsed_ms().saturating_sub(start));
                 if hash && curve { 24 } else { 25 }
+            } else if scalar.id == 8 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                match wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display) {
+                    Some(wallet) => {
+                        let address = wallet_crypto::checksum_address(&wallet.address);
+                        log::info!("Wallet ready; address={}", core::str::from_utf8(&address).unwrap_or("invalid"));
+                        core::mem::forget(wallet); // Keep RAM-only wallet root alive for this app session.
+                        30
+                    }
+                    None => 31,
+                }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
