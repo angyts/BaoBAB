@@ -180,6 +180,13 @@ fn main() -> ! {
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
+            #[cfg(feature = "debug-tools")]
+            if scalar.id == 16 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                let ok = wallet_ui::keyboard_test(matrix, &timer, &mut display);
+                let _ = xous::return_scalar(msg.sender, if ok { 68 } else { 69 });
+                continue;
+            }
             // Read-only wallet status is available independently of debug tools.
             if scalar.id == 11 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 use wallet_storage::WalletState;
