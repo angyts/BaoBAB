@@ -9,7 +9,7 @@ publish = false
 
 [features]
 default = ["debug-tools"]
-debug-tools = ["dep:sha2"]
+debug-tools = []
 
 [dependencies]
 bip39 = { version = "=2.2.0", default-features = false, features = ["zeroize"] }
@@ -17,7 +17,6 @@ bip32 = { version = "=0.5.3", default-features = false, features = ["secp256k1",
 zeroize = { version = "=1.8.1", default-features = false }
 sha3 = { version = "=0.10.8", default-features = false }
 keystore-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["gen2", "app-keys"] }
-sha2 = { version = "=0.10.9", default-features = false }
 xous-ipc = "0.10.12"
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 
@@ -34,6 +33,9 @@ ticktimer = { package = "xous-api-ticktimer", version = "0.9.72" }
 # Cargo renames log-server to log_server in Rust source.
 log-server = { package = "xous-api-log", version = "0.1.71" }
 log = "0.4.14"
+
+# Shared by record metadata checks and debug diagnostics, without gating wallet security.
+sha2 = { version = "=0.10.9", default-features = false }
 
 # Offer the pinned Git package instead of crates.io. Cargo must still select
 # a compatible version; Cargo.lock records the actual resolution.
