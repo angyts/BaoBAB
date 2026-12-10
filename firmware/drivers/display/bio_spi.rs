@@ -535,9 +535,9 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn read_bytes(&mut self, bytes: &mut [u8], _half_period_us: u32) -> Result<(), TransportError> {
-        // Bound outstanding requests below the eight-word FIFO capacity.
+        // Bound outstanding requests to seven of the eight FIFO entries.
         // Drain each batch before issuing the next; never log received bytes.
-        for chunk in bytes.chunks_mut(4) {
+        for chunk in bytes.chunks_mut(7) {
             for _ in 0..chunk.len() { self.push_fifo1(5)?; }
             let start = self.ticktimer.elapsed_ms();
             for byte in chunk {
