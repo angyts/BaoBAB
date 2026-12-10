@@ -129,6 +129,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
         let dictionary = bip39::Language::English.word_list();
         let mut phrase = Zeroizing::new(String::with_capacity(216));
         for index in 0..24 {
+            log::info!("[RESTORE] entering word {}/24", index+1);
             let mut prefix = Zeroizing::new(String::with_capacity(8));
             let mut selected = 0usize;
             loop {
@@ -146,8 +147,8 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 if count == 0 { return None; }
                 let heading = format!("Restore word {:02}/24", index+1);
                 if matches == 1 {
-                    if !screen::wallet_page(display, &[&heading, unique, "UL: accept UR: cancel"]) { return None; }
-                    if gesture(matrix,timer)? != Button::UpperLeft { return None; }
+                    if !screen::recovery_page(display, &[&heading, unique, "UL: accept UR: cancel"]) { return None; }
+                    if gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? != Button::UpperLeft { return None; }
                     if index != 0 { phrase.push(' '); }
                     phrase.push_str(unique);
                     break;
@@ -157,8 +158,8 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 let mut shown = Zeroizing::new(String::with_capacity(16));
                 shown.push_str(&prefix);
                 if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
-                if !screen::wallet_page(display, &[&heading, &shown, "Up/Down: letter", "UL: select UR: cancel"]) { return None; }
-                match gesture(matrix,timer)? {
+                if !screen::recovery_page(display, &[&heading, &shown, "Up/Down: letter", "UL: select UR: cancel"]) { return None; }
+                match gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? {
                     Button::Up => selected = (selected+count-1)%count,
                     Button::Down => selected = (selected+1)%count,
                     Button::UpperLeft if next == 0 => {
@@ -172,11 +173,12 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 }
             }
         }
-        let root = wallet_crypto::restore_entropy(&phrase).ok()?;
-        if !screen::wallet_page(display, &["Recovery checksum OK", "Restore this wallet?", "UL: yes UR: cancel"]) { return None; }
-        if gesture(matrix,timer)? != Button::UpperLeft { return None; }
+        let root = wallet_crypto::restore_entropy(&phrase).map_err(|_| log::warn!("[RESTORE] mnemonic checksum validation failed")).ok()?;
+        if !screen::recovery_page(display, &["Recovery checksum OK", "Restore this wallet?", "UL: yes UR: cancel"]) { return None; }
+        if gesture(matrix,timer).or_else(|| { log::warn!("[RESTORE] gesture timeout or ambiguous input"); None })? != Button::UpperLeft { return None; }
         Some(root)
     })();
     let cleaned = screen::wallet_clean(display);
+    log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
     if cleaned { result } else { None }
 }
