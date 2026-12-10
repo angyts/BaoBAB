@@ -211,11 +211,21 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 shown.push_str(&prefix);
                 if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
             }
-            let hint = if matches == 1 { "UL: accept word" } else { "Up/Down: letter UL: OK" };
-            if !screen::recovery_page(display, &[&heading, &shown, hint, "Left: back UR: quit"]) { return None; }
+            let mut rows = [Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27))];
+            if matches > 1 {
+                for (i, &letter) in candidates[..count].iter().enumerate() {
+                    let ch = if letter == 0 { '*' } else { letter as char };
+                    let row = &mut rows[i/9];
+                    row.push(if i == selected { '[' } else { ' ' });
+                    row.push(ch);
+                    row.push(if i == selected { ']' } else { ' ' });
+                }
+                if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK L back R+5 UR quit"]) { return None; }
+            } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "Left: back UR: quit"]) { return None; }
             match recovery_gesture(matrix,timer)? {
                 Button::Up if matches > 1 => selected = (selected+count-1)%count,
                 Button::Down if matches > 1 => selected = (selected+1)%count,
+                Button::Right if matches > 1 => selected = (selected+5)%count,
                 Button::UpperLeft if matches == 1 || next == 0 => {
                     let chosen = if matches == 1 { unique } else { dictionary.iter().position(|w| *w == prefix.as_str())? };
                     indices[index] = chosen as u16;
