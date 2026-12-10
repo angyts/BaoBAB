@@ -579,18 +579,43 @@ mod keyboard_tests {
      let unit=if matches!(tx.chain_id,1|11155111) {"ETH"} else {"native units"};
      let amount=eth(tx.value);
      let fee=eth(fee);
-     // Separate pages and bounded chunks prevent truncation of large quantities.
-     for (title,value) in [("Send",amount.as_str()),("Maximum network fee",fee.as_str())] {
-         let mut lines=vec![title,network,chain.as_str()];
-         for chunk in value.as_bytes().chunks(22) {
-             let Ok(line)=core::str::from_utf8(chunk) else { return false; };
-             lines.push(line);
-         }
-         lines.push(unit);
-         if lines.len()>6 || !screen::signing_page(display,&lines,"UL next / Hold SEL cancel") || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
-     }
      let address=wallet_crypto::checksum_address(&tx.to);
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
-     if !screen::signing_address(display,address) || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
-     authorize_signing(input,timer,display)
+     let mut page=0usize;
+     loop {
+         if page==2 {
+             if !screen::signing_address(display,address) {return false;}
+         } else {
+             let (title,value)=if page==0 {("Send",amount.as_str())} else {("Maximum network fee",fee.as_str())};
+             let mut lines=vec![title,network,chain.as_str()];
+             for chunk in value.as_bytes().chunks(22) {
+                 let Ok(line)=core::str::from_utf8(chunk) else {return false;};
+                 lines.push(line);
+             }
+             lines.push(unit);
+             if !screen::signing_page(display,&lines,"Move / Hold SEL cancel") {return false;}
+         }
+         let visible=timer.elapsed_ms();
+         input.clear();
+         let deadline=visible.saturating_add(120000);
+         loop {
+             if timer.elapsed_ms()>=deadline || input.stop.load(std::sync::atomic::Ordering::Acquire) {return false;}
+             let event=input.queue.lock().unwrap().pop_front();
+             match event {
+                 Some((Button::Select,began,false)) if began>visible => return false,
+                 Some((button,began,true)) if began>visible => match button {
+                     Button::Right|Button::Down|Button::UpperLeft => {
+                         if page==2 {return authorize_signing(input,timer,display);}
+                         page+=1;break;
+                     },
+                     Button::Left|Button::Up|Button::UpperRight => {
+                         if page>0 {page-=1;break;}
+                     },
+                     _=>{}
+                 },
+                 _=>{}
+             }
+             if timer.sleep_ms(5).is_err(){return false;}
+         }
+     }
  }
