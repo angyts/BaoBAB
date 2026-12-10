@@ -62,9 +62,13 @@ previous_reset_restore = source.replace(anchor, patch + anchor).encode()
 patch = patch.replace('"eth wallet restore") {', '"eth wallet restore" | "eth keyboard test") {')
 patch = patch.replace('"eth wallet restore" => 15, _ => 0', '"eth wallet restore" => 15, "eth keyboard test" => 16, _ => 0')
 patch = patch.replace('Ok(xous::Result::Scalar1(64)) if storage == 12', 'Ok(xous::Result::Scalar1(68)) if storage == 16 => "Keyboard test complete".into(),\n                    Ok(xous::Result::Scalar1(69)) if storage == 16 => "Keyboard test failed".into(),\n                    Ok(xous::Result::Scalar1(64)) if storage == 12')
+previous_keyboard = source.replace(anchor, patch + anchor).encode()
+patch = patch.replace('"eth keyboard test") {', '"eth keyboard test" | "eth wallet receive" | "eth receive") {')
+patch = patch.replace('"eth keyboard test" => 16, _ => 0', '"eth keyboard test" => 16, "eth wallet receive" | "eth receive" => 17, _ => 0')
+patch = patch.replace('Ok(xous::Result::Scalar1(68)) if storage == 16', 'Ok(xous::Result::Scalar1(70)) if storage == 17 => "Sepolia receive QR displayed".into(),\n                    Ok(xous::Result::Scalar1(71)) if storage == 17 => "Receive unavailable".into(),\n                    Ok(xous::Result::Scalar1(68)) if storage == 16')
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
