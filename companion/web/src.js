@@ -33,7 +33,7 @@ createApp({
       const stored = JSON.parse(localStorage.getItem(contactKey) || '[]');
       contacts.value = stored.map(c=>contact(c.chainId,c.name,c.address));
     } catch { contactError.value = 'Saved contacts unavailable or invalid'; }
-    const txNonce=ref(null);
+    const txNonce=ref(null), nonceOverride=ref('');
     const txState=ref('idle'), txMessage=ref(''), txHash=ref('');
     let prepared=null, signed=null, txEpoch=0, signingTimer, reviewTimer;
     function expireReview(message) { resetTransfer(); busy.value=false; reviewStep.value=0; txState.value='expired'; txMessage.value=message; }
@@ -48,7 +48,7 @@ createApp({
       debug('sign.prepare', 'chain='+networks[network.value].chainId);
       txState.value='preparing'; busy.value=true;
       try {
-        const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value);
+        const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value,nonceOverride.value);
         if(epoch!==txEpoch || !connected.value) return;
         prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
         debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
@@ -355,7 +355,7 @@ createApp({
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
-      txNonce, txState, txMessage, txHash, requestSigning, broadcast,
+      nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
@@ -394,7 +394,7 @@ createApp({
         <h2>Prepare transfer (experimental)</h2>
         <label>Recipient <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
         <label>Amount ETH <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
-        <button @click="prepareReview">Review transfer</button>
+        <label>Nonce (optional override)<input v-model="nonceOverride" @input="clearReview" inputmode="numeric" placeholder="Automatic (pending nonce)"></label><p class="muted small">Manual nonce may replace a pending transaction or delay execution. Leave blank for automatic selection.</p><button @click="prepareReview">Review transfer</button>
         <p v-if="contactError" role="alert">{{contactError}}</p>
         <div v-if="draft" style="margin-top:16px">
           <strong>{{draft.name ? 'Saved contact: '+draft.name : 'WARNING: Unknown recipient'}}</strong>
