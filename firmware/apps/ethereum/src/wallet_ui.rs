@@ -1,4 +1,4 @@
-//! RAM-only disposable wallet creation. No secret IPC or logging.
+//! Trusted local backup of a TRNG-generated wallet root. No secret IPC or logging.
 use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
 
@@ -48,7 +48,7 @@ pub fn create(
     timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
-    if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "RAM ONLY - reset loses", "Write backup privately", "UL: yes  UR: cancel"])
+    if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "Backup required", "Write backup privately", "UL: yes  UR: cancel"])
         || gesture(matrix, timer) != Some(Button::UpperLeft) { return None; }
     let mut root = Zeroizing::new([0u8; 32]);
     entropy::fill_wallet_entropy(names, cid, &mut root).ok()?;
