@@ -33,10 +33,11 @@ createApp({
       const stored = JSON.parse(localStorage.getItem(contactKey) || '[]');
       contacts.value = stored.map(c=>contact(c.chainId,c.name,c.address));
     } catch { contactError.value = 'Saved contacts unavailable or invalid'; }
+    const txNonce=ref(null);
     const txState=ref('idle'), txMessage=ref(''), txHash=ref('');
     let prepared=null, signed=null, txEpoch=0, signingTimer;
     function resetTransfer() {
-      txEpoch++; clearTimeout(signingTimer); prepared=null; signed=null;
+      txEpoch++; clearTimeout(signingTimer); prepared=null; signed=null; txNonce.value=null;
       txState.value='idle'; txMessage.value=''; txHash.value='';
     }
     async function requestSigning() {
@@ -47,7 +48,7 @@ createApp({
       try {
         const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value);
         if(epoch!==txEpoch || !connected.value) return;
-        prepared=p; txState.value='awaiting';
+        prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
         debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
         txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
         signingTimer=setTimeout(()=>{if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value='Signing timed out. Check device before retrying.';}}, 510000);
@@ -352,7 +353,7 @@ createApp({
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
-      txState, txMessage, txHash, requestSigning, broadcast,
+      txNonce, txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
@@ -404,7 +405,7 @@ createApp({
           <div v-if="reviewStep===3">
             <button @click="requestSigning" :disabled="!connected||!address||txState!=='idle'">Request hardware signature</button>
             <button v-if="['retry','uncertain'].includes(txState)" @click="broadcast">Retry broadcast / check status</button>
-            <p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
+            <p v-if="txNonce!==null">Transaction nonce: <strong>{{txNonce}}</strong></p><p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
           </div>
         </div>
       </section>
