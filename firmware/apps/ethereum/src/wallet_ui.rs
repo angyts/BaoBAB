@@ -224,23 +224,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
             } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LR: cancel"]) { return None; }
             match recovery_gesture(matrix,timer)? {
                 direction @ (Button::Up | Button::Down | Button::Left | Button::Right) if matches > 1 => {
-                    let row = selected / 9;
-                    let col = selected % 9;
-                    let row_start = row * 9;
-                    let row_len = (count - row_start).min(9);
-                    selected = match direction {
-                        Button::Left => row_start + (col + row_len - 1) % row_len,
-                        Button::Right => row_start + (col + 1) % row_len,
-                        Button::Up | Button::Down => {
-                            let height = (count + 8) / 9;
-                            let mut target = row;
-                            loop {
-                                target = if direction == Button::Up { (target + height - 1) % height } else { (target + 1) % height };
-                                if target * 9 + col < count { break target * 9 + col; }
-                            }
-                        }
-                        _ => selected,
-                    };
+                    selected = keyboard_move(selected, count, direction);
                 },
                 Button::UpperLeft if matches == 1 || next == 0 => {
                     let chosen = if matches == 1 { unique } else { dictionary.iter().position(|w| *w == prefix.as_str())? };
@@ -267,4 +251,45 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
     if cleaned { result } else { None }
+}
+
+fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
+                    let row = selected / 9;
+                    let col = selected % 9;
+                    let row_start = row * 9;
+                    let row_len = (count - row_start).min(9);
+                    match direction {
+                        Button::Left => row_start + (col + row_len - 1) % row_len,
+                        Button::Right => row_start + (col + 1) % row_len,
+                        Button::Up | Button::Down => {
+                            let height = (count + 8) / 9;
+                            let mut target = row;
+                            loop {
+                                target = if direction == Button::Up { (target + height - 1) % height } else { (target + 1) % height };
+                                if target * 9 + col < count { break target * 9 + col; }
+                            }
+                        }
+                        _ => selected,
+                    }
+}
+
+pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
+    let mut selected = 0;
+    let mut events = 0;
+    loop {
+        let mut rows = [String::new(), String::new(), String::new()];
+        for i in 0..26 {
+            rows[i/9].push(if i == selected {'['} else {' '});
+            rows[i/9].push((b'a'+i as u8) as char);
+            rows[i/9].push(if i == selected {']'} else {' '});
+        }
+        let start = timer.elapsed_ms();
+        if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
+        log::info!("[KEYBOARD] events={} present_ms={}", events, timer.elapsed_ms().saturating_sub(start));
+        match recovery_gesture(matrix,timer) {
+            Some(Button::LowerRight) => return true,
+            Some(d) => { selected = keyboard_move(selected,26,d); events += 1; },
+            None => return false,
+        }
+    }
 }
