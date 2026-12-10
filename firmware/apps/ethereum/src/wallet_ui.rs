@@ -556,3 +556,32 @@ mod keyboard_tests {
      if !result { signing_haptic(SigningStage::Cancelled); }
      result
  }
+
+ // Review the exact immutable transaction that will be signed.
+ pub fn review_transfer(tx: &crate::transaction::Transfer, input: &RecoveryInput,
+     timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
+     fn eth(n:u128)->String {
+         let mut s=format!("{}.{:018}",n/1_000_000_000_000_000_000,n%1_000_000_000_000_000_000);
+         while s.ends_with('0') { s.pop(); }
+         if s.ends_with('.') { s.pop(); }
+         s
+     }
+     let Some(fee)=tx.maximum_fee() else { return false; };
+     let chain=format!("Chain: {}",tx.chain_id);
+     let amount=eth(tx.value);
+     let fee=eth(fee);
+     // Separate pages and bounded chunks prevent truncation of large quantities.
+     for (title,value) in [("Send native currency",amount.as_str()),("Maximum network fee",fee.as_str())] {
+         let mut lines=vec![title,chain.as_str()];
+         for chunk in value.as_bytes().chunks(16) {
+             let Ok(line)=core::str::from_utf8(chunk) else { return false; };
+             lines.push(line);
+         }
+         lines.push("UL next / UR reject");
+         if lines.len()>6 || !screen::recovery_page(display,&lines) || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
+     }
+     let address=wallet_crypto::checksum_address(&tx.to);
+     let Ok(address)=core::str::from_utf8(&address) else { return false; };
+     if !screen::signing_address(display,address) || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
+     authorize_signing(input,timer,display)
+ }
