@@ -3,6 +3,7 @@
 //! This module deliberately exposes inspection and harmless qualification only;
 //! provisioning/reset remain disabled until effective ACL and unwrap isolation pass.
 use zeroize::{Zeroize, Zeroizing};
+use sha2::{Digest, Sha256};
 
 
 pub const FIRST_SLOT: usize = 132; // maps to global data slot 516 (relative + APPLICATION base 384)
