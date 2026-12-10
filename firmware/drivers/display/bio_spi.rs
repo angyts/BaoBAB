@@ -535,16 +535,20 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn read_bytes(&mut self, bytes: &mut [u8], _half_period_us: u32) -> Result<(), TransportError> {
-        for byte in bytes {
-            self.push_fifo1(5)?;
+        // Bound outstanding requests below the eight-word FIFO capacity.
+        // Drain each batch before issuing the next; never log received bytes.
+        for chunk in bytes.chunks_mut(4) {
+            for _ in 0..chunk.len() { self.push_fifo1(5)?; }
             let start = self.ticktimer.elapsed_ms();
-            while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) == 0 {
-                if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS { return Err(TransportError::BusyTimeout); }
-                self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+            for byte in chunk {
+                while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) == 0 {
+                    if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS { return Err(TransportError::BusyTimeout); }
+                    self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+                }
+                let word = self.rx.csr.r(bio_bdma::SFR_RXF2);
+                if word & !0xff != 0x100 { return Err(TransportError::Io); }
+                *byte = word as u8;
             }
-            let word = self.rx.csr.r(bio_bdma::SFR_RXF2);
-            if word & !0xff != 0x100 { return Err(TransportError::Io); }
-            *byte = word as u8;
         }
         Ok(())
     }
