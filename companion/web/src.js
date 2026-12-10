@@ -53,20 +53,31 @@ createApp({
         const hash=await verifySigned(prepared,raw);
         if(epoch!==txEpoch) return;
         signed=raw; txHash.value=hash; txState.value='signed'; clearTimeout(signingTimer); busy.value=false;
-        txMessage.value='Signature verified. Not broadcast yet.';
+        txMessage.value='Signature verified. Broadcasting…';
+        void broadcast();
       } catch(e) {if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value=e.message;}}
     }
     async function broadcast() {
-      if(txState.value!=='signed'||!prepared||!signed) return;
+      if(!['signed','retry','uncertain'].includes(txState.value)||!prepared||!signed) return;
       const epoch=txEpoch, p=prepared, raw=signed;
       txState.value='broadcasting';
       try {
-        const hash=await broadcastTransfer(p,raw);
+        if (navigator.onLine === false) {
+          txState.value='retry'; txMessage.value='No internet connection. Signed transaction retained; reconnect and retry broadcast.';
+          return;
+        }
+        // Check the exact signed hash before resubmitting after an uncertain result.
+        const existing=await p.client.getTransactionReceipt({hash:txHash.value}).catch(()=>null);
+        if(epoch!==txEpoch) return;
+        if(existing) { txState.value='complete'; txMessage.value=existing.status==='success'?'Confirmed on chain':'Transaction reverted'; return; }
+        const pending=await p.client.getTransaction({hash:txHash.value}).catch(()=>null);
+        if(epoch!==txEpoch) return;
+        const hash=pending ? txHash.value : await broadcastTransfer(p,raw);
         if(epoch!==txEpoch) return;
         txHash.value=hash; txState.value='submitted'; txMessage.value='Submitted; waiting for confirmation.';
         const receipt=await p.client.waitForTransactionReceipt({hash,timeout:120000});
         if(epoch===txEpoch){txState.value='complete';txMessage.value=receipt.status==='success'?'Confirmed on chain':'Transaction reverted';}
-      } catch(e) {if(epoch===txEpoch){txState.value='uncertain';txMessage.value='Check transaction hash on chain before retrying. '+e.message;}}
+      } catch(e) {if(epoch===txEpoch){txState.value='uncertain';txMessage.value='Submission or confirmation unavailable. Retry checks the same transaction hash and uses the same signed bytes; do not create a replacement transfer blindly.';}}
     }
     function clearReview() { resetTransfer(); busy.value=false; draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
     function saveContacts(next) {
@@ -367,7 +378,7 @@ createApp({
           <div class="actions"><button v-if="reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
           <div v-if="reviewStep===3">
             <button @click="requestSigning" :disabled="!connected||!address||txState!=='idle'">Request hardware signature</button>
-            <button v-if="txState==='signed'" @click="broadcast">Broadcast signed transaction</button>
+            <button v-if="['retry','uncertain'].includes(txState)" @click="broadcast">Retry broadcast / check status</button>
             <p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
           </div>
         </div>
