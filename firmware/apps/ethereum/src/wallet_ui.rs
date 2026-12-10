@@ -3,14 +3,14 @@ use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, w
 use zeroize::Zeroizing;
 use crate::reset_feedback::{wallet_feedback, WalletStage};
 
-fn gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Option<Button> {
+fn gesture(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer) -> Option<Button> {
     let start = timer.elapsed_ms();
     let mut debounce = Debouncer::new();
     debounce.cancel(start);
     let mut armed = false;
     let mut pressed = 0;
     while timer.elapsed_ms().saturating_sub(start) < 120_000 {
-        let raw = matrix.scan_raw(timer);
+        let raw = matrix.scan_raw()?;
         let now = timer.elapsed_ms();
         if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1
             || (pressed != 0 && raw != 0 && raw != pressed) {
@@ -45,7 +45,7 @@ pub struct Wallet {
 pub fn create(
     names: &xous_names::XousNames,
     cid: &mut Option<xous::CID>,
-    matrix: &ButtonMatrix,
+    matrix: &RecoveryInput,
     timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
@@ -102,7 +102,7 @@ pub fn create(
 }
 
 /// Collect three independent local approvals. This does not erase storage.
-pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
     let stages = [
@@ -122,17 +122,20 @@ pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
 
 // Dedicated CPU input worker, independent of blocking display refresh.
 // Only directional gestures may be buffered across a display update.
-struct RecoveryInput {
+pub struct RecoveryInput {
+    raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
     queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
     last_event_ms: std::cell::Cell<u64>,
 }
 impl RecoveryInput {
-    fn new() -> Self {
+    pub fn new() -> Self {
         use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}};
         let queue = Arc::new(Mutex::new(std::collections::VecDeque::with_capacity(32)));
         let stop = Arc::new(AtomicBool::new(false));
+        let raw = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
+        let sample = raw.clone();
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
@@ -152,6 +155,7 @@ impl RecoveryInput {
                     log::error!("[BIO-BUTTONS] scan failed");
                     break;
                 };
+                sample.store(raw as u32,Ordering::Release);
                 let now = timer.elapsed_ms();
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
                     armed=false; pressed=0; debounce.cancel(now);
@@ -171,7 +175,13 @@ impl RecoveryInput {
             }
             s.store(true,Ordering::Release);
         });
-        Self { queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
+        Self { raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
+    }
+    pub fn scan_raw(&self) -> Option<u16> {
+        use std::sync::atomic::Ordering;
+        if self.stop.load(Ordering::Acquire) { return None; }
+        let raw=self.raw.load(Ordering::Acquire);
+        if raw>1023 { None } else { Some(raw as u16) }
     }
     fn next(&self,timer:&ticktimer::Ticktimer, visible_since:u64, navigation:bool)->Option<Button> {
         use std::sync::atomic::Ordering;
@@ -219,10 +229,10 @@ fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
 }
 
 /// Local dictionary selection. No mnemonic material crosses USB.
-pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
-    matrix.release();
-    let input = RecoveryInput::new();
+    let input = matrix;
+    input.clear();
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
         let mut indices = Zeroizing::new([0u16;24]);
@@ -248,7 +258,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 match input.next(timer,timer.elapsed_ms(),false)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
                     Button::UpperRight => { index -= 1; prefix.zeroize(); selected = 0; },
-                    Button::LowerRight => if confirm_quit(&input,timer,display)? { return None; },
+                    Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
                     _ => {}
                 }
                 continue;
@@ -311,15 +321,12 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     } else if index > 0 { index -= 1; indices[index] = 0; }
                     selected = 0;
                 }
-                Button::LowerRight => if confirm_quit(&input,timer,display)? { return None; },
+                Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
                 _ => {}
             }
         }
     })();
-    let input_fault = input.stop.load(std::sync::atomic::Ordering::Acquire);
-    drop(input);
-    // Do not reacquire GPIO pins after a potentially quarantined BIO fault.
-    if !input_fault { matrix.activate(); }
+    input.clear();
     let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
@@ -346,9 +353,9 @@ fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
                     }
 }
 
-pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
-    matrix.release();
-    let input = RecoveryInput::new();
+pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
+    let input = matrix;
+    input.clear();
     let result = (|| {
     let mut selected = 0;
     let mut events = 0;
@@ -370,10 +377,7 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
         }
     }
     })();
-    let input_fault = input.stop.load(std::sync::atomic::Ordering::Acquire);
-    drop(input);
-    // Do not reacquire GPIO pins after a potentially quarantined BIO fault.
-    if !input_fault { matrix.activate(); }
+    input.clear();
     let started = timer.elapsed_ms();
     let cleaned = screen::wallet_clean(display);
     log::info!("[KEYBOARD] secure cleanup success={} elapsed_ms={}", cleaned, timer.elapsed_ms().saturating_sub(started));
