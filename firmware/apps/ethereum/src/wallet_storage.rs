@@ -164,7 +164,7 @@ fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), Stora
     if slots.read(1)? != b { return Err(StorageError::ReadbackMismatch); }
     slots.write(2, &metadata)?;
     let observed = [slots.read(0)?, slots.read(1)?, slots.read(2)?];
-    if observed != [Ok(a), Ok(b), Ok(metadata)] || classify(&observed) != WalletState::RecordPresent {
+    if observed != [a, b, metadata] || classify(&observed.map(Ok)) != WalletState::RecordPresent {
         return Err(StorageError::ReadbackMismatch);
     }
     Ok(())
