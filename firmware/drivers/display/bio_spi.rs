@@ -192,6 +192,7 @@ pub struct BioSpiIo {
     current_dc_data: bool,
     bio_completion_sequence: u32,
     last_normal_refresh_completed_ms: Option<u64>,
+    faulted: bool,
     core_initialized: bool,
     core_running: bool,
     pins_mapped: bool,
@@ -381,6 +382,7 @@ impl BioSpiIo {
             current_dc_data: false,
             bio_completion_sequence: 0,
             last_normal_refresh_completed_ms: None,
+            faulted: false,
             core_initialized: true,
             core_running: true,
             pins_mapped: true,
@@ -413,6 +415,7 @@ impl BioSpiIo {
                 #[cfg(feature = "debug-boot")]
                 log::trace!("[WELCOME-BIO-FIFO {}] completion received after {}ms", sequence, elapsed);
                 if token != 0x00a5 {
+                    self.faulted = true;
                     log::error!("[WELCOME-BIO-FIFO {}] unexpected token", sequence);
                     return Err(TransportError::Io);
                 }
@@ -422,15 +425,16 @@ impl BioSpiIo {
             if elapsed >= FIFO_TIMEOUT_MS {
                 #[cfg(feature = "debug-boot")]
                 log::error!("[WELCOME-BIO-FIFO {}] TIMEOUT waiting for completion token after {}ms", sequence, elapsed);
-                return Err(TransportError::BusyTimeout);
+                self.faulted = true; return Err(TransportError::BusyTimeout);
             }
-            self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+            self.ticktimer.sleep_ms(1).map_err(|_| { self.faulted = true; TransportError::Io })?;
         }
     }
 
     /// Host-to-BIO FIFO1 is eight words deep. Never write a full FIFO:
     /// writes are direct MMIO, not blocking Xous IPC, and overflow loses bytes.
     fn push_fifo1(&mut self, word: u32) -> Result<(), TransportError> {
+        if self.faulted { return Err(TransportError::Io); }
         // Fast path: avoid a Ticktimer IPC for every byte when FIFO has room.
         if self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL1) < 8 {
             self.tx.csr.wo(bio_bdma::SFR_TXF1, word);
@@ -449,7 +453,7 @@ impl BioSpiIo {
             if spins & 0x3ff == 0
                 && self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS
             {
-                return Err(TransportError::BusyTimeout);
+                self.faulted = true; return Err(TransportError::BusyTimeout);
             }
             core::hint::spin_loop();
         }
@@ -543,11 +547,11 @@ impl SoftSpiIo for BioSpiIo {
             let start = self.ticktimer.elapsed_ms();
             for byte in chunk {
                 while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) == 0 {
-                    if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS { return Err(TransportError::BusyTimeout); }
-                    self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+                    if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS { self.faulted = true; return Err(TransportError::BusyTimeout); }
+                    self.ticktimer.sleep_ms(1).map_err(|_| { self.faulted = true; TransportError::Io })?;
                 }
                 let word = self.rx.csr.r(bio_bdma::SFR_RXF2);
-                if word & !0xff != 0x100 { return Err(TransportError::Io); }
+                if word & !0xff != 0x100 { self.faulted = true; return Err(TransportError::Io); }
                 *byte = word as u8;
             }
         }
@@ -565,14 +569,14 @@ impl SoftSpiIo for BioSpiIo {
         loop {
             self.push_fifo1(10)?;
             while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2)==0 {
-                if self.ticktimer.elapsed_ms().saturating_sub(start)>=timeout_ms { return Err(TransportError::BusyTimeout); }
-                self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+                if self.ticktimer.elapsed_ms().saturating_sub(start)>=timeout_ms { self.faulted = true; return Err(TransportError::BusyTimeout); }
+                self.ticktimer.sleep_ms(1).map_err(|_| { self.faulted = true; TransportError::Io })?;
             }
             let word=self.rx.csr.r(bio_bdma::SFR_RXF2);
-            if word & !1 != 0x200 { return Err(TransportError::Io); }
+            if word & !1 != 0x200 { self.faulted = true; return Err(TransportError::Io); }
             if (word & 1 != 0)==high { return Ok(()); }
             if self.ticktimer.elapsed_ms().saturating_sub(start)>=timeout_ms { return Err(TransportError::BusyTimeout); }
-            self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+            self.ticktimer.sleep_ms(1).map_err(|_| { self.faulted = true; TransportError::Io })?;
         }
     }
 
@@ -607,12 +611,12 @@ impl Drop for BioSpiIo {
         self.iox.set_gpio_pin_value(IoxPort::PB, 2, IoxValue::High);
         self.iox.set_gpio_pin_value(IoxPort::PB, 3, IoxValue::High);
         if self.core_initialized {
-            let _ = self.bio.de_init_core(self.core);
+            if self.bio.de_init_core(self.core).is_err() { log::error!("[BIO-DISPLAY] stop failed; grant quarantined"); return; }
             self.core_initialized = false;
             self.core_running = false;
         }
         if self.pins_mapped {
-            let _ = self.bio.setup_io_config(unmap_our_bio_pins());
+            if self.bio.setup_io_config(unmap_our_bio_pins()).is_err() { log::error!("[BIO-DISPLAY] unmap failed; grant quarantined"); return; }
             self.pins_mapped = false;
         }
         // Return the panel pins to safe GPIO idle levels before releasing the lease.
@@ -629,6 +633,6 @@ impl Drop for BioSpiIo {
         // handle is not an owning Rust allocation, so no zeroing is required.
         drop(self._tx_handle.take());
         drop(self._rx_handle.take());
-        let _ = self.bio.release_resources(self.grant.grant_id);
+        if !self.faulted { let _ = self.bio.release_resources(self.grant.grant_id); } else { log::error!("[BIO-DISPLAY] FIFO fault; grant quarantined until reboot"); }
     }
 }
