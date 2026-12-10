@@ -46,7 +46,7 @@ platform_key() {
         rustc -vV
         cargo -V
         rustup show active-toolchain
-        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$0" devkey/dev.key
+        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$APP_DIR/build.sh" devkey/dev.key
         printf '%s\n' "$DEBUG_TOOLS" "${RUSTFLAGS:-}" "${CARGO_ENCODED_RUSTFLAGS:-}" "${CARGO_TARGET_RISCV32IMAC_UNKNOWN_XOUS_ELF_RUSTFLAGS:-}"
     ) | shasum -a 256 | awk '{print $1}'
 }
