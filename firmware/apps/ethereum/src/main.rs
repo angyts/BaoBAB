@@ -72,7 +72,7 @@ fn main() -> ! {
                     log::info!("[BIO-BUTTONS] explicit first initialization");
                     matrix = Some(wallet_ui::RecoveryInput::new());
                 }
-                if matches!(scalar.id, 2 | 3 | 12 | 13 | 14 | 15 | 16) && !display_attempted {
+                if matches!(scalar.id, 2 | 3 | 12 | 13 | 14 | 15 | 16 | 17) && !display_attempted {
                     display_attempted = true;
                     log::info!("[BIO-DISPLAY] explicit first initialization");
                     display = screen::init();
@@ -204,6 +204,23 @@ fn main() -> ! {
                 let matrix = matrix.as_ref().expect("input initialized");
                 let ok = wallet_ui::keyboard_test(matrix, &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, if ok { 68 } else { 69 });
+                continue;
+            }
+            #[cfg(feature = "debug-tools")]
+            if scalar.id == 17 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                let result = (|| -> Option<usize> {
+                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
+                    let root = store.load().ok()?;
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    drop(words); drop(root);
+                    let address = core::str::from_utf8(&address).ok()?;
+                    if !screen::receive(&mut display,address) { return None; }
+                    log::info!("[RECEIVE] Sepolia address: {}",address);
+                    Some(70)
+                })().unwrap_or(71);
+                if result != 70 { let _ = screen::recovery_page(&mut display,&["Receive unavailable","Check wallet status"]); }
+                let _ = xous::return_scalar(msg.sender,result);
                 continue;
             }
             // Read-only wallet status is available independently of debug tools.
