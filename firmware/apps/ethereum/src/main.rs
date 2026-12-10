@@ -65,7 +65,7 @@ fn main() -> ! {
             #[cfg(feature = "debug-tools")]
             if (12..=13).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
                 let result = (|| -> Option<usize> {
-                    if !wallet_storage::STORAGE_QUALIFIED { return Some(60); }
+                    if !wallet_storage::EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Some(60); }
                     let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
                     if scalar.id == 12 {
                         if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
