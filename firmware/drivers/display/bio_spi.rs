@@ -389,7 +389,11 @@ impl BioSpiIo {
             transaction_started_ms: None,
         };
         // Verify the bootstrap completed before accepting any display request.
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-DISPLAY] bootstrap core={:?} mask={:#x} FIFO1/2", owner.core, BIO_PIN_MASK);
         owner.flush_transfer()?;
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-DISPLAY] bootstrap acknowledged");
         Ok(owner)
     }
 
@@ -542,6 +546,10 @@ impl SoftSpiIo for BioSpiIo {
     fn read_bytes(&mut self, bytes: &mut [u8], _half_period_us: u32) -> Result<(), TransportError> {
         // Bound outstanding requests to seven of the eight FIFO entries.
         // Drain each batch before issuing the next; never log received bytes.
+        #[cfg(feature = "debug-tools")]
+        let read_started = self.ticktimer.elapsed_ms();
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-DISPLAY] readback begin bytes={}", bytes.len());
         for chunk in bytes.chunks_mut(7) {
             for _ in 0..chunk.len() { self.push_fifo1(5)?; }
             let start = self.ticktimer.elapsed_ms();
@@ -555,6 +563,8 @@ impl SoftSpiIo for BioSpiIo {
                 *byte = word as u8;
             }
         }
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-DISPLAY] readback complete elapsed_ms={}", self.ticktimer.elapsed_ms().saturating_sub(read_started));
         Ok(())
     }
 
