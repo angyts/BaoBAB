@@ -236,6 +236,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         let mut prefix = Zeroizing::new(String::with_capacity(8));
         let mut selected = 0usize;
         use zeroize::Zeroize;
+        let mut entry_since = timer.elapsed_ms();
         loop {
             if index == 24 {
                 let mut phrase = Zeroizing::new(String::with_capacity(216));
@@ -254,6 +255,8 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
                     _ => {}
                 }
+                input.clear();
+                entry_since = timer.elapsed_ms();
                 continue;
             }
             let heading = format!("Restore word {:02}/24", index+1);
@@ -276,7 +279,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             let started = timer.elapsed_ms();
             if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
             log::info!("[RESTORE] present_ms={}",timer.elapsed_ms().saturating_sub(started));
-            match input.next(timer,timer.elapsed_ms(),true)? {
+            match input.next(timer,entry_since,true)? {
                 direction @ (Button::Up | Button::Down | Button::Left | Button::Right) => {
                     selected = input.coalesce(keyboard_move(selected,count,direction),count);
                 },
@@ -285,12 +288,14 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     indices[index]=chosen as u16;
                     index+=1; prefix.zeroize(); selected=0;
                     input.clear();
+                    entry_since = timer.elapsed_ms();
                     log::info!("[RESTORE] word accepted");
                 },
                 Button::UpperLeft => {
                     prefix.push(keys[selected] as char);
                     selected=0;
                     input.clear();
+                    entry_since = timer.elapsed_ms();
                 },
                 Button::UpperRight => {
                     if !prefix.is_empty() {
@@ -299,8 +304,14 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                         prefix.replace_range(last.., " ");
                         prefix.truncate(last);
                     } else if index > 0 { index -= 1; indices[index] = 0; }
+                    input.clear();
+                    entry_since = timer.elapsed_ms();
                 }
-                Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
+                Button::LowerRight => {
+                    if confirm_quit(input,timer,display)? { return None; }
+                    input.clear();
+                    entry_since = timer.elapsed_ms();
+                },
                 _ => {}
             }
         }
