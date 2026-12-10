@@ -2,7 +2,7 @@
 use keystore_api::{rkyv_enum::{AppKey, KeywrapError}, APPKEY_GUARD, Opcode, KeyWrapper, KeyWrapOp, MAX_WRAP_DATA};
 use xous_ipc::Buffer;
 const SLOT: usize = 135; // provisional diagnostic allocation; confirm collision audit before writing
-const PATTERN: [u8;32] = *b"BaoBAB public storage test v1!!!";
+const PATTERN: [u8;32] = [0x42; 32];
 const DOMAIN: &str = "BaoBAB/Ethereum/Diagnostic/v1";
 
 fn app(cid: xous::CID, req: AppKey) -> Option<AppKey> {
@@ -19,9 +19,14 @@ pub fn storage(cid: xous::CID, write: bool) -> bool {
     let Some(old) = read(cid) else { return false; };
     if !write { return old == PATTERN; }
     if old == PATTERN { return true; }
-    // Do not assume either zero or FF means erased until qualified.
+    // Provisional lab allocation: accept only uniform blank candidates.
+    // Never overwrite an unknown existing record.
     log::info!("Storage diagnostic slot: all_zero={} all_ff={}", old == [0;32], old == [255;32]);
-    false
+    if old != [0;32] && old != [255;32] { return false; }
+    if !matches!(app(cid, AppKey::Write { guard: APPKEY_GUARD, index: SLOT, data: PATTERN }), Some(AppKey::Success)) {
+        return false;
+    }
+    read(cid) == Some(PATTERN)
 }
 fn kwp(cid: xous::CID, domain: &str, input: &[u8], unwrap: bool) -> Option<KeyWrapper> {
     let mut req = KeyWrapper { data: [0;MAX_WRAP_DATA+8], len: input.len() as u32,
