@@ -65,6 +65,8 @@ impl BioMatrix {
     pub fn new() -> Option<Self> {
         let mut bio = Bio::new();
         let grant = bio.claim_resources(&ResourceSpec::new("BaoBAB buttons").any_core().fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK)).ok()?;
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-BUTTONS] grant cores={:?} mask={:#x} FIFO0/3", grant.cores, MATRIX_MASK);
         let handles = (|| {
             Some((unsafe { bio.get_core_handle(Fifo::Fifo0) }.ok().flatten()?, unsafe { bio.get_core_handle(Fifo::Fifo3) }.ok().flatten()?))
         })();
@@ -83,6 +85,8 @@ impl BioMatrix {
         scanner.mapped=true;
         if scanner.bio.setup_io_config(IoConfig{mode:IoConfigMode::SetOnly,mapped:MATRIX_MASK,..IoConfig::default()}).is_err(){return None;}
         scanner.bio.set_core_run_state(&scanner.grant,true);
+        #[cfg(feature = "debug-tools")]
+        log::info!("[BIO-BUTTONS] pin mapping and core startup complete");
         Some(scanner)
     }
     pub fn scan(&mut self,timer:&Ticktimer)->Option<u16>{
@@ -92,7 +96,7 @@ impl BioMatrix {
         self.tx.csr.wo(bio_bdma::SFR_TXF0,1);
         let start=timer.elapsed_ms();
         while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
-            if timer.elapsed_ms().saturating_sub(start)>100{return None;}
+            if timer.elapsed_ms().saturating_sub(start)>100{log::error!("[BIO-BUTTONS] FIFO response timeout");return None;}
             timer.sleep_ms(1).ok()?;
         }
         let raw=self.rx.csr.r(bio_bdma::SFR_RXF3);
