@@ -1,5 +1,7 @@
 # Baochip BIO I2S audio — recovery checkpoint
 
+> **Current checkpoint — 10 December 2026:** Current Ethereum display permanently claims FIFO1/2 after initialization; loader owns Core0/FIFO0, buttons target FIFO3. A free Core3 does not imply free streaming FIFO. Audio must redesign/schedule resources; no new audio qualification. See [10 December wallet/BIO checkpoint](../research/WALLET_BIO_CHECKPOINT_2026-12-10.md) for evidence, current allocation and next UAT. Historical sections below are retained for provenance where applicable.
+
 ## Status (2026-12-03)
 
 Local checkout `xous-recovery`, detached at `bcfdca404` (v0.10.1). Goal: native BIO I2S playback through MAX98357A on BaoBAB/Dabao. PWM fallback abandoned; no UART debugging or boot0 changes. This is a research checkpoint, not a claim of working audio.
