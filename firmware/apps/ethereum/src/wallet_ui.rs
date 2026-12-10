@@ -281,7 +281,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 }
                 if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
             } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LR: cancel"]) { return None; }
-            match recovery_gesture(matrix,timer)? {
+            match input.next(timer,timer.elapsed_ms(),true)? {
                 direction @ (Button::Up | Button::Down | Button::Left | Button::Right) if matches > 1 => {
                     selected = input.coalesce(keyboard_move(selected, count, direction), count);
                 },
