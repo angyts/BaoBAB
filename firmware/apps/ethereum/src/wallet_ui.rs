@@ -110,7 +110,6 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 // Dedicated CPU input worker, independent of blocking display refresh.
 // Only directional gestures may be buffered across a display update.
 pub struct RecoveryInput {
-    trace: std::sync::Arc<std::sync::atomic::AtomicBool>,
     raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
     queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -124,8 +123,6 @@ impl RecoveryInput {
         let stop = Arc::new(AtomicBool::new(false));
         let raw = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
         let sample = raw.clone();
-        let trace = Arc::new(AtomicBool::new(false));
-        let verbose = trace.clone();
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
@@ -143,11 +140,8 @@ impl RecoveryInput {
             let mut pressed = 0;
             let mut began = 0;
             let mut scans = 0u32;
-            let mut previous = u16::MAX;
-            let mut previous_at = timer.elapsed_ms();
             let mut rejected = 0u32;
             let mut emitted = 0u32;
-            let mut transitions = 0u32;
             let mut report = timer.elapsed_ms();
             while !s.load(Ordering::Acquire) {
                 let raw = matrix.scan_raw(&timer);
@@ -155,16 +149,11 @@ impl RecoveryInput {
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
                     log::info!("[GPIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
-                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] summary transitions={} rejected_samples={} emitted={} queue={}", transitions,rejected,emitted,q.lock().unwrap().len()); }
-                    transitions=0; rejected=0; emitted=0;
+                    log::info!("[GPIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
+                    rejected=0; emitted=0;
                     scans = 0; report = timer.elapsed_ms();
                 }
                 let now = timer.elapsed_ms();
-                if raw != previous {
-                    transitions+=1;
-                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] raw={:#05x} previous={:#05x} previous_duration_ms={} armed={} pressed={:#05x}",raw,previous,now.saturating_sub(previous_at),armed,pressed); }
-                    previous=raw; previous_at=now;
-                }
                 let mut changed = false;
                 for bit in 0..10 {
                     let mask = 1u16 << bit;
@@ -183,26 +172,24 @@ impl RecoveryInput {
                 if raw != 0 { release_since = now; }
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
                     rejected+=1;
-                    if verbose.load(Ordering::Acquire) && (armed || pressed!=0) { log::info!("[INPUT-TRACE] gesture rejected raw={:#05x} pressed={:#05x}",raw,pressed); }
                     armed=false; pressed=0;
                 } else if raw == 0 && stable_mask == 0 && now.saturating_sub(release_since) >= 20 {
                     if armed && pressed!=0 {
                         if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
                             let mut q=q.lock().unwrap();
-                            if q.len()<32 { q.push_back((button,began)); emitted+=1; if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] enqueue mask={:#05x} held_ms={} depth={}",pressed,now.saturating_sub(began),q.len()); } }
+                            if q.len()<32 { q.push_back((button,began)); emitted+=1; }
                             else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
                         }
                     }
                     armed=true; pressed=0;
                 } else if armed && changed && stable_mask != 0 && stable_mask == raw && raw.count_ones()==1 && pressed==0 {
                     pressed=stable_mask; began=changed_at[raw.trailing_zeros() as usize];
-                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] debounced press mask={:#05x}",pressed); }
                 }
                 if timer.sleep_ms(1).is_err() { break; }
             }
             s.store(true,Ordering::Release);
         });
-        Self { trace, raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
+        Self { raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
     }
     pub fn scan_raw(&self) -> Option<u16> {
         use std::sync::atomic::Ordering;
@@ -228,7 +215,6 @@ impl RecoveryInput {
         while let Some(&(button,began))=queue.front() {
             if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
             queue.pop_front();
-            if self.trace.load(std::sync::atomic::Ordering::Acquire) { log::info!("[INPUT-TRACE] coalesced mask={:#05x}",button as u16); }
             selected=keyboard_move(selected,count,button);
             self.last_event_ms.set(began);
         }
@@ -243,7 +229,6 @@ impl RecoveryInput {
             let event = self.queue.lock().unwrap().pop_front();
             if let Some((button, began)) = event {
                 self.last_event_ms.set(began);
-                if self.trace.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] dequeue mask={:#05x} age_ms={}",button as u16,timer.elapsed_ms().saturating_sub(began)); }
                 if matches!(button, Button::Up | Button::Down | Button::Left | Button::Right) {
                     *selected = self.coalesce(keyboard_move(*selected,count,button),count);
                 }
@@ -283,9 +268,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     let input = matrix;
     log::info!("[WALLET-UI] input session begin");
     input.clear();
-    // Development burner-wallet trace: keystrokes can reconstruct mnemonic.
-    log::warn!("[RESTORE] sensitive input tracing enabled; burner wallet only");
-    input.trace.store(true,std::sync::atomic::Ordering::Release);
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
         let mut indices = Zeroizing::new([0u16;24]);
@@ -337,14 +319,12 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             if unique_page {
                 if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LL: cancel"]) { return None; }
             } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
-            log::info!("[RESTORE] present_ms={} press_to_visible_ms={} queue_depth={}",timer.elapsed_ms().saturating_sub(started),timer.elapsed_ms().saturating_sub(input.last_event_ms.get()),input.queue.lock().unwrap().len());
             match input.keyboard_event(timer,&mut selected,count)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if unique_page || keys[selected] == b'*' => {
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index]=chosen as u16;
                     index+=1; prefix.zeroize(); selected=0;
-                        log::info!("[RESTORE] word accepted");
                 },
                 Button::UpperLeft => {
                     prefix.push(keys[selected] as char);
@@ -359,7 +339,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     } else if index > 0 { index -= 1; indices[index] = 0; }
                     }
                 Button::LowerLeft => {
-                    log::info!("[RESTORE] cancel requested");
                     if confirm_quit(input,timer,display)? { return None; }
                     input.clear();
                     },
@@ -367,7 +346,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             }
         }
     })();
-    input.trace.store(false,std::sync::atomic::Ordering::Release);
     input.clear();
     let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
@@ -417,7 +395,6 @@ fn keyboard_rows(keys: &[u8], selected: usize) -> [Zeroizing<String>;3] {
 pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
     let input = matrix;
     input.clear();
-    input.trace.store(true,std::sync::atomic::Ordering::Release);
     let result = (|| {
     let mut selected = 0;
     let mut events = 0;
@@ -434,7 +411,6 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
         }
     }
     })();
-    input.trace.store(false,std::sync::atomic::Ordering::Release);
     input.clear();
     let started = timer.elapsed_ms();
     let cleaned = screen::wallet_clean(display);
