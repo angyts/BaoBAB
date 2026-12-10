@@ -18,6 +18,8 @@ mod wallet_crypto;
 mod wallet_storage;
 mod reset_feedback;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+mod wallet_ui;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod storage_test;
 
 #[cfg(target_os = "xous")]
@@ -60,6 +62,29 @@ fn main() -> ! {
             // "eth ping", sends opcode 0 with four zero arguments, and prints
             // "pong" when the numeric reply is 1. This process never sees text.
             // A scalar is a single numeric value, not a string or buffer.
+            #[cfg(feature = "debug-tools")]
+            if (12..=13).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                let result = (|| -> Option<usize> {
+                    if !wallet_storage::STORAGE_QUALIFIED { return Some(60); }
+                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
+                    if scalar.id == 12 {
+                        if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
+                        let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                        let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
+                        store.save(&wallet.entropy).ok()?;
+                    }
+                    let root = store.load().ok()?;
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    drop(words); drop(root);
+                    let address = core::str::from_utf8(&address).ok()?;
+                    log::info!("Wallet verified: {}", address);
+                    if !screen::wallet_page(&mut display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }
+                    Some(62)
+                })().unwrap_or(63);
+                let _ = xous::return_scalar(msg.sender, result);
+                continue;
+            }
             // Read-only wallet status is available independently of debug tools.
             if scalar.id == 11 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 use wallet_storage::WalletState;
