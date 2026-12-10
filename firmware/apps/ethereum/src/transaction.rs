@@ -72,6 +72,46 @@ mod tests {
         expected.extend_from_slice(&[0x11;20]); expected.extend_from_slice(&[1,0x80,0xc0]);
         assert_eq!(fixture().unsigned().unwrap(),expected);
     }
+    #[test] fn wire_roundtrip_and_signature_recovery() {
+        let t=fixture();
+        let mut wire=Vec::new();
+        wire.extend_from_slice(&t.chain_id.to_be_bytes());
+        wire.extend_from_slice(&t.nonce.to_be_bytes());
+        wire.extend_from_slice(&t.priority_fee.to_be_bytes());
+        wire.extend_from_slice(&t.max_fee.to_be_bytes());
+        wire.extend_from_slice(&t.gas_limit.to_be_bytes());
+        wire.extend_from_slice(&t.to);
+        wire.extend_from_slice(&t.value.to_be_bytes());
+        assert_eq!(Transfer::decode_wire(&wire),Some(t.clone()));
+        assert!(Transfer::decode_wire(&wire[..91]).is_none());
+        // Public fixture only. Recover the signer from the actual signed envelope.
+        let root=[0u8;32];
+        let raw=t.sign(&root).unwrap();
+        let fields=t.fields().unwrap();
+        assert_eq!(&raw[..2], &[2,0xf8]);
+        assert_eq!(raw[2] as usize,raw.len()-3);
+        assert_eq!(&raw[3..3+fields.len()],fields.as_slice());
+        let mut tail=&raw[3+fields.len()..];
+        let parity=match tail[0] {0x80=>0,1=>1,_=>panic!("invalid parity")};
+        tail=&tail[1..];
+        fn scalar(tail:&mut &[u8])->[u8;32] {
+            let prefix=tail[0];
+            let mut out=[0;32];
+            if prefix<128 {out[31]=prefix; *tail=&tail[1..];}
+            else {let n=(prefix-128) as usize; assert!((1..=32).contains(&n));out[32-n..].copy_from_slice(&tail[1..1+n]);*tail=&tail[1+n..];}
+            out
+        }
+        let r=scalar(&mut tail); let s=scalar(&mut tail);
+        assert!(tail.is_empty());
+        let sig=k256::ecdsa::Signature::from_scalars(r,s).unwrap();
+        assert!(sig.normalize_s().is_none());
+        let hash=Keccak256::digest(t.unsigned().unwrap());
+        let key=k256::ecdsa::VerifyingKey::recover_from_prehash(&hash,&sig,k256::ecdsa::RecoveryId::from_byte(parity).unwrap()).unwrap();
+        let public=key.to_encoded_point(false);
+        let recovered=Keccak256::digest(&public.as_bytes()[1..]);
+        let expected=crate::wallet_crypto::address(&crate::wallet_crypto::mnemonic(&root).unwrap()).unwrap();
+        assert_eq!(&recovered[12..],&expected[..]);
+    }
     #[test] fn rejects_overflow_and_invalid_fees() {
         let mut t=fixture(); t.max_fee=u128::MAX; assert!(t.unsigned().is_none());
         t.max_fee=1;t.priority_fee=2;assert!(t.unsigned().is_none());
