@@ -201,7 +201,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
      let mut frame=Framebuffer::default();
      let font=BlitstrGlyphs;
      draw_text(&mut frame,&font,8,4,"Authorize transaction",TextStyle::Monospace,1);
-     draw_text(&mut frame,&font,8,25,"Hold LL + LR",TextStyle::Monospace,1);
+     draw_text(&mut frame,&font,8,25,"Hold UL + UR",TextStyle::Monospace,1);
      frame.fill_rect(8,49,234,20,Color::Black);
      frame.fill_rect(9,50,232,18,Color::White);
      if step>0 {frame.fill_rect(9,50,232*step.min(4)/4,18,Color::Black);}
