@@ -1,10 +1,12 @@
 # BaoBAB Xous Upgrade and Hardware Wallet Storage Specification
 
+> **Current checkpoint — 10 December 2026:** Experimental creation/reload, overwrite protection and triple-confirmed logical zero reset passed; restoration pending. Slots 132–134 blank in latest log. Voice/haptic placeholders do not satisfy production reset requirements; logical zeroing is not secure erase. Earlier design requirements remain production gates. See [10 December wallet/BIO checkpoint](../research/WALLET_BIO_CHECKPOINT_2026-12-10.md) for evidence, current allocation and next UAT. Historical sections below are retained for provenance where applicable.
+
 **Date:** 9 December 2026 (Singapore time)  
-**Status:** Design specification; implementation and hardware qualification outstanding  
+**Status:** Xous migration and experimental wallet lifecycle implemented; partial hardware UAT passed; production qualification outstanding  
 **Board:** Baochip-1x Dabao  
-**Current BaoBAB Xous baseline:** betrusted-io/xous-core at bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9  
-**Proposed Xous baseline:** betrusted-io/xous-core at ce9a96e16c18aaff69a3a17635c177c3e4026df6  
+**Historical BaoBAB Xous baseline:** betrusted-io/xous-core at bcfdca40486cc7e0cecfb76fed20cd2b84d5a2e9  
+**Current pinned Xous baseline:** betrusted-io/xous-core at ce9a96e16c18aaff69a3a17635c177c3e4026df6  
 **RailBao source inspected:** btchip/ethereum-app at 130ed38bc340c7cdd34d055606aeb88d1eec9848  
 **Ethereum Foundation source inspected:** ethereum/ethereum-app at 34512d4dd2c06514d6c8204203c0b4c935e58455
 
