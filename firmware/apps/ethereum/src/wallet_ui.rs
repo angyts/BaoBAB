@@ -119,3 +119,64 @@ pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     }
     true
 }
+
+/// Local dictionary selection. No mnemonic material crosses USB.
+/// Up/down select a valid next letter; UL accepts it; UR cancels.
+/// The selected prefix is wiped on every word and on exit.
+pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+    display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
+    let result = (|| {
+        let dictionary = bip39::Language::English.word_list();
+        let mut phrase = Zeroizing::new(String::with_capacity(216));
+        for index in 0..24 {
+            let mut prefix = Zeroizing::new(String::with_capacity(8));
+            let mut selected = 0usize;
+            loop {
+                let mut candidates = [0u8;27];
+                let mut count = 0usize;
+                let mut matches = 0usize;
+                let mut unique = "";
+                for &word in dictionary.iter().filter(|w| w.starts_with(prefix.as_str())) {
+                    matches += 1; unique = word;
+                    let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
+                    if !candidates[..count].contains(&next) {
+                        candidates[count] = next; count += 1;
+                    }
+                }
+                if count == 0 { return None; }
+                let heading = format!("Restore word {:02}/24", index+1);
+                if matches == 1 {
+                    if !screen::wallet_page(display, &[&heading, unique, "UL: accept UR: cancel"]) { return None; }
+                    if gesture(matrix,timer)? != Button::UpperLeft { return None; }
+                    if index != 0 { phrase.push(' '); }
+                    phrase.push_str(unique);
+                    break;
+                }
+                selected %= count;
+                let next = candidates[selected];
+                let mut shown = Zeroizing::new(String::with_capacity(16));
+                shown.push_str(&prefix);
+                if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
+                if !screen::wallet_page(display, &[&heading, &shown, "Up/Down: letter", "UL: select UR: cancel"]) { return None; }
+                match gesture(matrix,timer)? {
+                    Button::Up => selected = (selected+count-1)%count,
+                    Button::Down => selected = (selected+1)%count,
+                    Button::UpperLeft if next == 0 => {
+                        if index != 0 { phrase.push(' '); }
+                        phrase.push_str(&prefix);
+                        break;
+                    }
+                    Button::UpperLeft => { prefix.push(next as char); selected=0; }
+                    Button::UpperRight => return None,
+                    _ => {}
+                }
+            }
+        }
+        let root = wallet_crypto::restore_entropy(&phrase).ok()?;
+        if !screen::wallet_page(display, &["Recovery checksum OK", "Restore this wallet?", "UL: yes UR: cancel"]) { return None; }
+        if gesture(matrix,timer)? != Button::UpperLeft { return None; }
+        Some(root)
+    })();
+    let cleaned = screen::wallet_clean(display);
+    if cleaned { result } else { None }
+}
