@@ -17,6 +17,7 @@ bip32 = { version = "=0.5.3", default-features = false, features = ["secp256k1",
 zeroize = { version = "=1.8.1", default-features = false }
 sha3 = { version = "=0.10.8", default-features = false }
 keystore-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["gen2", "app-keys"] }
+sha2 = { version = "=0.10.9", default-features = false }
 xous-ipc = "0.10.12"
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 
@@ -37,6 +38,10 @@ log = "0.4.14"
 # Offer the pinned Git package instead of crates.io. Cargo must still select
 # a compatible version; Cargo.lock records the actual resolution.
 [patch.crates-io.keystore-api]
+git = "https://github.com/betrusted-io/xous-core"
+rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6"
+
+[patch.crates-io.xous-ipc]
 git = "https://github.com/betrusted-io/xous-core"
 rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6"
 
