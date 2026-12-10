@@ -1,0 +1,46 @@
+//! Diagnostic only. Never access wallet slots 132..=134.
+use keystore_api::{rkyv_enum::{AppKey, KeywrapError}, APPKEY_GUARD, Opcode, KeyWrapper, KeyWrapOp, MAX_WRAP_DATA};
+use xous_ipc::Buffer;
+const SLOT: usize = 135; // provisional diagnostic allocation; confirm collision audit before writing
+const PATTERN: [u8;32] = *b"BaoBAB public storage test v1!!!";
+const DOMAIN: &str = "BaoBAB/Ethereum/Diagnostic/v1";
+
+fn app(cid: xous::CID, req: AppKey) -> Option<AppKey> {
+    let mut buf = Buffer::into_buf(req).ok()?;
+    buf.lend_mut(cid, Opcode::AppKeyOp as u32).ok()?;
+    buf.to_original::<AppKey,_>().ok()
+}
+fn read(cid: xous::CID) -> Option<[u8;32]> {
+    match app(cid, AppKey::ReadRequest { guard: APPKEY_GUARD, index: SLOT })? {
+        AppKey::ReadResponse { data } => Some(data), _ => None,
+    }
+}
+pub fn storage(cid: xous::CID, write: bool) -> bool {
+    let Some(old) = read(cid) else { return false; };
+    if !write { return old == PATTERN; }
+    if old == PATTERN { return true; }
+    // Do not assume either zero or FF means erased until qualified.
+    log::info!("Storage diagnostic slot: all_zero={} all_ff={}", old == [0;32], old == [255;32]);
+    false
+}
+fn kwp(cid: xous::CID, domain: &str, input: &[u8], unwrap: bool) -> Option<KeyWrapper> {
+    let mut req = KeyWrapper { data: [0;MAX_WRAP_DATA+8], len: input.len() as u32,
+        domain: domain.into(), op: if unwrap { KeyWrapOp::Unwrap } else { KeyWrapOp::Wrap },
+        result: Some(KeywrapError::IntegrityCheckFailed), expected_len: if unwrap {32} else {0} };
+    req.data[..input.len()].copy_from_slice(input);
+    let mut buf = Buffer::into_buf(req).ok()?;
+    buf.lend_mut(cid, Opcode::AesKwp as u32).ok()?;
+    buf.to_original::<KeyWrapper,_>().ok()
+}
+pub fn wrap(cid: xous::CID) -> bool {
+    let Some(w) = kwp(cid, DOMAIN, &PATTERN, false) else {return false;};
+    if w.result.is_some() || w.len != 40 {return false;}
+    let mut blob = [0;40]; blob.copy_from_slice(&w.data[..40]);
+    let Some(p) = kwp(cid, DOMAIN, &blob, true) else {return false;};
+    if p.result.is_some() || p.len != 32 || p.data[..32] != PATTERN {return false;}
+    let Some(wrong) = kwp(cid, "BaoBAB/Ethereum/Diagnostic/wrong", &blob, true) else {return false;};
+    blob[0] ^= 1;
+    let Some(tampered) = kwp(cid, DOMAIN, &blob, true) else {return false;};
+    wrong.result == Some(KeywrapError::IntegrityCheckFailed) &&
+        tampered.result == Some(KeywrapError::IntegrityCheckFailed)
+}
