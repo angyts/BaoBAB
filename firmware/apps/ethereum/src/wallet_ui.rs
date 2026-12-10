@@ -334,6 +334,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     if i != 0 { phrase.push(' '); }
                     phrase.push_str(dictionary[word as usize]);
                 }
+                if !screen::recovery_page(display, &["Restoring wallet", "[#---------] 1/4", "Checking recovery words"]) { return None; }
                 let root = wallet_crypto::restore_entropy(&phrase);
                 drop(phrase);
                 let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "Hold SELECT: cancel"] }
@@ -405,7 +406,11 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         }
     })();
     input.clear();
-    let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
+    let _ = if result.is_some() {
+        screen::recovery_page(display, &["Restoring wallet", "[###-------] 2/4", "Cleaning for security", "Please wait"])
+    } else {
+        screen::recovery_page(display, &["Please wait", "Cleaning for security"])
+    };
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
     if cleaned { result } else { None }
