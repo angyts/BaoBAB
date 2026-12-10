@@ -268,6 +268,9 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     let input = matrix;
     log::info!("[WALLET-UI] input session begin");
     input.clear();
+    // Development burner-wallet trace: keystrokes can reconstruct mnemonic.
+    log::warn!("[RESTORE] sensitive input tracing enabled; burner wallet only");
+    input.trace.store(true,std::sync::atomic::Ordering::Release);
     let result = (|| {
         let dictionary = bip39::Language::English.word_list();
         let mut indices = Zeroizing::new([0u16;24]);
@@ -316,7 +319,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             let rows = keyboard_rows(&keys[..count],selected);
             let started = timer.elapsed_ms();
             if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
-            log::info!("[RESTORE] present_ms={}",timer.elapsed_ms().saturating_sub(started));
+            log::info!("[RESTORE] present_ms={} press_to_visible_ms={} queue_depth={}",timer.elapsed_ms().saturating_sub(started),timer.elapsed_ms().saturating_sub(input.last_event_ms.get()),input.queue.lock().unwrap().len());
             match input.keyboard_event(timer,&mut selected,count)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if keys[selected] == b'*' => {
@@ -346,6 +349,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             }
         }
     })();
+    input.trace.store(false,std::sync::atomic::Ordering::Release);
     input.clear();
     let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
