@@ -102,13 +102,12 @@ impl Slots for XousKeystore {
 
 /// Three-slot record: two wrapped payload chunks + metadata commit marker.
 /// Metadata is intentionally committed last.
+/// Interpret only fully successful reads. A failed read is never interpreted as a blank slot.
 pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
-    use StorageError::*;
     let mut all_zero = true;
     for item in slots {
         match item {
             Ok(data) => all_zero &= data.iter().all(|b| *b == 0),
-            Err(AccessDenied | ReadFailed | ServiceUnavailable) => return WalletState::StorageUnavailable,
             Err(_) => return WalletState::StorageUnavailable,
         }
     }
@@ -123,7 +122,7 @@ pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
     if &meta[..8] != MAGIC { return WalletState::Corrupted; }
     if meta[8] != 1 { return WalletState::UnsupportedVersion; }
     let expected = checksum(payload0, payload1);
-    if meta[9..].get(..22) != Some(&expected[..22]) { return WalletState::Corrupted; }
+    if meta[9..].get(..23) != Some(&expected[..23]) { return WalletState::Corrupted; }
     WalletState::Ready
 }
 
