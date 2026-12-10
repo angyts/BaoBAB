@@ -5,6 +5,12 @@
 
 
 
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+macro_rules! storage_trace { ($($arg:tt)*) => { log::info!($($arg)*) }; }
+#[cfg(all(target_os = "xous", not(feature = "debug-tools")))]
+macro_rules! storage_trace { ($($arg:tt)*) => {{}}; }
+
 pub const FIRST_SLOT: usize = 132; // AppKeyOp-relative index; global data slot 516 after APPLICATION base 384
 pub const SLOT_COUNT: usize = 3;
 pub const DOMAIN: &str = "BaoBAB/Ethereum/WalletRoot/v1";
@@ -49,8 +55,10 @@ pub struct XousKeystore { conn: xous::CID }
 #[cfg(target_os = "xous")]
 impl XousKeystore {
     pub fn connect(names: &xous_names::XousNames) -> Result<Self, StorageError> {
+        storage_trace!("[WALLET-STORAGE] connecting to Keystore");
         let conn = names.request_connection(keystore_api::SERVER_NAME_KEYS)
             .map_err(|_| StorageError::ServiceUnavailable)?;
+        storage_trace!("[WALLET-STORAGE] connected");
         Ok(Self { conn })
     }
 }
@@ -60,11 +68,12 @@ impl Slots for XousKeystore {
     fn read(&mut self, relative_index: usize) -> Result<Slot, StorageError> {
         use keystore_api::{rkyv_enum::AppKey, APPKEY_GUARD, Opcode};
         if relative_index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
+        storage_trace!("[WALLET-STORAGE] read slot={}", FIRST_SLOT + relative_index);
         let request = AppKey::ReadRequest { guard: APPKEY_GUARD, index: FIRST_SLOT + relative_index };
         let mut buf = xous_ipc::Buffer::into_buf(request).map_err(|_| StorageError::ReadFailed)?;
         buf.lend_mut(self.conn, Opcode::AppKeyOp as u32).map_err(|_| StorageError::ReadFailed)?;
         match buf.to_original::<AppKey, _>().map_err(|_| StorageError::ReadFailed)? {
-            AppKey::ReadResponse { data } => Ok(data),
+            AppKey::ReadResponse { data } => { storage_trace!("[WALLET-STORAGE] read OK slot={} len=32", FIRST_SLOT + relative_index); Ok(data) },
             AppKey::AccessDenied => Err(StorageError::AccessDenied),
             _ => Err(StorageError::ReadFailed),
         }
@@ -72,12 +81,13 @@ impl Slots for XousKeystore {
     fn write(&mut self, index: usize, data: &Slot) -> Result<(), StorageError> {
         use keystore_api::{rkyv_enum::AppKey, APPKEY_GUARD, Opcode};
         if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED || index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
+        storage_trace!("[WALLET-STORAGE] write slot={} len=32", FIRST_SLOT + index);
         let mut buf = xous_ipc::Buffer::into_buf(AppKey::Write {
             guard: APPKEY_GUARD, index: FIRST_SLOT + index, data: *data
         }).map_err(|_| StorageError::WriteFailed)?;
         buf.lend_mut(self.conn, Opcode::AppKeyOp as u32).map_err(|_| StorageError::WriteFailed)?;
         match buf.to_original::<AppKey,_>().map_err(|_| StorageError::WriteFailed)? {
-            AppKey::Success => Ok(()), AppKey::AccessDenied => Err(StorageError::AccessDenied),
+            AppKey::Success => { storage_trace!("[WALLET-STORAGE] write acknowledged slot={}", FIRST_SLOT + index); Ok(()) }, AppKey::AccessDenied => Err(StorageError::AccessDenied),
             _ => Err(StorageError::WriteFailed),
         }
     }
@@ -272,6 +282,7 @@ impl XousKeystore {
         use keystore_api::{KeyWrapper, KeyWrapOp, MAX_WRAP_DATA, Opcode, rkyv_enum::KeywrapError};
         use zeroize::Zeroize;
         if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Err(StorageError::QualificationRequired); }
+        storage_trace!("[WALLET-KWP] begin unwrap={} input_len={} expected_output={}", unwrap, input.len(), output.len());
         let mut req = KeyWrapper { data: [0;MAX_WRAP_DATA+8], len: input.len() as u32,
             domain: DOMAIN.into(), op: if unwrap { KeyWrapOp::Unwrap } else { KeyWrapOp::Wrap },
             result: Some(KeywrapError::IntegrityCheckFailed), expected_len: if unwrap {32} else {0} };
@@ -279,23 +290,30 @@ impl XousKeystore {
         let mut buf = xous_ipc::Buffer::into_buf(req).map_err(|_| StorageError::WrapFailed)?;
         buf.lend_mut(self.conn, Opcode::AesKwp as u32).map_err(|_| StorageError::WrapFailed)?;
         let mut reply = buf.to_original::<KeyWrapper,_>().map_err(|_| StorageError::WrapFailed)?;
+        storage_trace!("[WALLET-KWP] reply success={} len={}", reply.result.is_none(), reply.len);
         let valid = reply.result.is_none() && reply.len as usize == output.len();
         if valid { output.copy_from_slice(&reply.data[..output.len()]); }
         reply.data.zeroize();
         if valid { Ok(()) } else { Err(if unwrap {StorageError::UnwrapFailed} else {StorageError::WrapFailed}) }
     }
     pub fn save(&mut self, entropy: &[u8;32]) -> Result<(), StorageError> {
+        storage_trace!("[WALLET-STORAGE] save begin");
         let mut wrapped = [0;40];
         self.transform(entropy, &mut wrapped, false)?;
         let mut check = zeroize::Zeroizing::new([0;32]);
         self.transform(&wrapped, &mut *check, true)?;
         if &*check != entropy { return Err(StorageError::ReadbackMismatch); }
+        storage_trace!("[WALLET-STORAGE] wrap roundtrip verified; committing record");
         provision_wrapped(self, &wrapped)?;
+        storage_trace!("[WALLET-STORAGE] commit readback verified; reloading");
         if &*self.load()? != entropy { return Err(StorageError::ReadbackMismatch); }
+        storage_trace!("[WALLET-STORAGE] save and reload verified");
         Ok(())
     }
     pub fn load(&mut self) -> Result<zeroize::Zeroizing<[u8;32]>, StorageError> {
+        storage_trace!("[WALLET-STORAGE] load begin");
         let wrapped = load_wrapped(self)?;
+        storage_trace!("[WALLET-STORAGE] record checksum and layout verified");
         let mut entropy = zeroize::Zeroizing::new([0;32]);
         self.transform(&wrapped, &mut *entropy, true)?;
         Ok(entropy)
