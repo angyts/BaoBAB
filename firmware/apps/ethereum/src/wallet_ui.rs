@@ -136,14 +136,22 @@ impl RecoveryInput {
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
-            let matrix = ButtonMatrix::new();
+            let Some(mut matrix) = crate::bio_matrix::BioMatrix::new() else {
+                log::error!("[BIO-BUTTONS] initialization failed");
+                s.store(true,Ordering::Release);
+                return;
+            };
+            log::info!("[BIO-BUTTONS] scanner active");
             let mut debounce = Debouncer::new();
             debounce.cancel(timer.elapsed_ms());
             let mut armed = false;
             let mut pressed = 0;
             let mut began = 0;
             while !s.load(Ordering::Acquire) {
-                let raw = matrix.scan_raw(&timer);
+                let Some(raw) = matrix.scan(&timer) else {
+                    log::error!("[BIO-BUTTONS] scan failed");
+                    break;
+                };
                 let now = timer.elapsed_ms();
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
                     armed=false; pressed=0; debounce.cancel(now);
@@ -308,8 +316,10 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
             }
         }
     })();
+    let input_fault = input.stop.load(std::sync::atomic::Ordering::Acquire);
     drop(input);
-    matrix.activate();
+    // Do not reacquire GPIO pins after a potentially quarantined BIO fault.
+    if !input_fault { matrix.activate(); }
     let _ = screen::recovery_page(display, &["Please wait", "Cleaning for security"]);
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
@@ -360,8 +370,10 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
         }
     }
     })();
+    let input_fault = input.stop.load(std::sync::atomic::Ordering::Acquire);
     drop(input);
-    matrix.activate();
+    // Do not reacquire GPIO pins after a potentially quarantined BIO fault.
+    if !input_fault { matrix.activate(); }
     let started = timer.elapsed_ms();
     let cleaned = screen::wallet_clean(display);
     log::info!("[KEYBOARD] secure cleanup success={} elapsed_ms={}", cleaned, timer.elapsed_ms().saturating_sub(started));
