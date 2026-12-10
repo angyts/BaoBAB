@@ -1,6 +1,8 @@
 # BIO-backed e-paper SPI performance experiment
 
-**Status:** merged into `main`; BIO write-only FC path has passed repeated target builds and four user-confirmed physical animation runs. It remains an explicitly selected laboratory backend, not the default or a fully qualified production driver. RAM readback through BIO, complete lifecycle cleanup, shared pin leasing, long-duration endurance and production integration remain open.
+> **Current checkpoint — 10 December 2026:** Current Ethereum driver claims six pins (mask 0x000d001c), FIFO1/2; observed Core1. Full refresh ~2.2 s, each 4001-byte read 574 ms, cleanup ~7.74 s. PB mapping discrepancy resolved in ce9a96e16 (#1018). Historical GPIO handoff/readback descriptions below no longer describe Ethereum runtime. Welcome integration not independently retested. See [10 December wallet/BIO checkpoint](../research/WALLET_BIO_CHECKPOINT_2026-12-10.md) for evidence, current allocation and next UAT. Historical sections below are retained for provenance where applicable.
+
+**Status (10 December):** Ethereum experimental BIO-only runtime signalling and bidirectional RAM readback passed two non-secret cleanup runs. Earlier write-only Welcome benchmarks below are historical. Production qualification remains open.
 
 ## Why
 
