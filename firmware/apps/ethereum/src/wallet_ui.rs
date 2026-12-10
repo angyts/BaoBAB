@@ -4,35 +4,22 @@ use zeroize::Zeroizing;
 use crate::reset_feedback::{wallet_feedback, WalletStage};
 
 fn gesture(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer) -> Option<Button> {
-    let start = timer.elapsed_ms();
-    let mut debounce = Debouncer::new();
-    debounce.cancel(start);
-    let mut armed = false;
-    let mut pressed = 0;
-    while timer.elapsed_ms().saturating_sub(start) < 120_000 {
-        let raw = matrix.scan_raw()?;
-        let now = timer.elapsed_ms();
-        if ButtonMatrix::ambiguous(raw) || raw.count_ones() > 1
-            || (pressed != 0 && raw != 0 && raw != pressed) {
-            return None;
+    // All approvals use the same debounced press/release event source.
+    // Discard events from before the currently displayed prompt.
+    let visible = timer.elapsed_ms();
+    matrix.clear();
+    let deadline = visible.saturating_add(120_000);
+    while timer.elapsed_ms() < deadline {
+        if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
+        let event = matrix.queue.lock().ok()?.pop_front();
+        if let Some((button, began)) = event {
+            if began <= visible { continue; }
+            return match button {
+                Button::UpperLeft | Button::UpperRight | Button::Up | Button::Down => Some(button),
+                _ => None,
+            };
         }
-        if let Some(stable) = debounce.update(raw, now) {
-            if stable == 0 {
-                if armed && pressed != 0 {
-                    return match pressed {
-                        x if x == Button::UpperLeft as u16 => Some(Button::UpperLeft),
-                        x if x == Button::UpperRight as u16 => Some(Button::UpperRight),
-                        x if x == Button::Up as u16 => Some(Button::Up),
-                        x if x == Button::Down as u16 => Some(Button::Down),
-                        _ => None,
-                    };
-                }
-                armed = true;
-            } else if armed {
-                pressed = stable;
-            }
-        }
-        timer.sleep_ms(10).ok()?;
+        timer.sleep_ms(5).ok()?;
     }
     None
 }
