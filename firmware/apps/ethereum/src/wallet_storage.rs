@@ -149,7 +149,17 @@ pub fn join_wrapped(a: &Slot, b: &Slot) -> Result<[u8; 40], StorageError> {
 /// Read all three slots. Any read failure is unavailable, never blank.
 pub fn inspect(slots: &mut impl Slots) -> WalletState {
     let observed = [slots.read(0), slots.read(1), slots.read(2)];
-    classify(&observed)
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    for (i, item) in observed.iter().enumerate() {
+        match item {
+            Ok(data) => storage_trace!("[WALLET-STORAGE] slot={} all_zero={} all_ff={}", FIRST_SLOT+i, *data == [0;32], *data == [255;32]),
+            Err(e) => storage_trace!("[WALLET-STORAGE] slot={} read error={:?}", FIRST_SLOT+i, e),
+        }
+    }
+    let state = classify(&observed);
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    storage_trace!("[WALLET-STORAGE] classified state={:?}", state);
+    state
 }
 
 /// Persist an already wrapped record. Caller must have established Uninitialized,
