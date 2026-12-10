@@ -613,9 +613,8 @@ impl SoftSpiIo for BioSpiIo {
         if self.gpio_mode { return Err(TransportError::Io); }
         #[cfg(feature = "debug-boot")]
         log::trace!(
-            "[WELCOME-SPI] BIO transfer {} bytes mode={} first={:02X}",
-            bytes.len(), if self.current_dc_data { "DATA" } else { "COMMAND" },
-            bytes.first().copied().unwrap_or(0)
+            "[WELCOME-SPI] BIO transfer {} bytes mode={}",
+            bytes.len(), if self.current_dc_data { "DATA" } else { "COMMAND" }
         );
         for &byte in bytes {
             // Marker bit 8 distinguishes a data byte (including 0x00) from
