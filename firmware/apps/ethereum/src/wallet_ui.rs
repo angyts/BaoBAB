@@ -12,8 +12,8 @@ fn gesture(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer) -> Option<Butto
     while timer.elapsed_ms() < deadline {
         if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
         let event = matrix.queue.lock().ok()?.pop_front();
-        if let Some((button, began)) = event {
-            if began <= visible { continue; }
+        if let Some((button, began, strict)) = event {
+            if !strict || began <= visible { continue; }
             return match button {
                 Button::UpperLeft | Button::UpperRight | Button::Up | Button::Down => Some(button),
                 _ => None,
@@ -111,7 +111,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 // Only directional gestures may be buffered across a display update.
 pub struct RecoveryInput {
     raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
+    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64,bool)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
     last_event_ms: std::cell::Cell<u64>,
@@ -160,6 +160,7 @@ impl RecoveryInput {
                 }
                 let now = timer.elapsed_ms();
                 let mut changed = false;
+                let old_stable = stable_mask;
                 for bit in 0..10 {
                     let mask = 1u16 << bit;
                     if (candidate ^ raw) & mask != 0 {
@@ -172,6 +173,18 @@ impl RecoveryInput {
                         changed = true;
                     }
                 }
+                // Navigation uses independent debounced rising edges, not the
+                // strict release-qualified approval stream. Reject true ghosts.
+                if !ButtonMatrix::ambiguous(raw) {
+                    let rising = stable_mask & !old_stable & raw & 0x17;
+                    if rising.count_ones() == 1 {
+                        if let Some(button) = crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16 == rising) {
+                            let mut q = q.lock().unwrap();
+                            if q.len() < 32 { q.push_back((button,now,false)); }
+                            else { q.clear(); log::warn!("[KEYBOARD] input queue overflow"); }
+                        }
+                    }
+                }
                 // Never turn a multi-contact gesture into an approval.
                 // Require a clean release before rearming after ambiguity.
                 if raw != 0 { release_since = now; }
@@ -182,7 +195,7 @@ impl RecoveryInput {
                     if armed && pressed!=0 {
                         if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
                             let mut q=q.lock().unwrap();
-                            if q.len()<32 { q.push_back((button,began)); emitted+=1; }
+                            if q.len()<32 { q.push_back((button,began,true)); emitted+=1; }
                             else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
                         }
                     }
@@ -207,9 +220,9 @@ impl RecoveryInput {
         loop {
             if self.stop.load(Ordering::Acquire) { return None; }
             let event=self.queue.lock().unwrap().pop_front();
-            if let Some((button,began))=event {
+            if let Some((button,began,strict))=event {
                 let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if began>visible_since || (navigation && (directional || button == Button::LowerLeft)) { self.last_event_ms.set(began); return Some(button); }
+                if strict && (began>visible_since || (navigation && (directional || button == Button::LowerLeft))) { self.last_event_ms.set(began); return Some(button); }
                 log::debug!("[INPUT] stale action discarded");
             } else { timer.sleep_ms(5).ok()?; }
         }
@@ -217,9 +230,10 @@ impl RecoveryInput {
     // Consume only consecutive navigation events. Never cross an action boundary.
     fn coalesce(&self, mut selected:usize, count:usize) -> usize {
         let mut queue=self.queue.lock().unwrap();
-        while let Some(&(button,began))=queue.front() {
+        while let Some(&(button,began,strict))=queue.front() {
             if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
             queue.pop_front();
+            if strict { continue; }
             selected=keyboard_move(selected,count,button);
             self.last_event_ms.set(began);
         }
@@ -232,9 +246,11 @@ impl RecoveryInput {
         loop {
             if self.stop.load(Ordering::Acquire) { return None; }
             let event = self.queue.lock().unwrap().pop_front();
-            if let Some((button, began)) = event {
+            if let Some((button, began, strict)) = event {
+                let directional = matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
+                if strict && directional { continue; }
                 self.last_event_ms.set(began);
-                if matches!(button, Button::Up | Button::Down | Button::Left | Button::Right) {
+                if directional {
                     *selected = self.coalesce(keyboard_move(*selected,count,button),count);
                 }
                 return Some(button);
