@@ -106,6 +106,16 @@ createApp({
       try { speechStatus.value=speakReview(draft.value)?'Local speech requested':'Local voice unavailable; read the warning below'; }
       catch { speechStatus.value='Speech unavailable; read the warning below'; }
     }
+    function readRecipientOut() {
+      if (!draft.value) return;
+      const synth=globalThis.speechSynthesis;
+      const voice=synth?.getVoices().find(v=>v.localService && /^en(?:-|$)/i.test(v.lang));
+      if (!voice) {speechStatus.value='Local voice unavailable';return;}
+      const chars=draft.value.address.slice(2).toLowerCase().match(/.{1,4}/g);
+      synth.cancel();
+      const utterance=new SpeechSynthesisUtterance('Recipient address. Zero X. '+chars.map(g=>g.split('').join(' ')).join('. '));
+      utterance.voice=voice; utterance.rate=0.8; synth.speak(utterance);
+    }
     function confirmReview() {
       if (!draft.value) return;
       if (reviewStep.value===1 && !draft.value.name) { reviewStep.value=2; return; }
@@ -329,7 +339,7 @@ createApp({
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       txState, txMessage, txHash, requestSigning, broadcast,
-      contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview,
+      contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
@@ -374,6 +384,7 @@ createApp({
           <p>{{draft.speech}}</p><p style="overflow-wrap:anywhere">{{draft.address}}</p>
           <p class="muted">{{speechStatus}}</p>
           <button class="secondary" @click="replayReview">Replay audio</button>
+          <button class="secondary" @click="readRecipientOut">Read address out</button>
           <p v-if="reviewStep===2">Double-check the entire recipient address. Confirm again only if correct.</p>
           <div class="actions"><button v-if="reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
           <div v-if="reviewStep===3">
