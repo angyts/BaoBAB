@@ -52,7 +52,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
     #[cfg(feature = "debug-tools")]
-    let mut display = None;
+    let mut display = screen::init();
     #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
     loop {
