@@ -529,7 +529,7 @@ mod keyboard_tests {
          let mut holding=false;
          let mut shown=0u64;
          let mut last_raw=u16::MAX;
-         let chord=Button::LowerLeft as u16 | Button::LowerRight as u16;
+         let chord=Button::UpperLeft as u16 | Button::UpperRight as u16;
          if ButtonMatrix::ambiguous(chord) { return None; }
          while timer.elapsed_ms().saturating_sub(visible)<120_000 {
              if input.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
@@ -583,7 +583,9 @@ mod keyboard_tests {
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
      let nonce=format!("Nonce: {}",tx.nonce);
      let mut page=0usize;
+     input.clear();
      loop {
+         let visible=timer.elapsed_ms();
          if page==2 {
              if !screen::signing_address(display,address) {return false;}
          } else {
@@ -597,15 +599,13 @@ mod keyboard_tests {
              if page==1 { lines.push(nonce.as_str()); }
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold") {return false;}
          }
-         let visible=timer.elapsed_ms();
-         input.clear();
          let deadline=visible.saturating_add(120000);
          loop {
              if timer.elapsed_ms()>=deadline || input.stop.load(std::sync::atomic::Ordering::Acquire) {return false;}
              let event=input.queue.lock().unwrap().pop_front();
              match event {
                  Some((Button::Select,began,false)) if began>visible => return false,
-                 Some((button,began,true)) if began>visible => match button {
+                 Some((button,began,false)) if began>=visible => match button {
                      Button::Right|Button::UpperRight => {
                          if page==2 {return authorize_signing(input,timer,display);}
                          page+=1;break;
