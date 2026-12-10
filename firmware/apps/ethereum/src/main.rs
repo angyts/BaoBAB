@@ -58,6 +58,10 @@ fn main() -> ! {
     let mut display_attempted = false;
     #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
+    #[cfg(feature = "debug-tools")]
+    let mut tx_wire = [0u8; transaction::WIRE_LEN];
+    #[cfg(feature = "debug-tools")]
+    let mut tx_offset = 0usize;
     loop {
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
@@ -222,6 +226,55 @@ fn main() -> ! {
                 })().unwrap_or(71);
                 if result != 70 { let _ = screen::recovery_page(&mut display,&["Receive unavailable","Check wallet status"]); }
                 let _ = xous::return_scalar(msg.sender,result);
+                continue;
+            }
+            // Sequential 12-byte chunks; begin resets any incomplete request.
+            #[cfg(feature = "debug-tools")]
+            if (18..=20).contains(&scalar.id) {
+                let reply = match scalar.id {
+                    18 if [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
+                        tx_wire.fill(0); tx_offset=0; 72
+                    },
+                    19 if scalar.arg1==tx_offset && tx_offset<transaction::WIRE_LEN => {
+                        let mut chunk=[0u8;12];
+                        for (i,n) in [scalar.arg2,scalar.arg3,scalar.arg4].iter().enumerate() {
+                            chunk[i*4..i*4+4].copy_from_slice(&(*n as u32).to_be_bytes());
+                        }
+                        let len=(transaction::WIRE_LEN-tx_offset).min(12);
+                        if chunk[len..].iter().any(|&b| b!=0) { tx_offset=0; 73 }
+                        else { tx_wire[tx_offset..tx_offset+len].copy_from_slice(&chunk[..len]); tx_offset+=len; 72 }
+                    },
+                    20 if tx_offset==transaction::WIRE_LEN && [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
+                        tx_offset=0;
+                        let tx=transaction::Transfer::decode_wire(&tx_wire);
+                        tx_wire.fill(0);
+                        let result=(|| -> Option<Vec<u8>> {
+                            let tx=tx?;
+                            if matrix.is_none() { matrix=Some(wallet_ui::RecoveryInput::new()); }
+                            if !display_attempted { display_attempted=true; display=screen::init(); }
+                            let mut store=wallet_storage::XousKeystore::connect(&names).ok()?;
+                            let root=store.load().ok()?;
+                            if !wallet_ui::review_transfer(&tx,matrix.as_ref()?,&timer,&mut display) { return None; }
+                            tx.sign(&root)
+                        })();
+                        if let Some(signed)=result {
+                            use core::fmt::Write;
+                            let mut hex=String::with_capacity(signed.len()*2+2);
+                            hex.push_str("0x");
+                            for b in signed { let _=write!(hex,"{:02x}",b); }
+                            log::info!("BAOBAB/1 TX_SIGNED {}",hex);
+                            reset_feedback::signing_haptic(reset_feedback::SigningStage::Success);
+                            let _=screen::recovery_page(&mut display,&["Transaction signed","Not yet broadcast"]);
+                            74
+                        } else {
+                            reset_feedback::signing_haptic(reset_feedback::SigningStage::Failure);
+                            let _=screen::recovery_page(&mut display,&["Signing cancelled","Or request failed"]);
+                            73
+                        }
+                    },
+                    _ => { tx_offset=0; tx_wire.fill(0); 73 }
+                };
+                let _=xous::return_scalar(msg.sender,reply);
                 continue;
             }
             // Read-only wallet status is available independently of debug tools.
