@@ -361,6 +361,14 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 }
 
 fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
+                    if count <= 1 { return 0; }
+                    if count <= 9 {
+                        return match direction {
+                            Button::Left | Button::Up => (selected + count - 1) % count,
+                            Button::Right | Button::Down => (selected + 1) % count,
+                            _ => selected,
+                        };
+                    }
                     let row = selected / 9;
                     let col = selected % 9;
                     let row_start = row * 9;
@@ -422,6 +430,15 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
 #[cfg(test)]
 mod keyboard_tests {
     use super::*;
+    #[test]
+    fn short_predictive_rows_wrap_in_all_directions() {
+        for count in 2..=9 {
+            assert_eq!(keyboard_move(0,count,Button::Left),count-1);
+            assert_eq!(keyboard_move(0,count,Button::Up),count-1);
+            assert_eq!(keyboard_move(count-1,count,Button::Right),0);
+            assert_eq!(keyboard_move(count-1,count,Button::Down),0);
+        }
+    }
     #[test]
     fn every_direction_wraps_and_stays_in_bounds() {
         for count in 1..=27 {
