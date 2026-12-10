@@ -100,7 +100,7 @@ pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
     let mut all_erased = true;
     for item in slots {
         match item {
-            Ok(data) => all_erased &= data.iter().all(|b| *b == 0xFF),
+            Ok(data) => all_erased &= *data == [0;32],
             Err(_) => return WalletState::StorageUnavailable,
         }
     }
@@ -109,7 +109,7 @@ pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
     let (Ok(payload0), Ok(payload1), Ok(meta)) = (&slots[0], &slots[1], &slots[2]) else {
         return WalletState::StorageUnavailable;
     };
-    if meta.iter().all(|b| *b == 0xff) {
+    if meta.iter().all(|b| *b == 0) {
         return WalletState::InterruptedProvisioning;
     }
     if &meta[..8] != MAGIC { return WalletState::Corrupted; }
@@ -206,10 +206,10 @@ mod tests {
 
     #[test]
     fn blank_only_when_all_assigned_slots_are_confirmed_erased() {
-        assert_eq!(classify(&[Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]), WalletState::BlankCandidate);
-        let mut partial = [Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]; partial[0] = Ok([1;32]);
+        assert_eq!(classify(&[Ok([0;32]), Ok([0;32]), Ok([0;32])]), WalletState::BlankCandidate);
+        let mut partial = [Ok([0;32]), Ok([0;32]), Ok([0;32])]; partial[0] = Ok([1;32]);
         assert_eq!(classify(&partial), WalletState::InterruptedProvisioning);
-        let mut denied = [Ok([0xff;32]), Ok([0xff;32]), Ok([0xff;32])]; denied[1] = Err(StorageError::AccessDenied);
+        let mut denied = [Ok([0;32]), Ok([0;32]), Ok([0;32])]; denied[1] = Err(StorageError::AccessDenied);
         assert_eq!(classify(&denied), WalletState::StorageUnavailable);
     }
 
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn record_commits_metadata_last_and_loads_only_complete_record() {
-        let mut slots=MemSlots([ [0xff;32]; 3 ]);
+        let mut slots=MemSlots([ [0;32]; 3 ]);
         let wrapped: [u8;40]=core::array::from_fn(|i| (i as u8).wrapping_mul(3));
         commit_record(&mut slots,&wrapped).unwrap();
         assert_eq!(inspect(&mut slots),WalletState::RecordPresent);
@@ -257,14 +257,14 @@ mod tests {
 
     #[test]
     fn interrupted_payload_without_commit_is_never_blank() {
-        let mut slots=MemSlots([[0xff;32];3]);
+        let mut slots=MemSlots([[0;32];3]);
         slots.write(0,&[0x45;32]).unwrap();
         assert_eq!(inspect(&mut slots),WalletState::InterruptedProvisioning);
     }
 
     #[test]
     fn existing_record_cannot_be_overwritten() {
-        let mut slots=MemSlots([[0xff;32];3]);
+        let mut slots=MemSlots([[0;32];3]);
         commit_record(&mut slots,&[0x42;40]).unwrap();
         assert_eq!(commit_record(&mut slots,&[0x43;40]),Err(StorageError::AccessDenied));
         assert_eq!(load_wrapped(&mut slots).unwrap(),[0x42;40]);
