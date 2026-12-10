@@ -52,7 +52,7 @@ createApp({
         if(epoch!==txEpoch || !connected.value) return;
         prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
         debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
-        txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
+        txMessage.value='Review all fields on BaoBAB, then hold LL + LR.';
         signingTimer=setTimeout(()=>{if(epoch===txEpoch){expireReview('Signing timed out. Cancel active device review before refreshing.');}}, 510000);
         await sendLine('eth sign '+p.wire);
       } catch(e) { if(epoch===txEpoch){debug('sign.error',String(e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));resetTransfer();busy.value=false;txMessage.value=e.message;} }
