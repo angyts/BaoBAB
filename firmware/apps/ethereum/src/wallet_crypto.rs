@@ -76,3 +76,14 @@ mod tests {
         assert_eq!(&checksum_address(&bytes), b"0x52908400098527886E0F7030069857D2E4169EE7");
     }
 }
+
+#[cfg(feature = "debug-tools")]
+pub fn public_self_test() -> bool {
+    let Ok(words) = mnemonic(&[0;32]) else { return false; };
+    if words.words().count() != 24 || !words.words().take(23).all(|w| w == "abandon")
+        || words.words().last() != Some("art") { return false; }
+    let Ok(fixture) = Mnemonic::parse_in_normalized(Language::English,
+        "test test test test test test test test test test test junk") else { return false; };
+    let Ok(addr) = address(&fixture) else { return false; };
+    &checksum_address(&addr) == b"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+}
