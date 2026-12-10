@@ -1,0 +1,19 @@
+# Ethereum MVP handoff — 11 December 2026 (Singapore)
+
+## Observed milestones
+- Wallet restoration with predictive BIP39 input, wrapped entropy storage, address derivation and receive QR demonstrated. QR scanned by iPhone and MetaMask; Zerion compatibility remains unresolved.
+- Browser network/RPC selection, balance, contacts, spoken review and EIP-1559 native transfer flow implemented.
+- First confirmed Sepolia transfer: 0.2 test ETH, nonce 0, hash 0x73fdc343d08a409cdc56b253a93ea3308b40ceb47337c2218c06ff5f03eb0c58. Browser independently verified signed fields and signer, submitted and reported receipt success. Second submission nonce 1 hash 0xef21f9c15cec956273ab20d37b84670b3f27fdccf928e68136ea413792724942; receipt not captured in supplied logs. Latest battery-powered signing nonce 2 returned TX_SIGNED/TX_OK; broadcast receipt not supplied.
+- Host tests 14/14 and original browser tests 5/5 passed earlier; later expanded tests need rerun. Earlier signing image had 84 KiB RRAM headroom; measure latest image rather than assume.
+- BIO loader owns core0/FIFO0; display core1/FIFO1/2; buttons core2/FIFO3. Button quantum 1 MHz, recovery 1000 and settling 2000 quanta; worker about 278 scans/5 s. Do not claim FIFO0 for buttons.
+- Incremental build fingerprint absolute-path fix 45d327f. Validate image inventory, boundary, checksums and platform compatibility before apps-only flash.
+
+## Input investigation
+Repeated raw masks 060,068,168,160 during UL+UR; extra bits 008 and 100 share PC1 column (SELECT and LR). LL+LR trial also unreliable. Continuity inspection found no permanent short. Untouched monitor 3000 samples, zero nonzero/invalid. Plastic-actuated hold produced correct 060 for 3613 ms and 8662 ms separated by 22 ms extra contact. Finger use brought disturbances back. Disconnecting Mac charger and running on battery yielded clean 000 -> 040 -> 060 and successful signing. Strong evidence of charger/grounding or touch-dependent interference; exact electrical mechanism unmeasured. Do not conclude BIO defect or certified electrical safety. Avoid suspect charger until checked; do not improvise earth wiring. USB GND is not protective earth.
+Current gesture UL/UR or joystick left/right navigation, hold SELECT 2 s cancel, hold UL+UR 1 s authorize. Keep BIO scanner unchanged pending controlled evidence. Strict gesture rejection counters include intentional chords and are not phantom counts. Future PCB: insulated printed buttons/enclosure, ground plane, short traces, optional pull-ups validated against IO voltage, ESD/EMC review.
+
+## Transport and client
+Console FIFO overflow caused invalid requests; paced signing upload 8 bytes/40 ms mitigated observed failure. Echo duplicates are not proof of payload corruption. Canonical RLP nonce zero parsed as omitted by viem; normalize nonce only (5456278), preserve all other checks. Dev-only Vue diagnostics via import.meta.env.DEV. Manual nonce override, expiry invalidation, review layout and address speech added; verify latest behavior and tests. Signed transactions do not expire merely because UI review expires; preserve retry semantics. No secrets in logs or demo.
+
+## Next session
+Freeze known working artifacts and record hashes. Run expanded Rust/browser tests and production build. Verify current review, cancellation, expiry, manual nonce, signing and broadcast on Sepolia; check failure/retry and duplicate submission. Verify QR and fee display. Remaining hackathon work: audio/haptics physical proof, risk simulation scope, reproducible silicon evidence, build/licences, video/write-up. USD estimate, final-screen backward navigation, durable pending broadcast recovery and production security qualification remain open. SCE/PKE acceleration unresolved; software signing is functional. Do not use real funds for qualification.
