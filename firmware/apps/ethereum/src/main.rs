@@ -120,6 +120,30 @@ fn main() -> ! {
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
+            #[cfg(feature = "debug-tools")]
+            if scalar.id == 14 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                let result = (|| -> Option<usize> {
+                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
+                    let expected = wallet_storage::load_wrapped(&mut store).ok()?;
+                    // Verify the existing root before offering destructive reset.
+                    drop(store.load().ok()?);
+                    let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                    if !wallet_ui::confirm_reset(matrix, &timer, &mut display) { return Some(65); }
+                    if let Err(e) = wallet_storage::logical_reset(&mut store, &expected) {
+                        log::warn!("[WALLET] reset failed: {:?}", e);
+                        return None;
+                    }
+                    Some(66)
+                })().unwrap_or(67);
+                let lines: &[&str] = match result {
+                    65 => &["Reset cancelled", "Wallet preserved"],
+                    66 => &["Wallet reset complete", "Storage verified blank", "Create or restore"],
+                    _ => &["Reset unsuccessful", "Check wallet status", "Do not retry blindly"],
+                };
+                let _ = screen::wallet_page(&mut display, lines);
+                let _ = xous::return_scalar(msg.sender, result);
+                continue;
+            }
             // Read-only wallet status is available independently of debug tools.
             if scalar.id == 11 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 use wallet_storage::WalletState;
