@@ -42,8 +42,7 @@ pub trait Slots {
     fn write(&mut self, relative_index: usize, data: &Slot) -> Result<(), StorageError>;
 }
 
-// Read-only qualification adapter using the actual pinned API enum and IPC.
-// No wallet write or unwrap endpoint is enabled.
+// Pinned AppKey IPC adapter. Real wallet writes require qualification.
 #[cfg(target_os = "xous")]
 pub struct XousKeystore { conn: xous::CID }
 
@@ -70,8 +69,17 @@ impl Slots for XousKeystore {
             _ => Err(StorageError::ReadFailed),
         }
     }
-    fn write(&mut self, _: usize, _: &Slot) -> Result<(), StorageError> {
-        Err(StorageError::AccessDenied)
+    fn write(&mut self, index: usize, data: &Slot) -> Result<(), StorageError> {
+        use keystore_api::{rkyv_enum::AppKey, APPKEY_GUARD, Opcode};
+        if !STORAGE_QUALIFIED || index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
+        let mut buf = xous_ipc::Buffer::into_buf(AppKey::Write {
+            guard: APPKEY_GUARD, index: FIRST_SLOT + index, data: *data
+        }).map_err(|_| StorageError::WriteFailed)?;
+        buf.lend_mut(self.conn, Opcode::AppKeyOp as u32).map_err(|_| StorageError::WriteFailed)?;
+        match buf.to_original::<AppKey,_>().map_err(|_| StorageError::WriteFailed)? {
+            AppKey::Success => Ok(()), AppKey::AccessDenied => Err(StorageError::AccessDenied),
+            _ => Err(StorageError::WriteFailed),
+        }
     }
 }
 
@@ -251,6 +259,44 @@ mod tests {
 
 // Production entry point stays closed until the documented device confidentiality
 // and blank-state gates are established. No runtime USB flag can bypass this.
-pub fn provision_wrapped(_store: &mut impl Slots, _wrapped: &[u8; 40]) -> Result<(), StorageError> {
-    Err(StorageError::QualificationRequired)
+pub const STORAGE_QUALIFIED: bool = false;
+pub fn provision_wrapped(store: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
+    if !STORAGE_QUALIFIED { return Err(StorageError::QualificationRequired); }
+    commit_record(store, wrapped)
+}
+
+#[cfg(target_os = "xous")]
+impl XousKeystore {
+    fn transform(&self, input: &[u8], output: &mut [u8], unwrap: bool) -> Result<(), StorageError> {
+        use keystore_api::{KeyWrapper, KeyWrapOp, MAX_WRAP_DATA, Opcode, rkyv_enum::KeywrapError};
+        use zeroize::Zeroize;
+        if !STORAGE_QUALIFIED { return Err(StorageError::QualificationRequired); }
+        let mut req = KeyWrapper { data: [0;MAX_WRAP_DATA+8], len: input.len() as u32,
+            domain: DOMAIN.into(), op: if unwrap { KeyWrapOp::Unwrap } else { KeyWrapOp::Wrap },
+            result: Some(KeywrapError::IntegrityCheckFailed), expected_len: if unwrap {32} else {0} };
+        req.data[..input.len()].copy_from_slice(input);
+        let mut buf = xous_ipc::Buffer::into_buf(req).map_err(|_| StorageError::WrapFailed)?;
+        buf.lend_mut(self.conn, Opcode::AesKwp as u32).map_err(|_| StorageError::WrapFailed)?;
+        let mut reply = buf.to_original::<KeyWrapper,_>().map_err(|_| StorageError::WrapFailed)?;
+        let valid = reply.result.is_none() && reply.len as usize == output.len();
+        if valid { output.copy_from_slice(&reply.data[..output.len()]); }
+        reply.data.zeroize();
+        if valid { Ok(()) } else { Err(if unwrap {StorageError::UnwrapFailed} else {StorageError::WrapFailed}) }
+    }
+    pub fn save(&mut self, entropy: &[u8;32]) -> Result<(), StorageError> {
+        let mut wrapped = [0;40];
+        self.transform(entropy, &mut wrapped, false)?;
+        let mut check = zeroize::Zeroizing::new([0;32]);
+        self.transform(&wrapped, &mut *check, true)?;
+        if &*check != entropy { return Err(StorageError::ReadbackMismatch); }
+        provision_wrapped(self, &wrapped)?;
+        if &*self.load()? != entropy { return Err(StorageError::ReadbackMismatch); }
+        Ok(())
+    }
+    pub fn load(&mut self) -> Result<zeroize::Zeroizing<[u8;32]>, StorageError> {
+        let wrapped = load_wrapped(self)?;
+        let mut entropy = zeroize::Zeroizing::new([0;32]);
+        self.transform(&wrapped, &mut *entropy, true)?;
+        Ok(entropy)
+    }
 }
