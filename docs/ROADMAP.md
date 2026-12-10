@@ -57,3 +57,11 @@ See [Ethereum handoff](ETHEREUM-2026-12-11-HANDOFF.md) for evidence and limitati
 
 ### Deferred unless time permits
 USD fee quote, final authorization back navigation, durable signed transaction recovery, QR interoperability, custom network metadata polish. Production security audit, PCB/enclosure, EMC, battery, Bitcoin/Lightning and hardware PKE qualification are later work.
+
+## Revised submission experience — owner direction, December 11
+Prioritize a cohesive boot-to-demo experience over additional wallet infrastructure. This supersedes the earlier deferral of all contract interactions for the limited demonstration scope.
+
+- Controlled contract playground: ERC-20 transfer, deceptive token identity, normal DEX swap, simulated compromised DEX, honeypot/sell restriction, blind versus clear signing. Use disposable accounts and local Anvil or isolated testnet fixtures; no real funds. Prefer OpenZeppelin and viem. Clearly distinguish host simulation from device-verified decoding; unknown calldata must not be presented as verified clear signing. No claim of universal scam detection.
+- Connect haptic motor through validated driver circuitry and existing feedback hooks. Qualify PAM8302A analog-input amplifier with suitable audio source, supply and speaker; it is not an I2S decoder. Confirm pinout and power budget before soldering.
+- Boot directly into branded BaoBAB welcome experience: cute animated baobab tree, playful welcome minigame, accelerometer pickup activation if hardware/driver is qualified, explicit button wake fallback, navigable app menu. Preserve wallet isolation and require explicit app entry and physical signing approval. Keep animation e-paper friendly and stop it during security prompts.
+- Apply cohesive brand typography, icons, menu/footer conventions and audio/haptic feedback. Preserve known-good firmware and check RRAM after each integration. Prioritize boot/menu and demonstrable contract review; defer unsupported hardware features rather than jeopardize submission.
