@@ -23,7 +23,9 @@ export async function verifySigned(prepared,raw) {
   if (!/^0x02[0-9a-fA-F]+$/.test(raw) || raw.length>514 || raw.length%2) throw new Error('Invalid signed envelope');
   const actual=parseTransaction(raw), expected=prepared.tx;
   if(actual.type!=='eip1559' || (actual.data??'0x')!=='0x' || (actual.accessList??[]).length) throw new Error('Unexpected transaction type or payload');
-  for(const key of ['chainId','nonce','gas','value','maxFeePerGas','maxPriorityFeePerGas']) if(actual[key]!==expected[key]) throw new Error('Signed field mismatch: '+key);
+  // viem may omit RLP zero-valued nonce; normalize only that canonical default.
+  if (BigInt(actual.nonce ?? 0) !== BigInt(expected.nonce)) throw new Error('Signed field mismatch: nonce');
+  for(const key of ['chainId','gas','value','maxFeePerGas','maxPriorityFeePerGas']) if(actual[key]!==expected[key]) throw new Error('Signed field mismatch: '+key);
   if(getAddress(actual.to)!==expected.to || getAddress(await recoverTransactionAddress({serializedTransaction:raw}))!==prepared.from) throw new Error('Recipient or signer mismatch');
   return keccak256(raw);
 }
