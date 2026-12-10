@@ -200,8 +200,25 @@ impl RecoveryInput {
         }
         selected
     }
+    // Shared keyboard event loop: consume navigation exactly as the benchmark does.
+    // Text-entry actions are FIFO ordered; final approvals use next() separately.
+    fn keyboard_event(&self, timer: &ticktimer::Ticktimer, selected: &mut usize, count: usize) -> Option<Button> {
+        use std::sync::atomic::Ordering;
+        loop {
+            if self.stop.load(Ordering::Acquire) { return None; }
+            let event = self.queue.lock().unwrap().pop_front();
+            if let Some((button, began)) = event {
+                self.last_event_ms.set(began);
+                if matches!(button, Button::Up | Button::Down | Button::Left | Button::Right) {
+                    *selected = self.coalesce(keyboard_move(*selected,count,button),count);
+                }
+                return Some(button);
+            }
+            timer.sleep_ms(5).ok()?;
+        }
+    }
     fn clear(&self) { self.queue.lock().unwrap().clear(); }
-    fn clear_entry(&self) { self.queue.lock().unwrap().retain(|(button,_)| *button == Button::LowerLeft); }
+    
 }
 impl Drop for RecoveryInput {
     fn drop(&mut self) {
@@ -212,6 +229,7 @@ impl Drop for RecoveryInput {
 
 fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<bool> {
+    input.clear();
     if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  UR: resume"]) { return None; }
     let visible = timer.elapsed_ms();
     input.clear();
@@ -237,7 +255,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         let mut prefix = Zeroizing::new(String::with_capacity(8));
         let mut selected = 0usize;
         use zeroize::Zeroize;
-        let mut entry_since = timer.elapsed_ms();
         loop {
             if index == 24 {
                 let mut phrase = Zeroizing::new(String::with_capacity(216));
@@ -249,6 +266,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                 drop(phrase);
                 let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LL: cancel"] }
                     else { ["Checksum incorrect", "UR: edit last word", "LL: cancel"] };
+                input.clear();
                 if !screen::recovery_page(display, &lines) { return None; }
                 match input.next(timer,timer.elapsed_ms(),false)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
@@ -257,7 +275,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     _ => {}
                 }
                 input.clear();
-                entry_since = timer.elapsed_ms();
                 continue;
             }
             let heading = format!("Restore word {:02}/24", index+1);
@@ -280,24 +297,18 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             let started = timer.elapsed_ms();
             if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
             log::info!("[RESTORE] present_ms={}",timer.elapsed_ms().saturating_sub(started));
-            match input.next(timer,entry_since,true)? {
-                direction @ (Button::Up | Button::Down | Button::Left | Button::Right) => {
-                    selected = input.coalesce(keyboard_move(selected,count,direction),count);
-                },
+            match input.keyboard_event(timer,&mut selected,count)? {
+                Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if keys[selected] == b'*' => {
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index]=chosen as u16;
                     index+=1; prefix.zeroize(); selected=0;
-                    input.clear_entry();
-                    entry_since = timer.elapsed_ms();
-                    log::info!("[RESTORE] word accepted");
+                        log::info!("[RESTORE] word accepted");
                 },
                 Button::UpperLeft => {
                     prefix.push(keys[selected] as char);
                     selected=0;
-                    input.clear_entry();
-                    entry_since = timer.elapsed_ms();
-                },
+                    },
                 Button::UpperRight => {
                     if !prefix.is_empty() {
                         let last = prefix.len()-1;
@@ -305,15 +316,12 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                         prefix.replace_range(last.., " ");
                         prefix.truncate(last);
                     } else if index > 0 { index -= 1; indices[index] = 0; }
-                    input.clear_entry();
-                    entry_since = timer.elapsed_ms();
-                }
+                    }
                 Button::LowerLeft => {
                     log::info!("[RESTORE] cancel requested");
                     if confirm_quit(input,timer,display)? { return None; }
                     input.clear();
-                    entry_since = timer.elapsed_ms();
-                },
+                    },
                 _ => {}
             }
         }
@@ -368,9 +376,9 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LL: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
-        match input.next(timer,timer.elapsed_ms(),true) {
+        match input.keyboard_event(timer,&mut selected,27) {
             Some(Button::LowerLeft) => return true,
-            Some(d) => { selected = input.coalesce(keyboard_move(selected,27,d),27); events += 1; },
+            Some(_) => { events += 1; },
             None => return false,
         }
     }
