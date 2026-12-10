@@ -175,6 +175,16 @@ impl RecoveryInput {
             } else { timer.sleep_ms(5).ok()?; }
         }
     }
+    // Consume only consecutive navigation events. Never cross an action boundary.
+    fn coalesce(&self, mut selected:usize, count:usize) -> usize {
+        let mut queue=self.queue.lock().unwrap();
+        while let Some(&(button,_))=queue.front() {
+            if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
+            queue.pop_front();
+            selected=keyboard_move(selected,count,button);
+        }
+        selected
+    }
     fn clear(&self) { self.queue.lock().unwrap().clear(); }
 }
 impl Drop for RecoveryInput {
@@ -264,7 +274,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
             } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LR: cancel"]) { return None; }
             match recovery_gesture(matrix,timer)? {
                 direction @ (Button::Up | Button::Down | Button::Left | Button::Right) if matches > 1 => {
-                    selected = keyboard_move(selected, count, direction);
+                    selected = input.coalesce(keyboard_move(selected, count, direction), count);
                 },
                 Button::UpperLeft if matches == 1 || next == 0 => {
                     let chosen = if matches == 1 { unique } else { dictionary.binary_search(&prefix.as_str()).ok()? };
@@ -330,10 +340,10 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
         }
         let start = timer.elapsed_ms();
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
-        log::info!("[KEYBOARD] events={} present_ms={}", events, timer.elapsed_ms().saturating_sub(start));
+        log::info!("[KEYBOARD] event_batches={} present_ms={}", events, timer.elapsed_ms().saturating_sub(start));
         match input.next(timer,timer.elapsed_ms(),true) {
             Some(Button::LowerRight) => return true,
-            Some(d) => { selected = keyboard_move(selected,26,d); events += 1; },
+            Some(d) => { selected = input.coalesce(keyboard_move(selected,26,d),26); events += 1; },
             None => return false,
         }
     }
