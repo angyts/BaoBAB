@@ -64,16 +64,21 @@ fn main() -> ! {
             // A scalar is a single numeric value, not a string or buffer.
             #[cfg(feature = "debug-tools")]
             if (12..=13).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+                let started = timer.elapsed_ms();
+                log::info!("[WALLET] operation={} begin", scalar.id);
                 let result = (|| -> Option<usize> {
                     if !wallet_storage::EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Some(60); }
                     let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
                     if scalar.id == 12 {
-                        if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
+                        let state = wallet_storage::inspect(&mut store);
+                        log::info!("[WALLET] pre-create state={:?}", state);
+                        if state != wallet_storage::WalletState::BlankCandidate { return Some(61); }
                         let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
                         let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
-                        store.save(&wallet.entropy).ok()?;
+                        log::info!("[WALLET] local backup confirmed; saving");
+                        if let Err(e) = store.save(&wallet.entropy) { log::warn!("[WALLET] save failed: {:?}", e); return None; }
                     }
-                    let root = store.load().ok()?;
+                    let root = match store.load() { Ok(root) => root, Err(e) => { log::warn!("[WALLET] load failed: {:?}", e); return None; } };
                     let words = wallet_crypto::mnemonic(&root).ok()?;
                     let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
                     drop(words); drop(root);
@@ -82,6 +87,7 @@ fn main() -> ! {
                     if !screen::wallet_page(&mut display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }
                     Some(62)
                 })().unwrap_or(63);
+                log::info!("[WALLET] operation={} result={} elapsed_ms={}", scalar.id, result, timer.elapsed_ms().saturating_sub(started));
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
