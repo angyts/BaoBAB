@@ -546,14 +546,14 @@ mod keyboard_tests {
                  if sample.saturating_sub(since.max(visible))>=40 { armed=true; }
              } else if armed && raw==chord && since>visible {
                  if !holding { signing_haptic(SigningStage::HoldStarted); holding=true; }
-                 if sample.saturating_sub(since)>=2000 {
+                 if sample.saturating_sub(since)>=1000 {
                      signing_haptic(SigningStage::Authorized);
                      return Some(true);
                  }
              } else if holding || raw & !chord != 0 {
                  armed=false; holding=false;
              }
-             let progress=if holding && raw==chord {sample.saturating_sub(since).min(2000)/500} else {0};
+             let progress=if holding && raw==chord {sample.saturating_sub(since).min(1000)/250} else {0};
              if progress!=shown { if !screen::signing_hold(display,progress as u32) {return None;} shown=progress; }
              timer.sleep_ms(10).ok()?;
          }
@@ -595,7 +595,7 @@ mod keyboard_tests {
              }
              lines.push(unit);
              if page==1 { lines.push(nonce.as_str()); }
-             if !screen::signing_page(display,&lines,"Move / Hold SEL cancel") {return false;}
+             if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold") {return false;}
          }
          let visible=timer.elapsed_ms();
          input.clear();
@@ -606,11 +606,11 @@ mod keyboard_tests {
              match event {
                  Some((Button::Select,began,false)) if began>visible => return false,
                  Some((button,began,true)) if began>visible => match button {
-                     Button::Right|Button::Down|Button::UpperLeft => {
+                     Button::Right|Button::UpperRight => {
                          if page==2 {return authorize_signing(input,timer,display);}
                          page+=1;break;
                      },
-                     Button::Left|Button::Up|Button::UpperRight => {
+                     Button::Left|Button::UpperLeft => {
                          if page>0 {page-=1;break;}
                      },
                      _=>{}
