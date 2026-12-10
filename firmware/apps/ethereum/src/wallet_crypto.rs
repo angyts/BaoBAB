@@ -95,7 +95,8 @@ pub fn restore_entropy(words: &str) -> Result<Zeroizing<[u8;32]>, WalletCryptoEr
         .map_err(|_| WalletCryptoError::Mnemonic)?;
     if mnemonic.words().count() != 24 { return Err(WalletCryptoError::Mnemonic); }
     let entropy = Zeroizing::new(mnemonic.to_entropy_array());
-    let mut root = Zeroizing::new([0;32]);
-    root.copy_from_slice(&entropy);
+    if entropy.1 != 32 { return Err(WalletCryptoError::Mnemonic); }
+    let mut root = Zeroizing::new([0u8;32]);
+    root.copy_from_slice(&entropy.0[..32]);
     Ok(root)
 }
