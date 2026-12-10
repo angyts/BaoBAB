@@ -72,7 +72,21 @@ fn main() -> ! {
                     if scalar.id == 12 {
                         let state = wallet_storage::inspect(&mut store);
                         log::info!("[WALLET] pre-create state={:?}", state);
-                        if state != wallet_storage::WalletState::BlankCandidate { return Some(61); }
+                        if state != wallet_storage::WalletState::BlankCandidate {
+                            if state == wallet_storage::WalletState::RecordPresent {
+                                let verified = store.load().ok().and_then(|root| {
+                                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                                    wallet_crypto::address(&words).ok()
+                                });
+                                if let Some(addr) = verified {
+                                    let address = wallet_crypto::checksum_address(&addr);
+                                    log::info!("[WALLET] existing wallet verified: {}", core::str::from_utf8(&address).ok()?);
+                                    return Some(64);
+                                }
+                            }
+                            log::warn!("[WALLET] nonblank or unavailable storage; creation refused");
+                            return Some(61);
+                        }
                         let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
                         let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
@@ -93,8 +107,10 @@ fn main() -> ! {
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
                     } else {
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
-                        if result == 61 {
-                            let _ = screen::wallet_page(&mut display, &["Wallet not created", "Storage is not blank", "Check wallet status"]);
+                        if result == 64 {
+                            let _ = screen::wallet_page(&mut display, &["Wallet already exists", "Existing seed verified", "Creation blocked", "Reset requires approval"]);
+                        } else if result == 61 {
+                            let _ = screen::wallet_page(&mut display, &["WARNING: storage", "Not blank or invalid", "Existing data preserved", "Check wallet status"]);
                         } else {
                             let _ = screen::wallet_page(&mut display, &["Setup unsuccessful", "Cancelled or failed", "Check wallet status", "Retry if blank"]);
                         }
