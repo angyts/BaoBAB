@@ -1,5 +1,7 @@
 # Ethereum signer reuse research findings
 
+> **Current checkpoint — 10 December 2026:** Earlier ephemeral-only recommendation is superseded for experimental Sepolia wallet lifecycle by wrapped persistent entropy implementation. Production confidentiality, restore, signing and broadcast remain pending. See [10 December wallet/BIO checkpoint](../research/WALLET_BIO_CHECKPOINT_2026-12-10.md) for evidence, current allocation and next UAT. Historical sections below are retained for provenance where applicable.
+
 ## 2026-12-10 SGT — physical crypto checkpoint and binding requirements
 Supersedes earlier accelerator availability assessments, not wallet security gates. Evidence: [physical checkpoint](https://github.com/angyts/baobab-hardware-tests/blob/4a492dee4ec2b32b7a38c5c410a59f8173a7fde7/crypto/2026-12-09/PHYSICAL_CHECKPOINT.md), experimental build d9edecd, Xous ce9a96e16c18aaff69a3a17635c177c3e4026df6 with pre-#1021 USB rollback.
 - Software RustCrypto remains default. CPU AES and SCE are explicit selectable backends for comparative testing; never silently substitute software when measuring hardware. CPU AES compiled in latest image, not timed in latest session.
