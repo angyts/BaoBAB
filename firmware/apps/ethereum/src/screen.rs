@@ -152,3 +152,33 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
          Err(e) => { log::warn!("[RECEIVE] display failed: {:?}",e); false }
      }
  }
+
+ /// Full recipient address, using the largest scale that fits all three rows.
+ /// Fail closed if any glyph cannot be rendered.
+ pub fn signing_address(owner: &mut Option<Screen>, address: &str) -> bool {
+     if address.len()!=42 || !address.starts_with("0x") || !address.as_bytes()[2..].iter().all(|b| b.is_ascii_hexdigit()) { return false; }
+     let Some(service)=owner.as_mut() else { return false; };
+     let font=BlitstrGlyphs;
+     let mut frame=Framebuffer::default();
+     let mut scratch=[0u8;FRAME_BYTES];
+     let mut max_width=0u32;
+     let mut max_height=0u32;
+     for chunk in address.as_bytes().chunks(14) {
+         let mut width=0u32;
+         for &ch in chunk {
+             let Some(g)=font.glyph(ch as char,TextStyle::Monospace) else { return false; };
+             width+=u32::from(g.advance.max(g.width));
+             max_height=max_height.max(u32::from(g.height));
+         }
+         max_width=max_width.max(width);
+     }
+     let scale=if max_width*2<=234 && max_height*2<=27 {2} else {1};
+     if max_width>234 || max_height>27 { return false; }
+     draw_text(&mut frame,&font,8,2,"Verify recipient",TextStyle::Monospace,1);
+     for (i,chunk) in address.as_bytes().chunks(14).enumerate() {
+         let Ok(line)=core::str::from_utf8(chunk) else { return false; };
+         if draw_text(&mut frame,&font,8,19+i as i32*27,line,TextStyle::Monospace,scale)!=14 { return false; }
+     }
+     draw_text(&mut frame,&font,8,103,"UL next / UR reject",TextStyle::Monospace,1);
+     service.present_interactive(&frame,&mut scratch).is_ok()
+ }
