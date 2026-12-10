@@ -125,12 +125,18 @@ impl BioMatrix {
             if timer.elapsed_ms().saturating_sub(start)>100{log::error!("[BIO-BUTTONS] FIFO response timeout");return None;}
             timer.sleep_ms(1).ok()?;
         }
-        // Drain a bounded snapshot of queued samples; the next word may still
-        // be buffered by the producer. Do not claim exact sample freshness.
+        // FIFO can hold historical samples plus one producer blocked on write.
+        // Drain the snapshot and that additional word before consuming a sample.
         let pending = self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3).min(8);
-        for _ in 0..pending { let _ = self.rx.csr.r(bio_bdma::SFR_RXF3); }
+        for _ in 0..=pending {
+            while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
+                if timer.elapsed_ms().saturating_sub(start)>100 { log::error!("[BIO-BUTTONS] drain timeout"); return None; }
+                timer.sleep_ms(1).ok()?;
+            }
+            let _ = self.rx.csr.r(bio_bdma::SFR_RXF3);
+        }
         while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
-            if timer.elapsed_ms().saturating_sub(start)>100 { log::error!("[BIO-BUTTONS] fresh sample timeout"); return None; }
+            if timer.elapsed_ms().saturating_sub(start)>100 { log::error!("[BIO-BUTTONS] sample timeout"); return None; }
             timer.sleep_ms(1).ok()?;
         }
         let raw=self.rx.csr.r(bio_bdma::SFR_RXF3);
