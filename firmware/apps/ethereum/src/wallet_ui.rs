@@ -111,6 +111,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 // Only directional gestures may be buffered across a display update.
 pub struct RecoveryInput {
     raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    signing_sample: std::sync::Arc<std::sync::Mutex<(u64,u16,u64)>>,
     queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64,bool)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -123,6 +124,8 @@ impl RecoveryInput {
         let stop = Arc::new(AtomicBool::new(false));
         let raw = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
         let sample = raw.clone();
+        let signing_sample = Arc::new(Mutex::new((0u64, u16::MAX, 0u64)));
+        let signing_worker = signing_sample.clone();
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
@@ -153,6 +156,7 @@ impl RecoveryInput {
                     break;
                 };
                 sample.store(raw as u32,Ordering::Release);
+                { let mut state=signing_worker.lock().unwrap(); let now=timer.elapsed_ms(); if state.1!=raw || now.saturating_sub(state.0)>100 { state.2=now; } state.0=now; state.1=raw; }
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
                     log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
@@ -234,7 +238,7 @@ impl RecoveryInput {
             }
             s.store(true,Ordering::Release);
         });
-        Self { raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
+        Self { raw, signing_sample, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
     }
     pub fn scan_raw(&self) -> Option<u16> {
         use std::sync::atomic::Ordering;
@@ -511,3 +515,44 @@ mod keyboard_tests {
         }
     }
 }
+
+ /// Separate signing policy; never consume queued navigation events for authorization.
+ pub fn authorize_signing(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
+     display: &mut Option<screen::Screen>) -> bool {
+     use crate::reset_feedback::{signing_haptic, SigningStage};
+     let result=(|| -> Option<bool> {
+         if !screen::recovery_page(display,&["Authorize transaction","Hold UL + UR for 2 sec","Release early to abort","Hold SELECT to cancel"]) { return None; }
+         let visible=timer.elapsed_ms();
+         input.clear();
+         let mut armed=false;
+         let mut holding=false;
+         let chord=Button::UpperLeft as u16 | Button::UpperRight as u16;
+         if ButtonMatrix::ambiguous(chord) { return None; }
+         while timer.elapsed_ms().saturating_sub(visible)<120_000 {
+             if input.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
+             let (sample,raw,since)=*input.signing_sample.lock().ok()?;
+             let now=timer.elapsed_ms();
+             if sample<=visible || now.saturating_sub(sample)>100 {
+                 armed=false; holding=false;
+             } else if raw==Button::Select as u16 && since>visible && sample.saturating_sub(since)>=2000 {
+                 return Some(false);
+             } else if raw==0 {
+                 holding=false;
+                 if sample.saturating_sub(since.max(visible))>=40 { armed=true; }
+             } else if armed && raw==chord && since>visible {
+                 if !holding { signing_haptic(SigningStage::HoldStarted); holding=true; }
+                 if sample.saturating_sub(since)>=2000 {
+                     signing_haptic(SigningStage::Authorized);
+                     return Some(true);
+                 }
+             } else if holding || raw & !chord != 0 {
+                 armed=false; holding=false;
+             }
+             timer.sleep_ms(10).ok()?;
+         }
+         None
+     })().unwrap_or(false);
+     input.clear();
+     if !result { signing_haptic(SigningStage::Cancelled); }
+     result
+ }
