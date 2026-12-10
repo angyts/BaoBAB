@@ -19,8 +19,8 @@ use bao1x_api::{
     IoxDir, IoxDriveStrength, IoxEnable, IoxFunction, IoxHal, IoxPort, IoxValue, IoSetup,
 };
 use bao1x_hal::bio::{Bio, CoreCsr};
-use baobab_welcome::epaper::{TransportError, MIN_NORMAL_REFRESH_INTERVAL_MS};
-use baobab_welcome::softspi::SoftSpiIo;
+use baobab_system_core::epaper::{TransportError, MIN_NORMAL_REFRESH_INTERVAL_MS};
+use baobab_system_core::softspi::SoftSpiIo;
 use ticktimer::Ticktimer;
 use utralib::utra::bio_bdma;
 
