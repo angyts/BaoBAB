@@ -235,9 +235,6 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         let mut prefix = Zeroizing::new(String::with_capacity(8));
         let mut selected = 0usize;
         use zeroize::Zeroize;
-        let mut cached_prefix = Zeroizing::new(String::with_capacity(8));
-        let mut candidates = Zeroizing::new([0u8;27]);
-        let (mut count, mut matches, mut unique) = (0usize,0usize,0usize);
         loop {
             if index == 24 {
                 let mut phrase = Zeroizing::new(String::with_capacity(216));
@@ -258,63 +255,53 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                 }
                 continue;
             }
-            if cached_prefix.as_str() != prefix.as_str() || count == 0 {
-                cached_prefix.zeroize();
-                cached_prefix.push_str(&prefix);
-                candidates.zeroize();
-                count = 0;
-                matches = 0;
-                unique = 0;
-            // English BIP39 is sorted. Find the first matching word in O(log n).
-            let first = dictionary.partition_point(|word| *word < prefix.as_str());
-            for (offset, &word) in dictionary[first..].iter().take_while(|w| w.starts_with(prefix.as_str())).enumerate() {
-                matches += 1; unique = first + offset;
-                let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
-                if !candidates[..count].contains(&next) { candidates[count] = next; count += 1; }
-            }
-            }
-            if count == 0 { return None; }
-            selected %= count;
-            let next = candidates[selected];
             let heading = format!("Restore word {:02}/24", index+1);
-            let mut shown = Zeroizing::new(String::with_capacity(16));
-            if matches == 1 { shown.push_str(dictionary[unique]); }
-            else {
-                shown.push_str(&prefix);
-                shown.push('_');
+            let mut shown = Zeroizing::new(String::with_capacity(32));
+            shown.push_str(&prefix);
+            shown.push('_');
+            let first = dictionary.partition_point(|word| *word < prefix.as_str());
+            let mut matching = dictionary[first..].iter().take_while(|w| w.starts_with(prefix.as_str()));
+            let unique = if prefix.is_empty() { None } else {
+                let first_match = matching.next();
+                if matching.next().is_none() { first_match.map(|_| first) } else { None }
+            };
+            if let Some(i) = unique {
+                shown.clear();
+                shown.push_str(dictionary[i]);
+                shown.push_str(" *");
             }
-            let mut rows = [Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27))];
-            if matches > 1 {
-                for (i, &letter) in candidates[..count].iter().enumerate() {
-                    let ch = if letter == 0 { '*' } else { letter as char };
-                    let row = &mut rows[i/9];
-                    row.push(if i == selected { '[' } else { ' ' });
-                    row.push(ch);
-                    row.push(if i == selected { ']' } else { ' ' });
-                }
-                if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
-            } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LR: cancel"]) { return None; }
+            let rows = keyboard_rows(selected);
+            if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
             match input.next(timer,timer.elapsed_ms(),true)? {
-                direction @ (Button::Up | Button::Down | Button::Left | Button::Right) if matches > 1 => {
-                    selected = input.coalesce(keyboard_move(selected, count, direction), count);
+                direction @ (Button::Up | Button::Down | Button::Left | Button::Right) => {
+                    selected = input.coalesce(keyboard_move(selected, 27, direction), 27);
                 },
-                Button::UpperLeft if matches == 1 || next == 0 => {
-                    input.clear();
-                    let chosen = if matches == 1 { unique } else { dictionary.binary_search(&prefix.as_str()).ok()? };
-                    indices[index] = chosen as u16;
-                    index += 1; prefix.zeroize(); selected = 0;
-                    log::info!("[RESTORE] words accepted={}/24", index);
-                }
-                Button::UpperLeft => { input.clear(); prefix.push(next as char); selected=0; }
+                Button::UpperLeft if selected == 26 => {
+                    let chosen = unique.or_else(|| dictionary.binary_search(&prefix.as_str()).ok());
+                    if let Some(chosen) = chosen {
+                        indices[index] = chosen as u16;
+                        index += 1; prefix.zeroize();
+                        log::info!("[RESTORE] word accepted");
+                    }
+                },
+                Button::UpperLeft => {
+                    if prefix.len() < 8 {
+                        prefix.push((b'a' + selected as u8) as char);
+                        let first = dictionary.partition_point(|word| *word < prefix.as_str());
+                        if !dictionary.get(first).map(|w| w.starts_with(prefix.as_str())).unwrap_or(false) {
+                            let last = prefix.len()-1;
+                            prefix.replace_range(last.., " ");
+                            prefix.truncate(last);
+                        }
+                    }
+                },
                 Button::UpperRight => {
-                    input.clear();
                     if !prefix.is_empty() {
                         let last = prefix.len()-1;
                         // Clear the removed ASCII byte before shortening the string.
                         prefix.replace_range(last.., " ");
                         prefix.truncate(last);
                     } else if index > 0 { index -= 1; indices[index] = 0; }
-                    selected = 0;
                 }
                 Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
                 _ => {}
@@ -348,6 +335,17 @@ fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
                     }
 }
 
+// Fixed keyboard shared by test and restoration; '*' accepts a complete word.
+fn keyboard_rows(selected: usize) -> [String;3] {
+    let mut rows = [String::with_capacity(27), String::with_capacity(27), String::with_capacity(27)];
+    for i in 0..27 {
+        rows[i/9].push(if i == selected {'['} else {' '});
+        rows[i/9].push(if i == 26 {'*'} else {(b'a'+i as u8) as char});
+        rows[i/9].push(if i == selected {']'} else {' '});
+    }
+    rows
+}
+
 pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
     let input = matrix;
     input.clear();
@@ -355,19 +353,14 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
     let mut selected = 0;
     let mut events = 0;
     loop {
-        let mut rows = [String::new(), String::new(), String::new()];
-        for i in 0..26 {
-            rows[i/9].push(if i == selected {'['} else {' '});
-            rows[i/9].push((b'a'+i as u8) as char);
-            rows[i/9].push(if i == selected {']'} else {' '});
-        }
+        let rows = keyboard_rows(selected);
         let start = timer.elapsed_ms();
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
         match input.next(timer,timer.elapsed_ms(),true) {
             Some(Button::LowerRight) => return true,
-            Some(d) => { selected = input.coalesce(keyboard_move(selected,26,d),26); events += 1; },
+            Some(d) => { selected = input.coalesce(keyboard_move(selected,27,d),27); events += 1; },
             None => return false,
         }
     }
