@@ -33,6 +33,7 @@ pub enum StorageError {
     UnwrapFailed,
     InvalidWrappedLength,
     ReadbackMismatch,
+    QualificationRequired,
 }
 
 /// A tiny storage interface allows host fault-injection tests and a real Xous client.
@@ -135,8 +136,7 @@ pub fn inspect(slots: &mut impl Slots) -> WalletState {
 
 /// Persist an already wrapped record. Caller must have established Uninitialized,
 /// verified wrap/unwrap confidentiality and obtained trusted physical approval.
-#[cfg(test)]
-pub fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
+fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
     if inspect(slots) != WalletState::BlankCandidate { return Err(StorageError::AccessDenied); }
     let (a, b) = split_wrapped(wrapped);
     let metadata = make_metadata(&a, &b);
@@ -146,7 +146,7 @@ pub fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), S
     if slots.read(1)? != b { return Err(StorageError::ReadbackMismatch); }
     slots.write(2, &metadata)?;
     let observed = [slots.read(0)?, slots.read(1)?, slots.read(2)?];
-    if classify(&observed) != WalletState::RecordPresent {
+    if observed != [Ok(a), Ok(b), Ok(metadata)] || classify(&observed) != WalletState::RecordPresent {
         return Err(StorageError::ReadbackMismatch);
     }
     Ok(())
@@ -247,4 +247,10 @@ mod tests {
         assert_eq!(FIRST_SLOT,132);
         assert_eq!(FIRST_SLOT + SLOT_COUNT - 1,134);
     }
+}
+
+// Production entry point stays closed until the documented device confidentiality
+// and blank-state gates are established. No runtime USB flag can bypass this.
+pub fn provision_wrapped(_store: &mut impl Slots, _wrapped: &[u8; 40]) -> Result<(), StorageError> {
+    Err(StorageError::QualificationRequired)
 }
