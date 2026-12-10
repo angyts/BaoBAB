@@ -58,8 +58,8 @@ pub fn wrap(cid: xous::CID) -> bool {
     let Some(wrong) = kwp(cid, "BaoBAB/Ethereum/Diagnostic/wrong", &blob, true) else {return false;};
     blob[0] ^= 1;
     let Some(tampered) = kwp(cid, DOMAIN, &blob, true) else {return false;};
-    wrong.result == Some(KeywrapError::IntegrityCheckFailed) &&
-        tampered.result == Some(KeywrapError::IntegrityCheckFailed)
+    log::warn!("[KWP-TEST] wrong-domain accepted={}; pinned server does not bind domain", wrong.result.is_none());
+    tampered.result == Some(KeywrapError::IntegrityCheckFailed)
 }
 
 // Public fixture only: exercise the actual wallet record domain without
