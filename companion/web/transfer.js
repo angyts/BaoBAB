@@ -1,13 +1,15 @@
 // Browser-side EIP-1559 preparation and verification using viem.
 import { createPublicClient, http, parseEther, getAddress, parseTransaction, recoverTransactionAddress, keccak256 } from 'viem';
-export async function prepareTransfer(network, endpoint, sender, draft) {
+export async function prepareTransfer(network, endpoint, sender, draft, nonceOverride='') {
   const url = new URL(endpoint);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) throw new Error('Invalid RPC URL');
   if (url.username || url.password) throw new Error('RPC credentials unsupported');
   const client = createPublicClient({ transport: http(url.href, {timeout:15000,retryCount:0}) });
   if (await client.getChainId() !== network.chainId || draft.chainId !== network.chainId) throw new Error('Chain mismatch');
   const from=getAddress(sender), to=getAddress(draft.address), value=parseEther(draft.amount);
-  const nonce=await client.getTransactionCount({address:from,blockTag:'pending'});
+  const pendingNonce=await client.getTransactionCount({address:from,blockTag:'pending'});
+  if(nonceOverride!=='' && (!/^\d+$/.test(nonceOverride)||!Number.isSafeInteger(Number(nonceOverride)))) throw new Error('Invalid manual nonce');
+  const nonce=nonceOverride===''?pendingNonce:Number(nonceOverride);
   const gas=await client.estimateGas({account:from,to,value,data:'0x'});
   const fees=await client.estimateFeesPerGas({type:'eip1559'});
   const tx=Object.freeze({chainId:network.chainId,nonce,gas,to,value,maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
