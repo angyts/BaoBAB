@@ -16,6 +16,8 @@ mod entropy;
 mod crypto_test;
 mod wallet_crypto;
 mod wallet_storage;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+mod storage_test;
 
 #[cfg(target_os = "xous")]
 fn main() -> ! {
@@ -85,6 +87,16 @@ fn main() -> ! {
                 let curve = crypto_test::curve_test();
                 log::info!("Crypto curve address and signature roundtrip pass={} elapsed_ms={}", curve, timer.elapsed_ms().saturating_sub(start));
                 if hash && curve { 24 } else { 25 }
+            } else if (8..=10).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                match names.request_connection(keystore_api::SERVER_NAME_KEYS) {
+                    Ok(cid) => match scalar.id {
+                        8 => if storage_test::storage(cid, true) { 40 } else { 41 },
+                        9 => if storage_test::storage(cid, false) { 42 } else { 43 },
+                        10 => if storage_test::wrap(cid) { 44 } else { 45 },
+                        _ => 0,
+                    },
+                    Err(_) => 46,
+                }
             } else { 0 };
             #[cfg(not(feature = "debug-tools"))]
             let reply = 0;
