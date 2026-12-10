@@ -135,6 +135,7 @@ impl RecoveryInput {
             // Independent timestamp-based debounce, following QMK deferred per-key
             // and Zephyr asymmetric press/release timing. No external dependency.
             let mut repeat_at = [0u64; 9];
+            let mut select_fired = false;
             let mut candidate = 0u16;
             let mut stable_mask = 0u16;
             let mut changed_at = [timer.elapsed_ms(); 10];
@@ -174,6 +175,18 @@ impl RecoveryInput {
                         changed = true;
                     }
                 }
+                // One cancel request per debounced centre-button hold.
+                let select = Button::Select as u16;
+                if stable_mask & select == 0 { select_fired = false; }
+                if !select_fired && stable_mask & select != 0 && raw & select != 0
+                    && !ButtonMatrix::ambiguous(raw)
+                    && now.saturating_sub(changed_at[3]) >= 2000 {
+                    let mut queue = q.lock().unwrap();
+                    if queue.len() < 32 {
+                        queue.push_back((Button::Select, changed_at[3], false));
+                        select_fired = true;
+                    }
+                }
                 // Conventional key-down events with directional auto-repeat.
                 // Security prompts consume only the separate strict gesture stream.
                 if ButtonMatrix::ambiguous(raw) {
@@ -181,6 +194,7 @@ impl RecoveryInput {
                 } else {
                     let rising = stable_mask & !old_stable & raw;
                     for button in crate::button_matrix::BUTTONS {
+                        if button == Button::Select { continue; }
                         let mask = button as u16;
                         let bit = mask.trailing_zeros() as usize;
                         let directional = mask & 0x17 != 0;
@@ -235,7 +249,7 @@ impl RecoveryInput {
             let event=self.queue.lock().unwrap().pop_front();
             if let Some((button,began,strict))=event {
                 let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if strict && (began>visible_since || (navigation && (directional || button == Button::LowerLeft))) { self.last_event_ms.set(began); return Some(button); }
+                if (strict && (began>visible_since || (navigation && directional))) || (!strict && button == Button::Select && began>visible_since) { self.last_event_ms.set(began); return Some(button); }
                 log::debug!("[INPUT] stale action discarded");
             } else { timer.sleep_ms(5).ok()?; }
         }
@@ -308,6 +322,10 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         let mut index = 0usize;
         let mut prefix = Zeroizing::new(String::with_capacity(8));
         let mut selected = 0usize;
+        let mut shown = Zeroizing::new(String::with_capacity(16));
+        let mut rows = keyboard_rows(b"",0);
+        let mut report = timer.elapsed_ms();
+        let mut heading = String::with_capacity(24);
         use zeroize::Zeroize;
         loop {
             if index == 24 {
@@ -318,20 +336,26 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                 }
                 let root = wallet_crypto::restore_entropy(&phrase);
                 drop(phrase);
-                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LL: cancel"] }
-                    else { ["Checksum incorrect", "UR: edit last word", "LL: cancel"] };
+                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "Hold SELECT: cancel"] }
+                    else { ["Checksum incorrect", "UR: edit last word", "Hold SELECT: cancel"] };
                 input.clear();
                 if !screen::recovery_page(display, &lines) { return None; }
                 match input.next(timer,timer.elapsed_ms(),false)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
                     Button::UpperRight => { index -= 1; prefix.zeroize(); selected = 0; },
-                    Button::LowerLeft => if confirm_quit(input,timer,display)? { return None; },
+                    Button::Select => if confirm_quit(input,timer,display)? { return None; },
                     _ => {}
                 }
                 input.clear();
                 continue;
             }
-            let heading = format!("Restore word {:02}/24", index+1);
+            use core::fmt::Write;
+            heading.clear();
+            let _ = write!(heading, "Restore word {:02}/24", index+1);
+            if timer.elapsed_ms().saturating_sub(report) >= 30000 {
+                log::info!("[RESTORE] session active");
+                report = timer.elapsed_ms();
+            }
             let first = dictionary.partition_point(|word| *word < prefix.as_str());
             let mut keys = Zeroizing::new([0u8;27]);
             let mut count = 0;
@@ -344,15 +368,15 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             if count == 0 { return None; }
             if matches == 1 { keys[0]=b'*'; count=1; }
             selected %= count;
-            let mut shown = Zeroizing::new(String::with_capacity(16));
+            shown.zeroize();
             if matches == 1 { shown.push_str(dictionary[first]); }
             else { shown.push_str(&prefix); shown.push('_'); }
-            let rows = keyboard_rows(&keys[..count],selected);
+            fill_keyboard_rows(&mut rows,&keys[..count],selected);
             let unique_page = matches == 1;
-            let started = timer.elapsed_ms();
+
             if unique_page {
-                if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LL: cancel"]) { return None; }
-            } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
+                if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR back Hold SEL cancel"]) { return None; }
+            } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back Hold SEL"]) { return None; }
             match input.keyboard_event(timer,&mut selected,count)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if unique_page || keys[selected] == b'*' => {
@@ -372,7 +396,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                         prefix.truncate(last);
                     } else if index > 0 { index -= 1; indices[index] = 0; }
                     }
-                Button::LowerLeft => {
+                Button::Select => {
                     if confirm_quit(input,timer,display)? { return None; }
                     input.clear();
                     },
@@ -418,12 +442,17 @@ fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
 // Shared keyboard renderer; recovery supplies only valid next letters.
 fn keyboard_rows(keys: &[u8], selected: usize) -> [Zeroizing<String>;3] {
     let mut rows = [Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27))];
+    fill_keyboard_rows(&mut rows,keys,selected);
+    rows
+}
+fn fill_keyboard_rows(rows: &mut [Zeroizing<String>;3], keys: &[u8], selected: usize) {
+    use zeroize::Zeroize;
+    for row in rows.iter_mut() { row.zeroize(); }
     for (i,&key) in keys.iter().enumerate() {
         rows[i/9].push(if i == selected {'['} else {' '});
         rows[i/9].push(key as char);
         rows[i/9].push(if i == selected {']'} else {' '});
     }
-    rows
 }
 
 pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
