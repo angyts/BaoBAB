@@ -35,13 +35,15 @@ createApp({
     } catch { contactError.value = 'Saved contacts unavailable or invalid'; }
     const txNonce=ref(null);
     const txState=ref('idle'), txMessage=ref(''), txHash=ref('');
-    let prepared=null, signed=null, txEpoch=0, signingTimer;
+    let prepared=null, signed=null, txEpoch=0, signingTimer, reviewTimer;
+    function expireReview(message) { resetTransfer(); busy.value=false; reviewStep.value=0; txState.value='expired'; txMessage.value=message; }
     function resetTransfer() {
-      txEpoch++; clearTimeout(signingTimer); prepared=null; signed=null; txNonce.value=null;
+      txEpoch++; clearTimeout(signingTimer); clearTimeout(reviewTimer); prepared=null; signed=null; txNonce.value=null;
       txState.value='idle'; txMessage.value=''; txHash.value='';
     }
     async function requestSigning() {
       if (!connected.value || !address.value || reviewStep.value!==3 || txState.value!=='idle') return;
+      clearTimeout(reviewTimer);
       const epoch=++txEpoch;
       debug('sign.prepare', 'chain='+networks[network.value].chainId);
       txState.value='preparing'; busy.value=true;
@@ -51,7 +53,7 @@ createApp({
         prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
         debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
         txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
-        signingTimer=setTimeout(()=>{if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value='Signing timed out. Check device before retrying.';}}, 510000);
+        signingTimer=setTimeout(()=>{if(epoch===txEpoch){expireReview('Signing timed out. Cancel active device review before refreshing.');}}, 510000);
         await sendLine('eth sign '+p.wire);
       } catch(e) { if(epoch===txEpoch){debug('sign.error',String(e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));resetTransfer();busy.value=false;txMessage.value=e.message;} }
     }
@@ -132,7 +134,7 @@ createApp({
     function confirmReview() {
       if (!draft.value) return;
       if (reviewStep.value===1 && !draft.value.name) { reviewStep.value=2; return; }
-      if (reviewStep.value===1 || reviewStep.value===2) reviewStep.value=3;
+      if (reviewStep.value===1 || reviewStep.value===2) { reviewStep.value=3; clearTimeout(reviewTimer); reviewTimer=setTimeout(()=>{if(txState.value==='idle')expireReview('Review expired. Refresh transaction.');},120000); }
     }
     let requestEpoch = 0;
     function invalidateBalance() { requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
@@ -225,7 +227,7 @@ createApp({
     async function handleLine(line) {
       const match=line.match(/BAOBAB\/1 TX_SIGNED (0x[0-9a-fA-F]+)(?:\s|$)/);
       if(match) { await acceptSigned(match[1]); return; }
-      if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction/.test(line)) { resetTransfer(); busy.value=false; txMessage.value='Device rejected or failed signing.'; }
+      if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction/.test(line)) { expireReview('Device rejected or expired. Refresh transaction.'); }
       if(debugEnabled && /TX_OK|TX_FAILED|TX_SIGNED/.test(line)) debug('serial.transaction',line.includes('TX_SIGNED')?'signed marker not matched':line.includes('TX_OK')?'TX_OK':'TX_FAILED');
       const found = parseAddress(line);
       if (found && found !== address.value) { clearReview(); address.value = found; invalidateBalance(); }
@@ -401,9 +403,10 @@ createApp({
           <button class="secondary" @click="replayReview">Replay audio</button>
           <button class="secondary" @click="readRecipientOut">Read address out</button>
           <p v-if="reviewStep===2">Double-check the entire recipient address. Confirm again only if correct.</p>
-          <div class="actions"><button v-if="reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
+          <div class="actions"><button v-if="reviewStep>0 && reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
+          <div v-if="txState==='expired'"><p role="alert">{{txMessage}}</p><button @click="prepareReview">Refresh transaction</button></div>
           <div v-if="reviewStep===3">
-            <button @click="requestSigning" :disabled="!connected||!address||txState!=='idle'">Request hardware signature</button>
+            <button v-if="txState==='idle'" @click="requestSigning" :disabled="!connected||!address">Request hardware signature</button>
             <button v-if="['retry','uncertain'].includes(txState)" @click="broadcast">Retry broadcast / check status</button>
             <p v-if="txNonce!==null">Transaction nonce: <strong>{{txNonce}}</strong></p><p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
           </div>
