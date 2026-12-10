@@ -25,6 +25,8 @@ xous-ipc = "0.10.12"
 # Match the candidate Xous source/API generation; regenerate the lockfile before building.
 blitstr2 = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["bao1x", "board-baosec"] }
 bao1x-api = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", features = ["std"] }
+bao1x-hal = { git = "https://github.com/betrusted-io/xous-core", rev = "ce9a96e16c18aaff69a3a17635c177c3e4026df6", default-features = false, features = ["std", "board-dabao", "security"] }
+utralib = { version = "0.1.27", default-features = false, features = ["bao1x", "std"] }
 baobab-system-core = { path = "../../services/system" }
 xous = "0.9.71"
 xous-names = { package = "xous-api-names", version = "0.9.73" }
