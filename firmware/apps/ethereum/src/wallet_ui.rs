@@ -137,7 +137,7 @@ fn recovery_gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Opti
             if let Some(stable) = debounce.update(raw, timer.elapsed_ms()) {
                 if stable == 0 {
                     if armed && pressed != 0 {
-                        if let Some(button) = [Button::UpperLeft, Button::UpperRight, Button::Up, Button::Down, Button::Left, Button::Right]
+                        if let Some(button) = [Button::UpperLeft, Button::UpperRight, Button::LowerRight, Button::Up, Button::Down, Button::Left, Button::Right]
                             .into_iter().find(|b| *b as u16 == pressed) { return Some(button); }
                         break;
                     }
@@ -152,11 +152,11 @@ fn recovery_gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Opti
 
 fn confirm_quit(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<bool> {
-    if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  UR: resume"]) { return None; }
+    if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  LR: resume"]) { return None; }
     loop {
         match recovery_gesture(matrix,timer)? {
             Button::UpperLeft => return Some(true),
-            Button::UpperRight => return Some(false),
+            Button::LowerRight | Button::UpperRight => return Some(false),
             _ => {}
         }
     }
@@ -181,13 +181,13 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 }
                 let root = wallet_crypto::restore_entropy(&phrase);
                 drop(phrase);
-                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  Left: edit", "UR: quit"] }
-                    else { ["Checksum incorrect", "Left: edit last word", "UR: quit"] };
+                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LR: cancel"] }
+                    else { ["Checksum incorrect", "UR: edit last word", "LR: cancel"] };
                 if !screen::recovery_page(display, &lines) { return None; }
                 match recovery_gesture(matrix,timer)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
-                    Button::Left => { index -= 1; prefix.zeroize(); selected = 0; },
-                    Button::UpperRight => if confirm_quit(matrix,timer,display)? { return None; },
+                    Button::UpperRight => { index -= 1; prefix.zeroize(); selected = 0; },
+                    Button::LowerRight => if confirm_quit(matrix,timer,display)? { return None; },
                     _ => {}
                 }
                 continue;
@@ -209,7 +209,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
             if matches == 1 { shown.push_str(dictionary[unique]); }
             else {
                 shown.push_str(&prefix);
-                if next == 0 { shown.push_str(" [END]"); } else { shown.push(next as char); }
+                shown.push('_');
             }
             let mut rows = [Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27)), Zeroizing::new(String::with_capacity(27))];
             if matches > 1 {
@@ -220,12 +220,28 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     row.push(ch);
                     row.push(if i == selected { ']' } else { ' ' });
                 }
-                if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK L back R+5 UR quit"]) { return None; }
-            } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "Left: back UR: quit"]) { return None; }
+                if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
+            } else if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LR: cancel"]) { return None; }
             match recovery_gesture(matrix,timer)? {
-                Button::Up if matches > 1 => selected = (selected+count-1)%count,
-                Button::Down if matches > 1 => selected = (selected+1)%count,
-                Button::Right if matches > 1 => selected = (selected+5)%count,
+                direction @ (Button::Up | Button::Down | Button::Left | Button::Right) if matches > 1 => {
+                    let row = selected / 9;
+                    let col = selected % 9;
+                    let row_start = row * 9;
+                    let row_len = (count - row_start).min(9);
+                    selected = match direction {
+                        Button::Left => row_start + (col + row_len - 1) % row_len,
+                        Button::Right => row_start + (col + 1) % row_len,
+                        Button::Up | Button::Down => {
+                            let height = (count + 8) / 9;
+                            let mut target = row;
+                            loop {
+                                target = if direction == Button::Up { (target + height - 1) % height } else { (target + 1) % height };
+                                if target * 9 + col < count { break target * 9 + col; }
+                            }
+                        }
+                        _ => selected,
+                    };
+                },
                 Button::UpperLeft if matches == 1 || next == 0 => {
                     let chosen = if matches == 1 { unique } else { dictionary.iter().position(|w| *w == prefix.as_str())? };
                     indices[index] = chosen as u16;
@@ -233,7 +249,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     log::info!("[RESTORE] words accepted={}/24", index);
                 }
                 Button::UpperLeft => { prefix.push(next as char); selected=0; }
-                Button::Left => {
+                Button::UpperRight => {
                     if !prefix.is_empty() {
                         let last = prefix.len()-1;
                         // Clear the removed ASCII byte before shortening the string.
@@ -242,7 +258,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     } else if index > 0 { index -= 1; indices[index] = 0; }
                     selected = 0;
                 }
-                Button::UpperRight => if confirm_quit(matrix,timer,display)? { return None; },
+                Button::LowerRight => if confirm_quit(matrix,timer,display)? { return None; },
                 _ => {}
             }
         }
