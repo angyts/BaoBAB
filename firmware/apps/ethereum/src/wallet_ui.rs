@@ -184,7 +184,7 @@ impl RecoveryInput {
             let event=self.queue.lock().unwrap().pop_front();
             if let Some((button,began))=event {
                 let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if began>visible_since || (navigation && (directional || button == Button::LowerRight)) { self.last_event_ms.set(began); return Some(button); }
+                if began>visible_since || (navigation && (directional || button == Button::LowerLeft)) { self.last_event_ms.set(began); return Some(button); }
                 log::debug!("[INPUT] stale action discarded");
             } else { timer.sleep_ms(5).ok()?; }
         }
@@ -201,7 +201,7 @@ impl RecoveryInput {
         selected
     }
     fn clear(&self) { self.queue.lock().unwrap().clear(); }
-    fn clear_entry(&self) { self.queue.lock().unwrap().retain(|(button,_)| *button == Button::LowerRight); }
+    fn clear_entry(&self) { self.queue.lock().unwrap().retain(|(button,_)| *button == Button::LowerLeft); }
 }
 impl Drop for RecoveryInput {
     fn drop(&mut self) {
@@ -218,7 +218,7 @@ fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
     loop {
         match input.next(timer,visible,false)? {
             Button::UpperLeft => return Some(true),
-            Button::LowerRight | Button::UpperRight => return Some(false),
+            Button::LowerLeft | Button::UpperRight => return Some(false),
             _ => {}
         }
     }
@@ -247,13 +247,13 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                 }
                 let root = wallet_crypto::restore_entropy(&phrase);
                 drop(phrase);
-                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LR: cancel"] }
-                    else { ["Checksum incorrect", "UR: edit last word", "LR: cancel"] };
+                let lines = if root.is_ok() { ["Recovery checksum OK", "UL: restore  UR: edit", "LL: cancel"] }
+                    else { ["Checksum incorrect", "UR: edit last word", "LL: cancel"] };
                 if !screen::recovery_page(display, &lines) { return None; }
                 match input.next(timer,timer.elapsed_ms(),false)? {
                     Button::UpperLeft if root.is_ok() => return root.ok(),
                     Button::UpperRight => { index -= 1; prefix.zeroize(); selected = 0; },
-                    Button::LowerRight => if confirm_quit(input,timer,display)? { return None; },
+                    Button::LowerLeft => if confirm_quit(input,timer,display)? { return None; },
                     _ => {}
                 }
                 input.clear();
@@ -278,7 +278,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             else { shown.push_str(&prefix); shown.push('_'); }
             let rows = keyboard_rows(&keys[..count],selected);
             let started = timer.elapsed_ms();
-            if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LR cancel"]) { return None; }
+            if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
             log::info!("[RESTORE] present_ms={}",timer.elapsed_ms().saturating_sub(started));
             match input.next(timer,entry_since,true)? {
                 direction @ (Button::Up | Button::Down | Button::Left | Button::Right) => {
@@ -308,7 +308,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     input.clear_entry();
                     entry_since = timer.elapsed_ms();
                 }
-                Button::LowerRight => {
+                Button::LowerLeft => {
                     log::info!("[RESTORE] cancel requested");
                     if confirm_quit(input,timer,display)? { return None; }
                     input.clear();
@@ -365,11 +365,11 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
     loop {
         let rows = keyboard_rows(b"abcdefghijklmnopqrstuvwxyz*",selected);
         let start = timer.elapsed_ms();
-        if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LR: exit"]) { return false; }
+        if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LL: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
         match input.next(timer,timer.elapsed_ms(),true) {
-            Some(Button::LowerRight) => return true,
+            Some(Button::LowerLeft) => return true,
             Some(d) => { selected = input.coalesce(keyboard_move(selected,27,d),27); events += 1; },
             None => return false,
         }
