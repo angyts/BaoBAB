@@ -48,7 +48,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
     #[cfg(feature = "debug-tools")]
-    let mut matrix: Option<button_matrix::ButtonMatrix> = None;
+    let matrix = wallet_ui::RecoveryInput::new();
     #[cfg(feature = "debug-tools")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
     #[cfg(feature = "debug-tools")]
@@ -93,7 +93,7 @@ fn main() -> ! {
                             log::warn!("[WALLET] nonblank or unavailable storage; creation refused");
                             return Some(61);
                         }
-                        let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                        let matrix = &matrix;
                         let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
                         log::info!("[WALLET] local backup confirmed; saving");
@@ -133,7 +133,7 @@ fn main() -> ! {
                     let expected = wallet_storage::load_wrapped(&mut store).ok()?;
                     // Verify the existing root before offering destructive reset.
                     drop(store.load().ok()?);
-                    let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                    let matrix = &matrix;
                     if !wallet_ui::confirm_reset(matrix, &timer, &mut display) { return Some(65); }
                     if let Err(e) = wallet_storage::logical_reset(&mut store, &expected) {
                         log::warn!("[WALLET] reset failed: {:?}", e);
@@ -155,7 +155,7 @@ fn main() -> ! {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
                     if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
-                    let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                    let matrix = &matrix;
                     let root = wallet_ui::restore(matrix, &timer, &mut display)?;
                     let words = wallet_crypto::mnemonic(&root).ok()?;
                     let expected = wallet_crypto::address(&words).ok()?;
@@ -185,7 +185,7 @@ fn main() -> ! {
             }
             #[cfg(feature = "debug-tools")]
             if scalar.id == 16 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                let matrix = &matrix;
                 let ok = wallet_ui::keyboard_test(matrix, &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, if ok { 68 } else { 69 });
                 continue;
@@ -215,16 +215,16 @@ fn main() -> ! {
             else if scalar.id == 1 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 {
                 // Explicit diagnostic only: initialize once, no boot-time scan.
-                let raw = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new).scan_raw(&timer);
+                let raw = matrix.scan_raw().unwrap_or(0x400);
                 0x1000 | raw as usize
             } else if scalar.id == 2 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 {
                 if screen::show(&mut display) { 2 } else { 0 }
             } else if scalar.id == 3 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
-                let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
+                let matrix = &matrix;
                 menu_test(matrix, &timer, &mut display)
             } else if scalar.id == 4 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
-                monitor_buttons(matrix.get_or_insert_with(button_matrix::ButtonMatrix::new), &timer)
+                monitor_buttons(&matrix, &timer)
             } else if scalar.id == 5 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 if entropy::probe(&names, &mut trng_cid) { 21 } else { 0 }
             } else if scalar.id == 6 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
@@ -263,7 +263,7 @@ fn main() {
 }
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+fn menu_test(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
     use button_matrix::{Button, Debouncer};
     let mut selected = 0;
     log::info!("Menu start: rendering initial frame");
@@ -277,7 +277,7 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
     let mut last_raw = None;
     let mut last_report = start;
     while timer.elapsed_ms().saturating_sub(start) < 30_000 {
-        let raw = matrix.scan_raw(timer);
+        let Some(raw) = matrix.scan_raw() else { return 0; };
         let now = timer.elapsed_ms();
         if last_raw != Some(raw) {
             log::info!("Menu raw={:03x} elapsed={}ms armed={} pressed={:03x}", raw, now.saturating_sub(start), armed, pressed);
@@ -336,7 +336,7 @@ fn menu_test(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer,
 }
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-fn monitor_buttons(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Ticktimer) -> usize {
+fn monitor_buttons(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer) -> usize {
     let start = timer.elapsed_ms();
     let mut last = None;
     let mut changed = start;
@@ -349,7 +349,7 @@ fn monitor_buttons(matrix: &button_matrix::ButtonMatrix, timer: &ticktimer::Tick
     debounce.cancel(start);
     log::info!("Monitor start: leave all buttons untouched for 30 seconds");
     while timer.elapsed_ms().saturating_sub(start) < 30_000 {
-        let raw = matrix.scan_raw(timer);
+        let Some(raw) = matrix.scan_raw() else { return 0; };
         let now = timer.elapsed_ms();
         samples += 1;
         if raw != 0 { nonzero += 1; }
