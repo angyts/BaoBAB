@@ -314,15 +314,18 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             if matches == 1 { keys[0]=b'*'; count=1; }
             selected %= count;
             let mut shown = Zeroizing::new(String::with_capacity(16));
-            if matches == 1 { shown.push_str(dictionary[first]); shown.push_str(" *"); }
+            if matches == 1 { shown.push_str(dictionary[first]); }
             else { shown.push_str(&prefix); shown.push('_'); }
             let rows = keyboard_rows(&keys[..count],selected);
+            let unique_page = matches == 1;
             let started = timer.elapsed_ms();
-            if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
+            if unique_page {
+                if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR: back LL: cancel"]) { return None; }
+            } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back LL cancel"]) { return None; }
             log::info!("[RESTORE] present_ms={} press_to_visible_ms={} queue_depth={}",timer.elapsed_ms().saturating_sub(started),timer.elapsed_ms().saturating_sub(input.last_event_ms.get()),input.queue.lock().unwrap().len());
             match input.keyboard_event(timer,&mut selected,count)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
-                Button::UpperLeft if keys[selected] == b'*' => {
+                Button::UpperLeft if unique_page || keys[selected] == b'*' => {
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index]=chosen as u16;
                     index+=1; prefix.zeroize(); selected=0;
