@@ -184,7 +184,7 @@ impl RecoveryInput {
             let event=self.queue.lock().unwrap().pop_front();
             if let Some((button,began))=event {
                 let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if began>visible_since || (navigation && directional) { self.last_event_ms.set(began); return Some(button); }
+                if began>visible_since || (navigation && (directional || button == Button::LowerRight)) { self.last_event_ms.set(began); return Some(button); }
                 log::debug!("[INPUT] stale action discarded");
             } else { timer.sleep_ms(5).ok()?; }
         }
@@ -201,6 +201,7 @@ impl RecoveryInput {
         selected
     }
     fn clear(&self) { self.queue.lock().unwrap().clear(); }
+    fn clear_entry(&self) { self.queue.lock().unwrap().retain(|(button,_)| *button == Button::LowerRight); }
 }
 impl Drop for RecoveryInput {
     fn drop(&mut self) {
@@ -211,7 +212,7 @@ impl Drop for RecoveryInput {
 
 fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<bool> {
-    if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  LR: resume"]) { return None; }
+    if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  UR: resume"]) { return None; }
     let visible = timer.elapsed_ms();
     input.clear();
     loop {
@@ -287,14 +288,14 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index]=chosen as u16;
                     index+=1; prefix.zeroize(); selected=0;
-                    input.clear();
+                    input.clear_entry();
                     entry_since = timer.elapsed_ms();
                     log::info!("[RESTORE] word accepted");
                 },
                 Button::UpperLeft => {
                     prefix.push(keys[selected] as char);
                     selected=0;
-                    input.clear();
+                    input.clear_entry();
                     entry_since = timer.elapsed_ms();
                 },
                 Button::UpperRight => {
@@ -304,10 +305,11 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
                         prefix.replace_range(last.., " ");
                         prefix.truncate(last);
                     } else if index > 0 { index -= 1; indices[index] = 0; }
-                    input.clear();
+                    input.clear_entry();
                     entry_since = timer.elapsed_ms();
                 }
                 Button::LowerRight => {
+                    log::info!("[RESTORE] cancel requested");
                     if confirm_quit(input,timer,display)? { return None; }
                     input.clear();
                     entry_since = timer.elapsed_ms();
