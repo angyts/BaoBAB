@@ -60,6 +60,25 @@ fn main() -> ! {
             // "eth ping", sends opcode 0 with four zero arguments, and prints
             // "pong" when the numeric reply is 1. This process never sees text.
             // A scalar is a single numeric value, not a string or buffer.
+            // Read-only wallet status is available independently of debug tools.
+            if scalar.id == 11 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                use wallet_storage::WalletState;
+                let state = match wallet_storage::XousKeystore::connect(&names) {
+                    Ok(mut store) => wallet_storage::inspect(&mut store),
+                    Err(_) => WalletState::StorageUnavailable,
+                };
+                let code = match state {
+                    WalletState::BlankCandidate => 50,
+                    WalletState::Uninitialized => 51,
+                    WalletState::RecordPresent => 52,
+                    WalletState::InterruptedProvisioning => 53,
+                    WalletState::Corrupted => 54,
+                    WalletState::StorageUnavailable => 55,
+                    WalletState::UnsupportedVersion => 56,
+                };
+                let _ = xous::return_scalar(msg.sender, code);
+                continue;
+            }
             #[cfg(feature = "debug-tools")]
             let reply = if scalar.id == 0 && scalar.arg1 == 0 && scalar.arg2 == 0
                 && scalar.arg3 == 0 && scalar.arg4 == 0 { 1 }
