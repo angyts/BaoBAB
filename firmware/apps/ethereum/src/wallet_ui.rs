@@ -222,6 +222,9 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
         let mut prefix = Zeroizing::new(String::with_capacity(8));
         let mut selected = 0usize;
         use zeroize::Zeroize;
+        let mut cached_prefix = Zeroizing::new(String::with_capacity(8));
+        let mut candidates = Zeroizing::new([0u8;27]);
+        let (mut count, mut matches, mut unique) = (0usize,0usize,0usize);
         loop {
             if index == 24 {
                 let mut phrase = Zeroizing::new(String::with_capacity(216));
@@ -242,16 +245,20 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                 }
                 continue;
             }
-            let mut candidates = [0u8;27];
-            let mut count = 0usize;
-            let mut matches = 0usize;
-            let mut unique = 0usize;
+            if cached_prefix.as_str() != prefix.as_str() || count == 0 {
+                cached_prefix.zeroize();
+                cached_prefix.push_str(&prefix);
+                candidates.zeroize();
+                count = 0;
+                matches = 0;
+                unique = 0;
             // English BIP39 is sorted. Find the first matching word in O(log n).
             let first = dictionary.partition_point(|word| *word < prefix.as_str());
             for (offset, &word) in dictionary[first..].iter().take_while(|w| w.starts_with(prefix.as_str())).enumerate() {
                 matches += 1; unique = first + offset;
                 let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
                 if !candidates[..count].contains(&next) { candidates[count] = next; count += 1; }
+            }
             }
             if count == 0 { return None; }
             selected %= count;
