@@ -64,7 +64,15 @@ pub struct BioMatrix {
 impl BioMatrix {
     pub fn new() -> Option<Self> {
         let mut bio = Bio::new();
-        let grant = bio.claim_resources(&ResourceSpec::new("BaoBAB buttons").any_core().fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK)).ok()?;
+        let spec = ResourceSpec::new("BaoBAB buttons").any_core().fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK);
+        let grant = match bio.claim_resources(&spec) {
+            Ok(grant) => grant,
+            Err(error) => {
+                log::error!("[BIO-BUTTONS] resource claim rejected: {:?}", error);
+                log::info!("[BIO-BUTTONS] resource availability: {:?}", bio.resource_availability());
+                return None;
+            }
+        };
         #[cfg(feature = "debug-tools")]
         log::info!("[BIO-BUTTONS] grant cores={:?} mask={:#x} FIFO0/3", grant.cores, MATRIX_MASK);
         let handles = (|| {
