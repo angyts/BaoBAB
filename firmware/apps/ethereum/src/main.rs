@@ -75,6 +75,7 @@ fn main() -> ! {
                         if state != wallet_storage::WalletState::BlankCandidate { return Some(61); }
                         let matrix = matrix.get_or_insert_with(button_matrix::ButtonMatrix::new);
                         let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
                         log::info!("[WALLET] local backup confirmed; saving");
                         if let Err(e) = store.save(&wallet.entropy) { log::warn!("[WALLET] save failed: {:?}", e); return None; }
                     }
@@ -87,6 +88,18 @@ fn main() -> ! {
                     if !screen::wallet_page(&mut display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }
                     Some(62)
                 })().unwrap_or(63);
+                if scalar.id == 12 {
+                    if result == 62 {
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
+                    } else {
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
+                        if result == 61 {
+                            let _ = screen::wallet_page(&mut display, &["Wallet not created", "Storage is not blank", "Check wallet status"]);
+                        } else {
+                            let _ = screen::wallet_page(&mut display, &["Setup unsuccessful", "Cancelled or failed", "Check wallet status", "Retry if blank"]);
+                        }
+                    }
+                }
                 log::info!("[WALLET] operation={} result={} elapsed_ms={}", scalar.id, result, timer.elapsed_ms().saturating_sub(started));
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
