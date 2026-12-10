@@ -2,8 +2,7 @@
 //! Application slots are Open/ReadWrite: persist only AES-KWP-wrapped entropy.
 //! This module deliberately exposes inspection and harmless qualification only;
 //! provisioning/reset remain disabled until effective ACL and unwrap isolation pass.
-use zeroize::{Zeroize, Zeroizing};
-use sha2::{Digest, Sha256};
+
 
 
 pub const FIRST_SLOT: usize = 132; // AppKeyOp-relative index; global data slot 516 after APPLICATION base 384
@@ -16,7 +15,7 @@ pub type Slot = [u8; 32];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalletState {
     Uninitialized,
-    Ready,
+    RecordPresent,
     InterruptedProvisioning,
     Corrupted,
     StorageUnavailable,
@@ -41,57 +40,36 @@ pub trait Slots {
     fn write(&mut self, relative_index: usize, data: &Slot) -> Result<(), StorageError>;
 }
 
+// Read-only qualification adapter using the actual pinned API enum and IPC.
+// No wallet write or unwrap endpoint is enabled.
 #[cfg(target_os = "xous")]
-pub struct XousKeystore {
-    keys: keystore_api::Keystore,
-}
+pub struct XousKeystore { conn: xous::CID }
 
 #[cfg(target_os = "xous")]
 impl XousKeystore {
-    pub fn connect() -> Result<Self, StorageError> {
-        let names = xous_names::XousNames::new().map_err(|_| StorageError::ServiceUnavailable)?;
-        let keys = keystore_api::Keystore::new_key(&names, DOMAIN);
-        Ok(Self { keys })
-    }
-
-    pub fn wrap_entropy(&self, entropy: &[u8; 32]) -> Result<Zeroizing<[u8; 40]>, StorageError> {
-        let mut wrapped = self.keys.wrap_key(entropy).map_err(|_| StorageError::WrapFailed)?;
-        if wrapped.len() != 40 { wrapped.zeroize(); return Err(StorageError::InvalidWrappedLength); }
-        let mut result = Zeroizing::new([0u8; 40]);
-        result.copy_from_slice(&wrapped);
-        wrapped.zeroize();
-        Ok(result)
-    }
-
-    pub fn unwrap_entropy(&self, wrapped: &[u8; 40]) -> Result<Zeroizing<[u8; 32]>, StorageError> {
-        // Upstream v0.10.2 Keystore unwrap returns a Vec not zeroized on drop.
-        // Copy immediately into a zeroizing owner and wipe the returned Vec.
-        let mut plaintext = self.keys.unwrap_key(wrapped, 32).map_err(|_| StorageError::UnwrapFailed)?;
-        if plaintext.len() != 32 { plaintext.zeroize(); return Err(StorageError::UnwrapFailed); }
-        let mut result = Zeroizing::new([0u8; 32]);
-        result.copy_from_slice(&plaintext);
-        plaintext.zeroize();
-        Ok(result)
+    pub fn connect(names: &xous_names::XousNames) -> Result<Self, StorageError> {
+        let conn = names.request_connection(keystore_api::SERVER_NAME_KEYS)
+            .map_err(|_| StorageError::ServiceUnavailable)?;
+        Ok(Self { conn })
     }
 }
 
 #[cfg(target_os = "xous")]
 impl Slots for XousKeystore {
     fn read(&mut self, relative_index: usize) -> Result<Slot, StorageError> {
+        use keystore_api::{rkyv_enum::AppKey, APPKEY_GUARD, Opcode};
         if relative_index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
-        let index = FIRST_SLOT + relative_index;
-        match self.keys.read_app_key(index) {
-            Ok(data) => Ok(data),
-            Err(xous::Error::AccessDenied) => Err(StorageError::AccessDenied),
-            Err(_) => Err(StorageError::ReadFailed),
+        let request = AppKey::ReadRequest { guard: APPKEY_GUARD, index: FIRST_SLOT + relative_index };
+        let mut buf = xous_ipc::Buffer::into_buf(request).map_err(|_| StorageError::ReadFailed)?;
+        buf.lend_mut(self.conn, Opcode::AppKeyOp as u32).map_err(|_| StorageError::ReadFailed)?;
+        match buf.to_original::<AppKey, _>().map_err(|_| StorageError::ReadFailed)? {
+            AppKey::ReadResponse { data } => Ok(data),
+            AppKey::AccessDenied => Err(StorageError::AccessDenied),
+            _ => Err(StorageError::ReadFailed),
         }
     }
-    fn write(&mut self, relative_index: usize, data: &Slot) -> Result<(), StorageError> {
-        if relative_index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
-        let index = FIRST_SLOT + relative_index;
-        self.keys.write_app_key(index, data).map_err(|e| {
-            if e == xous::Error::AccessDenied { StorageError::AccessDenied } else { StorageError::WriteFailed }
-        })
+    fn write(&mut self, _: usize, _: &Slot) -> Result<(), StorageError> {
+        Err(StorageError::AccessDenied)
     }
 }
 
@@ -111,14 +89,15 @@ pub fn classify(slots: &[Result<Slot, StorageError>; 3]) -> WalletState {
     let (Ok(payload0), Ok(payload1), Ok(meta)) = (&slots[0], &slots[1], &slots[2]) else {
         return WalletState::StorageUnavailable;
     };
-    if meta.iter().all(|b| *b == 0) {
+    if meta.iter().all(|b| *b == 0xff) {
         return WalletState::InterruptedProvisioning;
     }
     if &meta[..8] != MAGIC { return WalletState::Corrupted; }
     if meta[8] != 1 { return WalletState::UnsupportedVersion; }
+    if join_wrapped(payload0, payload1).is_err() { return WalletState::Corrupted; }
     let expected = checksum(payload0, payload1);
     if meta[9..].get(..23) != Some(&expected[..23]) { return WalletState::Corrupted; }
-    WalletState::Ready
+    WalletState::RecordPresent
 }
 
 pub fn checksum(a: &Slot, b: &Slot) -> [u8; 32] {
@@ -156,6 +135,7 @@ pub fn inspect(slots: &mut impl Slots) -> WalletState {
 /// Persist an already wrapped record. Caller must have established Uninitialized,
 /// verified wrap/unwrap confidentiality and obtained trusted physical approval.
 pub fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
+    if inspect(slots) != WalletState::Uninitialized { return Err(StorageError::AccessDenied); }
     let (a, b) = split_wrapped(wrapped);
     let metadata = make_metadata(&a, &b);
     slots.write(0, &a)?;
@@ -164,7 +144,7 @@ pub fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), S
     if slots.read(1)? != b { return Err(StorageError::ReadbackMismatch); }
     slots.write(2, &metadata)?;
     let observed = [slots.read(0)?, slots.read(1)?, slots.read(2)?];
-    if classify(&observed) != WalletState::Ready {
+    if classify(&observed) != WalletState::RecordPresent {
         return Err(StorageError::ReadbackMismatch);
     }
     Ok(())
@@ -175,7 +155,7 @@ pub fn load_wrapped(slots: &mut impl Slots) -> Result<[u8; 40], StorageError> {
     let a = slots.read(0)?;
     let b = slots.read(1)?;
     let meta = slots.read(2)?;
-    if classify(&[Ok(a), Ok(b), Ok(meta)]) != WalletState::Ready {
+    if classify(&[Ok(a), Ok(b), Ok(meta)]) != WalletState::RecordPresent {
         return Err(StorageError::ReadFailed);
     }
     join_wrapped(&a, &b)
@@ -193,7 +173,6 @@ pub fn make_metadata(a: &Slot, b: &Slot) -> Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn empty() -> [Result<Slot, StorageError>; 3] { [Ok([0;32]), Ok([0;32]), Ok([0;32])] }
 
     #[test]
     fn blank_only_when_all_assigned_slots_are_confirmed_erased() {
@@ -214,11 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn commit_marker_identifies_version_and_authenticated_payload_digest() {
-        let a=[0x11;32]; let b=[0x22;32];
+    fn commit_marker_identifies_version_and_payload_checksum() {
+        let a=[0x11;32]; let mut b=[0;32]; b[..8].fill(0x22);
         let meta=make_metadata(&a,&b);
         let state=classify(&[Ok(a),Ok(b),Ok(meta)]);
-        assert_eq!(state,WalletState::Ready);
+        assert_eq!(state,WalletState::RecordPresent);
         let mut changed=b; changed[0]^=1;
         assert_eq!(classify(&[Ok(a),Ok(changed),Ok(meta)]),WalletState::Corrupted);
         let mut future=meta; future[8]=9;
@@ -242,7 +221,7 @@ mod tests {
         let mut slots=MemSlots([ [0xff;32]; 3 ]);
         let wrapped: [u8;40]=core::array::from_fn(|i| (i as u8).wrapping_mul(3));
         commit_record(&mut slots,&wrapped).unwrap();
-        assert_eq!(inspect(&mut slots),WalletState::Ready);
+        assert_eq!(inspect(&mut slots),WalletState::RecordPresent);
         assert_eq!(load_wrapped(&mut slots).unwrap(),wrapped);
     }
 
