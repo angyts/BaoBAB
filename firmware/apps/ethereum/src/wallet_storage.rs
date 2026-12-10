@@ -235,6 +235,14 @@ mod tests {
     }
 
     #[test]
+    fn existing_record_cannot_be_overwritten() {
+        let mut slots=MemSlots([[0xff;32];3]);
+        commit_record(&mut slots,&[0x42;40]).unwrap();
+        assert_eq!(commit_record(&mut slots,&[0x43;40]),Err(StorageError::AccessDenied));
+        assert_eq!(load_wrapped(&mut slots).unwrap(),[0x42;40]);
+    }
+
+    #[test]
     fn allocation_is_confined_to_three_documented_relative_slots() {
         assert_eq!(FIRST_SLOT,132);
         assert_eq!(FIRST_SLOT + SLOT_COUNT - 1,134);
