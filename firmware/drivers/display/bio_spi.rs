@@ -59,6 +59,12 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "beq x8, x0, 20f",  // control 0: assert CS
     "addi x13, x0, 2",
     "beq x8, x13, 25f", // control 2: drain queued bytes, keep CS asserted
+    "li x13, 3",
+    "beq x8, x13, 70f",
+    "li x13, 4",
+    "beq x8, x13, 80f",
+    "li x13, 5",
+    "beq x8, x13, 90f",
     // control 1: release CS and return a completion token
     "mv x22, x7",
     "addi x13, x0, 0xa5",
@@ -72,6 +78,41 @@ bao1x_api::bio_code!(epaper_spi_kernel, EPAPER_SPI_START, EPAPER_SPI_END,
     "xori x10, x7, -1",
     "mv x23, x10",       // CS low
     "mv x20, x0",       // CS setup quantum
+    "j 10b",
+    "70:", // SDA input, retain CS and clock
+    "mv x25, x6",
+    "j 25b",
+    "80:", // SDA output, preload low
+    "xori x10, x6, -1",
+    "mv x23, x10",
+    "mv x24, x6",
+    "j 25b",
+    "90:", // receive one byte, MSB first, 100 kHz nominal
+    "li x9, 0",
+    "li x15, 8",
+    "91:",
+    "mv x22, x5",
+    "li x14, 5",
+    "92:",
+    "mv x20, x0",
+    "addi x14, x14, -1",
+    "bnez x14, 92b",
+    "mv x13, x21",
+    "and x13, x13, x6",
+    "snez x13, x13",
+    "slli x9, x9, 1",
+    "or x9, x9, x13",
+    "xori x10, x5, -1",
+    "mv x23, x10",
+    "li x14, 5",
+    "93:",
+    "mv x20, x0",
+    "addi x14, x14, -1",
+    "bnez x14, 93b",
+    "addi x15, x15, -1",
+    "bnez x15, 91b",
+    "ori x9, x9, 0x100",
+    "mv x18, x9",
     "j 10b",
     "30:",
     "andi x9, x8, 255", // data byte
@@ -331,9 +372,9 @@ impl BioSpiIo {
                 let token = self.rx.csr.r(bio_bdma::SFR_RXF2);
                 let elapsed = self.ticktimer.elapsed_ms().saturating_sub(start);
                 #[cfg(feature = "debug-boot")]
-                log::trace!("[WELCOME-BIO-FIFO {}] completion token {:#x} after {}ms", sequence, token, elapsed);
+                log::trace!("[WELCOME-BIO-FIFO {}] completion received after {}ms", sequence, elapsed);
                 if token != 0x00a5 {
-                    log::error!("[WELCOME-BIO-FIFO {}] unexpected token {:#x}", sequence, token);
+                    log::error!("[WELCOME-BIO-FIFO {}] unexpected token", sequence);
                     return Err(TransportError::Io);
                 }
                 return Ok(());
@@ -373,74 +414,6 @@ impl BioSpiIo {
             }
             core::hint::spin_loop();
         }
-    }
-
-    fn stop_bio_for_readback(&mut self) -> Result<(), TransportError> {
-        // Preload the GPIO latches while BIO still owns the pins. The mux
-        // switch then keeps CS low and SCK low without a spurious edge.
-        self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
-        self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
-        self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::Low);
-        if self.pins_mapped {
-            // ClearOnly in this Xous revision clears bits where the supplied
-            // mask is zero, hence the complement here. Do not disturb other
-            // BIO pin mappings owned by other services.
-            self.bio.setup_io_config(unmap_our_bio_pins()).map_err(|_| TransportError::Io)?;
-            self.pins_mapped = false;
-        }
-        // Preload GPIO latches before selecting GPIO mux: CS remains asserted
-        // low from the command phase; SCK idles low; SDA becomes an input.
-        for (pin, dir) in [(0, IoxDir::Output), (2, IoxDir::Input), (3, IoxDir::Output)] {
-            self.iox.setup_pin(IoxPort::PC, pin, Some(dir), Some(IoxFunction::Gpio),
-                Some(IoxEnable::Enable), Some(IoxEnable::Disable), None,
-                Some(IoxDriveStrength::Drive2mA));
-        }
-        self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
-        self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::Low);
-        if self.core_running {
-            self.bio.de_init_core(self.core).map_err(|_| TransportError::Io)?;
-            self.core_running = false;
-            self.core_initialized = false;
-        }
-        self.gpio_mode = true;
-        self.transaction_started_ms = None;
-        Ok(())
-    }
-
-    fn restart_bio_after_readback(&mut self) -> Result<(), TransportError> {
-        // CS has already been released high by SoftSpiTransport. Restore
-        // output latches before handing the three PC pins back to BIO.
-        for pin in [0, 2, 3] {
-            self.iox.setup_pin(IoxPort::PC, pin, Some(IoxDir::Output), Some(IoxFunction::Gpio),
-                Some(IoxEnable::Enable), Some(IoxEnable::Disable), None,
-                Some(IoxDriveStrength::Drive2mA));
-        }
-        self.iox.set_gpio_pin_value(IoxPort::PC, 0, IoxValue::Low);
-        self.iox.set_gpio_pin_value(IoxPort::PC, 2, IoxValue::Low);
-        self.iox.set_gpio_pin_value(IoxPort::PC, 3, IoxValue::High);
-
-        self.bio.init_core(
-            self.core,
-            epaper_spi_kernel(),
-            CoreConfig { clock_mode: ClockMode::TargetFreqInt(SPI_QUANTUM_HZ) },
-        ).map_err(|_| TransportError::Io)?;
-        self.core_initialized = true;
-        self.bio.setup_io_config(IoConfig {
-            mode: IoConfigMode::SetOnly,
-            mapped: BIO_PIN_MASK,
-            snap_outputs: None,
-            sync_bypass: DATA_MASK | CS_MASK,
-            ..IoConfig::default()
-        }).map_err(|_| TransportError::Io)?;
-        self.pins_mapped = true;
-        self.bio.set_core_run_state(&self.grant, true);
-        self.core_running = true;
-        // The BIO program consumes these four words before its transaction loop.
-        for word in [BIO_PIN_MASK, CLOCK_MASK, DATA_MASK, CS_MASK] {
-            self.push_fifo1(word)?;
-        }
-        self.gpio_mode = false;
-        Ok(())
     }
 
     fn flush_transfer(&mut self) -> Result<(), TransportError> {
@@ -537,17 +510,23 @@ impl SoftSpiIo for BioSpiIo {
     }
 
     fn set_data_input(&mut self, input: bool) -> Result<(), TransportError> {
-        if input && !self.gpio_mode {
-            self.stop_bio_for_readback()?;
-        } else if !input && self.gpio_mode {
-            self.restart_bio_after_readback()?;
-        }
-        Ok(())
+        self.push_fifo1(if input { 3 } else { 4 })?;
+        self.wait_bio_completion()
     }
 
-    fn read_data_input(&mut self) -> Result<bool, TransportError> {
-        if !self.gpio_mode { return Err(TransportError::Io); }
-        Ok(self.iox.get_gpio_pin_value(IoxPort::PC, 2) == IoxValue::High)
+    fn read_bytes(&mut self, bytes: &mut [u8], _half_period_us: u32) -> Result<(), TransportError> {
+        for byte in bytes {
+            self.push_fifo1(5)?;
+            let start = self.ticktimer.elapsed_ms();
+            while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL2) == 0 {
+                if self.ticktimer.elapsed_ms().saturating_sub(start) >= FIFO_TIMEOUT_MS { return Err(TransportError::BusyTimeout); }
+                self.ticktimer.sleep_ms(1).map_err(|_| TransportError::Io)?;
+            }
+            let word = self.rx.csr.r(bio_bdma::SFR_RXF2);
+            if word & !0xff != 0x100 { return Err(TransportError::Io); }
+            *byte = word as u8;
+        }
+        Ok(())
     }
 
     fn set_reset(&mut self, high: bool) -> Result<(), TransportError> {
