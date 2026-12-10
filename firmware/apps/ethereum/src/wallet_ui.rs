@@ -350,5 +350,8 @@ pub fn keyboard_test(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer, displa
     })();
     drop(input);
     matrix.activate();
-    result
+    let started = timer.elapsed_ms();
+    let cleaned = screen::wallet_clean(display);
+    log::info!("[KEYBOARD] secure cleanup success={} elapsed_ms={}", cleaned, timer.elapsed_ms().saturating_sub(started));
+    result && cleaned
 }
