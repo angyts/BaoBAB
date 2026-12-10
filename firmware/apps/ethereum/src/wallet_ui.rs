@@ -110,6 +110,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 // Dedicated CPU input worker, independent of blocking display refresh.
 // Only directional gestures may be buffered across a display update.
 pub struct RecoveryInput {
+    trace: std::sync::Arc<std::sync::atomic::AtomicBool>,
     raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
     queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64)>>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -123,6 +124,8 @@ impl RecoveryInput {
         let stop = Arc::new(AtomicBool::new(false));
         let raw = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
         let sample = raw.clone();
+        let trace = Arc::new(AtomicBool::new(false));
+        let verbose = trace.clone();
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
@@ -138,6 +141,11 @@ impl RecoveryInput {
             let mut pressed = 0;
             let mut began = 0;
             let mut scans = 0u32;
+            let mut previous = u16::MAX;
+            let mut previous_at = timer.elapsed_ms();
+            let mut rejected = 0u32;
+            let mut emitted = 0u32;
+            let mut transitions = 0u32;
             let mut report = timer.elapsed_ms();
             while !s.load(Ordering::Acquire) {
                 let Some(raw) = matrix.scan(&timer) else {
@@ -148,17 +156,27 @@ impl RecoveryInput {
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
                     log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
+                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] summary transitions={} rejected_samples={} emitted={} queue={}", transitions,rejected,emitted,q.lock().unwrap().len()); }
+                    transitions=0; rejected=0; emitted=0;
                     scans = 0; report = timer.elapsed_ms();
                 }
                 let now = timer.elapsed_ms();
+                if raw != previous {
+                    transitions+=1;
+                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] raw={:#05x} previous={:#05x} previous_duration_ms={} armed={} pressed={:#05x}",raw,previous,now.saturating_sub(previous_at),armed,pressed); }
+                    previous=raw; previous_at=now;
+                }
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
+                    rejected+=1;
+                    if verbose.load(Ordering::Acquire) && (armed || pressed!=0) { log::info!("[INPUT-TRACE] gesture rejected raw={:#05x} pressed={:#05x}",raw,pressed); }
                     armed=false; pressed=0; debounce.cancel(now);
                 } else if let Some(stable)=debounce.update(raw,now) {
+                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] debounced={:#05x} armed={} pressed={:#05x}",stable,armed,pressed); }
                     if stable==0 {
                         if armed && pressed!=0 {
                             if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
                                 let mut q=q.lock().unwrap();
-                                if q.len()<32 { q.push_back((button,began)); }
+                                if q.len()<32 { q.push_back((button,began)); emitted+=1; if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] enqueue mask={:#05x} held_ms={} depth={}",pressed,now.saturating_sub(began),q.len()); } }
                                 else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
                             }
                         }
@@ -169,7 +187,7 @@ impl RecoveryInput {
             }
             s.store(true,Ordering::Release);
         });
-        Self { raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
+        Self { trace, raw, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
     }
     pub fn scan_raw(&self) -> Option<u16> {
         use std::sync::atomic::Ordering;
@@ -195,6 +213,7 @@ impl RecoveryInput {
         while let Some(&(button,began))=queue.front() {
             if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
             queue.pop_front();
+            if self.trace.load(std::sync::atomic::Ordering::Acquire) { log::info!("[INPUT-TRACE] coalesced mask={:#05x}",button as u16); }
             selected=keyboard_move(selected,count,button);
             self.last_event_ms.set(began);
         }
@@ -209,6 +228,7 @@ impl RecoveryInput {
             let event = self.queue.lock().unwrap().pop_front();
             if let Some((button, began)) = event {
                 self.last_event_ms.set(began);
+                if self.trace.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] dequeue mask={:#05x} age_ms={}",button as u16,timer.elapsed_ms().saturating_sub(began)); }
                 if matches!(button, Button::Up | Button::Down | Button::Left | Button::Right) {
                     *selected = self.coalesce(keyboard_move(*selected,count,button),count);
                 }
@@ -367,6 +387,7 @@ fn keyboard_rows(keys: &[u8], selected: usize) -> [Zeroizing<String>;3] {
 pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
     let input = matrix;
     input.clear();
+    input.trace.store(true,std::sync::atomic::Ordering::Release);
     let result = (|| {
     let mut selected = 0;
     let mut events = 0;
@@ -383,6 +404,7 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
         }
     }
     })();
+    input.trace.store(false,std::sync::atomic::Ordering::Release);
     input.clear();
     let started = timer.elapsed_ms();
     let cleaned = screen::wallet_clean(display);
