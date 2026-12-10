@@ -151,6 +151,41 @@ pub fn join_wrapped(a: &Slot, b: &Slot) -> Result<[u8; 40], StorageError> {
     Ok(wrapped)
 }
 
+
+/// Read all three slots. Any read failure is unavailable, never blank.
+pub fn inspect(slots: &mut impl Slots) -> WalletState {
+    let observed = [slots.read(0), slots.read(1), slots.read(2)];
+    classify(&observed)
+}
+
+/// Persist an already wrapped record. Caller must have established Uninitialized,
+/// verified wrap/unwrap confidentiality and obtained trusted physical approval.
+pub fn commit_record(slots: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
+    let (a, b) = split_wrapped(wrapped);
+    let metadata = make_metadata(&a, &b);
+    slots.write(0, &a)?;
+    if slots.read(0)? != a { return Err(StorageError::ReadbackMismatch); }
+    slots.write(1, &b)?;
+    if slots.read(1)? != b { return Err(StorageError::ReadbackMismatch); }
+    slots.write(2, &metadata)?;
+    let observed = [slots.read(0)?, slots.read(1)?, slots.read(2)?];
+    if classify(&observed) != WalletState::Ready {
+        return Err(StorageError::ReadbackMismatch);
+    }
+    Ok(())
+}
+
+/// Load wrapped bytes only from a fully validated committed record.
+pub fn load_wrapped(slots: &mut impl Slots) -> Result<[u8; 40], StorageError> {
+    let a = slots.read(0)?;
+    let b = slots.read(1)?;
+    let meta = slots.read(2)?;
+    if classify(&[Ok(a), Ok(b), Ok(meta)]) != WalletState::Ready {
+        return Err(StorageError::ReadFailed);
+    }
+    join_wrapped(&a, &b)
+}
+
 pub fn make_metadata(a: &Slot, b: &Slot) -> Slot {
     let mut metadata = [0u8; 32];
     metadata[..8].copy_from_slice(MAGIC);
@@ -193,6 +228,34 @@ mod tests {
         assert_eq!(classify(&[Ok(a),Ok(changed),Ok(meta)]),WalletState::Corrupted);
         let mut future=meta; future[8]=9;
         assert_eq!(classify(&[Ok(a),Ok(b),Ok(future)]),WalletState::UnsupportedVersion);
+    }
+
+    #[derive(Default)]
+    struct MemSlots([Slot; 3]);
+    impl Slots for MemSlots {
+        fn read(&mut self, i: usize) -> Result<Slot, StorageError> {
+            self.0.get(i).copied().ok_or(StorageError::AccessDenied)
+        }
+        fn write(&mut self, i: usize, data: &Slot) -> Result<(), StorageError> {
+            let slot=self.0.get_mut(i).ok_or(StorageError::AccessDenied)?;
+            *slot=*data; Ok(())
+        }
+    }
+
+    #[test]
+    fn record_commits_metadata_last_and_loads_only_complete_record() {
+        let mut slots=MemSlots([ [0xff;32]; 3 ]);
+        let wrapped: [u8;40]=core::array::from_fn(|i| (i as u8).wrapping_mul(3));
+        commit_record(&mut slots,&wrapped).unwrap();
+        assert_eq!(inspect(&mut slots),WalletState::Ready);
+        assert_eq!(load_wrapped(&mut slots).unwrap(),wrapped);
+    }
+
+    #[test]
+    fn interrupted_payload_without_commit_is_never_blank() {
+        let mut slots=MemSlots([[0xff;32];3]);
+        slots.write(0,&[0x45;32]).unwrap();
+        assert_eq!(inspect(&mut slots),WalletState::InterruptedProvisioning);
     }
 
     #[test]
