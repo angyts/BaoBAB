@@ -171,12 +171,14 @@ fn main() -> ! {
                     if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
                     let matrix = matrix.as_ref().expect("input initialized");
                     let root = wallet_ui::restore(matrix, &timer, &mut display)?;
+                    let _ = screen::recovery_page(&mut display, &["Restoring wallet", "[######----] 3/4", "Saving securely"]);
                     let words = wallet_crypto::mnemonic(&root).ok()?;
                     let expected = wallet_crypto::address(&words).ok()?;
                     drop(words);
                     reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
                     store.save(&root).map_err(|e| log::warn!("[WALLET] restore save failed: {:?}", e)).ok()?;
                     drop(root);
+                    let _ = screen::recovery_page(&mut display, &["Restoring wallet", "[########--] 4/4", "Verifying address"]);
                     let loaded = store.load().ok()?;
                     let words = wallet_crypto::mnemonic(&loaded).ok()?;
                     let actual = wallet_crypto::address(&words).ok()?;
