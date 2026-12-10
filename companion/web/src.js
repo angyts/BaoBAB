@@ -7,6 +7,12 @@ import { networks, parseAddress, getBalance } from './ethereum.js';
 
 createApp({
   setup() {
+    const debugEnabled = import.meta.env.DEV;
+    const debugLog = ref('');
+    function debug(event, detail='') {
+      if (!debugEnabled) return;
+      debugLog.value=(debugLog.value+new Date().toISOString()+' '+event+' '+detail+'\n').slice(-24000);
+    }
     const connected = ref(false);
     const network = ref('sepolia');
     const rpc = ref(networks.sepolia.rpc);
@@ -36,31 +42,36 @@ createApp({
     async function requestSigning() {
       if (!connected.value || !address.value || reviewStep.value!==3 || txState.value!=='idle') return;
       const epoch=++txEpoch;
+      debug('sign.prepare', 'chain='+networks[network.value].chainId);
       txState.value='preparing'; busy.value=true;
       try {
         const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value);
         if(epoch!==txEpoch || !connected.value) return;
         prepared=p; txState.value='awaiting';
+        debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
         txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
         signingTimer=setTimeout(()=>{if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value='Signing timed out. Check device before retrying.';}}, 510000);
         await sendLine('eth sign '+p.wire);
-      } catch(e) { if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value=e.message;} }
+      } catch(e) { if(epoch===txEpoch){debug('sign.error',String(e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));resetTransfer();busy.value=false;txMessage.value=e.message;} }
     }
     async function acceptSigned(raw) {
-      if(txState.value!=='awaiting'||!prepared) return;
+      debug('sign.received', 'state='+txState.value+' length='+raw.length);
+      if(txState.value!=='awaiting'||!prepared) {debug('sign.ignored','No active request');return;}
       const epoch=txEpoch;
       try {
         const hash=await verifySigned(prepared,raw);
         if(epoch!==txEpoch) return;
+        debug('sign.verified',hash);
         signed=raw; txHash.value=hash; txState.value='signed'; clearTimeout(signingTimer); busy.value=false;
         txMessage.value='Signature verified. Broadcasting…';
         void broadcast();
-      } catch(e) {if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value=e.message;}}
+      } catch(e) {if(epoch===txEpoch){debug('sign.error',String(e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));resetTransfer();busy.value=false;txMessage.value=e.message;}}
     }
     async function broadcast() {
       if(!['signed','retry','uncertain'].includes(txState.value)||!prepared||!signed) return;
       const epoch=txEpoch, p=prepared, raw=signed;
       txState.value='broadcasting';
+      debug('broadcast.start',txHash.value);
       try {
         if (navigator.onLine === false) {
           txState.value='retry'; txMessage.value='No internet connection. Signed transaction retained; reconnect and retry broadcast.';
@@ -74,10 +85,11 @@ createApp({
         if(epoch!==txEpoch) return;
         const hash=pending ? txHash.value : await broadcastTransfer(p,raw);
         if(epoch!==txEpoch) return;
+        debug('broadcast.submitted',hash);
         txHash.value=hash; txState.value='submitted'; txMessage.value='Submitted; waiting for confirmation.';
         const receipt=await p.client.waitForTransactionReceipt({hash,timeout:120000});
-        if(epoch===txEpoch){txState.value='complete';txMessage.value=receipt.status==='success'?'Confirmed on chain':'Transaction reverted';}
-      } catch(e) {if(epoch===txEpoch){txState.value='uncertain';txMessage.value='Submission or confirmation unavailable. Retry checks the same transaction hash and uses the same signed bytes; do not create a replacement transfer blindly.';}}
+        if(epoch===txEpoch){debug('receipt',receipt.status);txState.value='complete';txMessage.value=receipt.status==='success'?'Confirmed on chain':'Transaction reverted';}
+      } catch(e) {if(epoch===txEpoch){debug('broadcast.error',String(e.shortMessage||e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));txState.value='uncertain';txMessage.value='Submission or confirmation unavailable. Retry checks the same transaction hash and uses the same signed bytes; do not create a replacement transfer blindly.';}}
     }
     function clearReview() { resetTransfer(); busy.value=false; draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
     function saveContacts(next) {
@@ -213,6 +225,7 @@ createApp({
       const match=line.match(/BAOBAB\/1 TX_SIGNED (0x[0-9a-fA-F]+)(?:\s|$)/);
       if(match) { await acceptSigned(match[1]); return; }
       if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction/.test(line)) { resetTransfer(); busy.value=false; txMessage.value='Device rejected or failed signing.'; }
+      if(debugEnabled && /TX_OK|TX_FAILED|TX_SIGNED/.test(line)) debug('serial.transaction',line.includes('TX_SIGNED')?'signed marker not matched':line.includes('TX_OK')?'TX_OK':'TX_FAILED');
       const found = parseAddress(line);
       if (found && found !== address.value) { clearReview(); address.value = found; invalidateBalance(); }
       const event = parseCompanionLine(line);
@@ -338,6 +351,7 @@ createApp({
 
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
+      debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
@@ -409,6 +423,7 @@ createApp({
         <pre>{{log}}</pre>
         <form @submit.prevent="submit"><input v-model="command" :disabled="!connected||busy" placeholder="Enter console command"><button :disabled="!connected||busy">Send</button></form>
       </section>
+      <section v-if="debugEnabled" class="panel"><h2>Vue transaction debug</h2><p>Development only. Public transaction fields; no wallet secrets.</p><button class="secondary" @click="clearDebug">Clear debug log</button><pre>{{debugLog}}</pre></section>
       <footer>Audio is played by this computer. It does not test a physical speaker connected to BaoBaB.</footer>
     </main>
   `
