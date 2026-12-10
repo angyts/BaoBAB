@@ -11,8 +11,19 @@ bao1x_api::bio_code!(matrix_kernel, MATRIX_START, MATRIX_END,
     "li x7, 0",
     "li x8, 2",
     "20:",
-    "mv x24, x6",
+    // Break before make: let columns recover with both rows high impedance.
+    "li x14, 34",
+    "mv x25, x14",
     "li x9, 1000",
+    "21:",
+    "mv x20, x0",
+    "addi x9, x9, -1",
+    "bne x9, x0, 21b",
+    // Explicitly preload the selected row low before enabling its output.
+    "not x14, x6",
+    "mv x23, x14",
+    "mv x24, x6",
+    "li x9, 2000",
     "30:",
     "mv x20, x0",
     "addi x9, x9, -1",
@@ -103,7 +114,7 @@ impl BioMatrix {
         if let Err(e) = scanner.bio.setup_io_config(IoConfig{mode:IoConfigMode::SetOnly,mapped:MATRIX_MASK,..IoConfig::default()}) { log::error!("[BIO-BUTTONS] pin mapping failed: {:?}",e); return None; }
         scanner.bio.set_core_run_state(&scanner.grant,true);
         #[cfg(feature = "debug-tools")]
-        log::info!("[BIO-BUTTONS] pin mapping and core startup complete");
+        log::info!("[BIO-BUTTONS] pin mapping and core startup complete; row recovery=1000 settle=2000 quanta");
         Some(scanner)
     }
     pub fn scan(&mut self,timer:&Ticktimer)->Option<u16>{
@@ -114,7 +125,8 @@ impl BioMatrix {
             if timer.elapsed_ms().saturating_sub(start)>100{log::error!("[BIO-BUTTONS] FIFO response timeout");return None;}
             timer.sleep_ms(1).ok()?;
         }
-        // Discard buffered historical samples; use a newly produced sample.
+        // Drain a bounded snapshot of queued samples; the next word may still
+        // be buffered by the producer. Do not claim exact sample freshness.
         let pending = self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3).min(8);
         for _ in 0..pending { let _ = self.rx.csr.r(bio_bdma::SFR_RXF3); }
         while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
