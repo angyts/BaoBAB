@@ -100,3 +100,22 @@ pub fn create(
     if !backed_up || !cleaned { return None; }
     Some(Wallet { entropy: root, address })
 }
+
+/// Collect three independent local approvals. This does not erase storage.
+pub fn confirm_reset(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
+    display: &mut Option<screen::Screen>) -> bool {
+    use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
+    let stages = [
+        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "UL: yes  UR: cancel"]),
+        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "UL: yes  UR: cancel"]),
+        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "UL: erase UR: cancel"]),
+    ];
+    for (stage, lines) in stages {
+        if !screen::wallet_page(display, &lines) { return false; }
+        // Experimental visual-only confirmation; feedback is still a placeholder.
+        let _ = speak_warning(stage);
+        let _ = vibrate_warning(stage);
+        if gesture(matrix, timer) != Some(Button::UpperLeft) { return false; }
+    }
+    true
+}
