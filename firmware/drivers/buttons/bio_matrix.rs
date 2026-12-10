@@ -1,4 +1,4 @@
-//! Experimental BIO matrix kernel; host requests raw scans via FIFO0, receives FIFO3.
+//! Experimental BIO matrix kernel; autonomous raw scans published via FIFO3 only.
 //! Host retains debounce and approval policy. No secret data in BIO.
 pub const MATRIX_MASK:u32 = 0x12824022;
 bao1x_api::bio_code!(matrix_kernel, MATRIX_START, MATRIX_END,
@@ -7,7 +7,6 @@ bao1x_api::bio_code!(matrix_kernel, MATRIX_START, MATRIX_END,
     "mv x25, x4",
     "mv x23, x0",
     "10:",
-    "mv x5, x16",
     "li x6, 32",
     "li x7, 0",
     "li x8, 2",
@@ -57,8 +56,8 @@ use ticktimer::Ticktimer;
 use utralib::utra::bio_bdma;
 const PINS: [(IoxPort,u8);7] = [(IoxPort::PB,5),(IoxPort::PB,1),(IoxPort::PC,12),(IoxPort::PC,9),(IoxPort::PC,7),(IoxPort::PC,1),(IoxPort::PB,14)];
 pub struct BioMatrix {
-    bio: Bio, grant: ResourceGrant, tx: CoreCsr, rx: CoreCsr,
-    tx_handle: Option<CoreHandle>, rx_handle: Option<CoreHandle>,
+    bio: Bio, grant: ResourceGrant, rx: CoreCsr,
+    rx_handle: Option<CoreHandle>,
     initialized: bool, mapped: bool, fault: bool,
 }
 impl BioMatrix {
@@ -67,8 +66,8 @@ impl BioMatrix {
         log::info!("[BIO-BUTTONS] preclaim availability: {:?}", bio.resource_availability());
         let mut selected = None;
         for core in [bao1x_api::bio::BioCore::Core2, bao1x_api::bio::BioCore::Core3, bao1x_api::bio::BioCore::Core1, bao1x_api::bio::BioCore::Core0] {
-            let spec = ResourceSpec::new("BaoBAB buttons").specific_core(core).fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK);
-            log::info!("[BIO-BUTTONS] checking core={:?} FIFO0/3 mask={:#x}", core, MATRIX_MASK);
+            let spec = ResourceSpec::new("BaoBAB buttons").specific_core(core).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK);
+            log::info!("[BIO-BUTTONS] checking core={:?} FIFO3 mask={:#x}", core, MATRIX_MASK);
             if let Err(error) = bio.check_resources(&spec) {
                 log::warn!("[BIO-BUTTONS] preflight core={:?} rejected: {:?}", core, error);
                 continue;
@@ -83,16 +82,15 @@ impl BioMatrix {
             return None;
         };
         #[cfg(feature = "debug-tools")]
-        log::info!("[BIO-BUTTONS] grant cores={:?} mask={:#x} FIFO0/3", grant.cores, MATRIX_MASK);
+        log::info!("[BIO-BUTTONS] grant cores={:?} mask={:#x} FIFO3", grant.cores, MATRIX_MASK);
         log::info!("[BIO-BUTTONS] mapping FIFO handles");
-        let handles = (|| {
-            Some((unsafe { bio.get_core_handle(Fifo::Fifo0) }.ok().flatten()?, unsafe { bio.get_core_handle(Fifo::Fifo3) }.ok().flatten()?))
-        })();
-        let Some((tx_handle,rx_handle)) = handles else { log::error!("[BIO-BUTTONS] FIFO handle mapping failed"); let _ = bio.release_resources(grant.grant_id); return None; };
-        let tx = CoreCsr::from_handle(&tx_handle);
+        let Some(rx_handle) = (unsafe { bio.get_core_handle(Fifo::Fifo3) }).ok().flatten() else {
+            log::error!("[BIO-BUTTONS] FIFO3 handle mapping failed");
+            let _ = bio.release_resources(grant.grant_id); return None;
+        };
         let rx = CoreCsr::from_handle(&rx_handle);
-        let mut scanner = Self { bio, grant, tx, rx, tx_handle:Some(tx_handle), rx_handle:Some(rx_handle), initialized:false, mapped:false, fault:false };
-        if scanner.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL0)!=0 || scanner.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)!=0 { log::error!("[BIO-BUTTONS] initial FIFO not empty"); scanner.fault=true; return None; }
+        let mut scanner = Self { bio, grant, rx, rx_handle:Some(rx_handle), initialized:false, mapped:false, fault:false };
+        if scanner.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)!=0 { log::error!("[BIO-BUTTONS] initial FIFO not empty"); scanner.fault=true; return None; }
         let iox = IoxHal::new();
         for (i,(p,n)) in PINS.into_iter().enumerate() {
             iox.setup_pin(p,n,Some(IoxDir::Input),Some(IoxFunction::Gpio),Some(IoxEnable::Enable),Some(if i<2 {IoxEnable::Disable} else {IoxEnable::Enable}),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
@@ -111,11 +109,16 @@ impl BioMatrix {
     pub fn scan(&mut self,timer:&Ticktimer)->Option<u16>{
         if self.fault {return None;}
         self.fault=true;
-        if self.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL0)!=0 || self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)!=0{return None;}
-        self.tx.csr.wo(bio_bdma::SFR_TXF0,1);
         let start=timer.elapsed_ms();
         while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
             if timer.elapsed_ms().saturating_sub(start)>100{log::error!("[BIO-BUTTONS] FIFO response timeout");return None;}
+            timer.sleep_ms(1).ok()?;
+        }
+        // Discard buffered historical samples; use a newly produced sample.
+        let pending = self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3).min(8);
+        for _ in 0..pending { let _ = self.rx.csr.r(bio_bdma::SFR_RXF3); }
+        while self.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)==0 {
+            if timer.elapsed_ms().saturating_sub(start)>100 { log::error!("[BIO-BUTTONS] fresh sample timeout"); return None; }
             timer.sleep_ms(1).ok()?;
         }
         let raw=self.rx.csr.r(bio_bdma::SFR_RXF3);
@@ -133,7 +136,7 @@ impl Drop for BioMatrix {
         if self.mapped && self.bio.setup_io_config(IoConfig{mode:IoConfigMode::ClearOnly,mapped:!MATRIX_MASK,..IoConfig::default()}).is_err(){log::error!("[BIO-BUTTONS] unmap failed; grant quarantined");return;}
         let iox=IoxHal::new();
         for (p,n) in PINS {iox.setup_pin(p,n,Some(IoxDir::Input),Some(IoxFunction::Gpio),Some(IoxEnable::Enable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),None);}
-        drop(self.tx_handle.take());drop(self.rx_handle.take());
+        drop(self.rx_handle.take());
         if !self.fault {let _=self.bio.release_resources(self.grant.grant_id);}
         else {log::error!("[BIO-BUTTONS] FIFO fault; grant quarantined until reboot");}
     }
