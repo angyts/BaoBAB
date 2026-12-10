@@ -129,12 +129,10 @@ impl RecoveryInput {
         let q = queue.clone(); let s = stop.clone();
         let worker = std::thread::spawn(move || {
             let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
-            let Some(mut matrix) = crate::bio_matrix::BioMatrix::new() else {
-                log::error!("[BIO-BUTTONS] initialization failed");
-                s.store(true,Ordering::Release);
-                return;
-            };
-            log::info!("[BIO-BUTTONS] scanner active");
+            // Explicit development rollback: never claim BIO matrix pins in this build.
+            // The display keeps its independent BIO ownership.
+            let matrix = ButtonMatrix::new();
+            log::info!("[GPIO-BUTTONS] CPU reference scanner active");
             let mut debounce = Debouncer::new();
             debounce.cancel(timer.elapsed_ms());
             let mut armed = false;
@@ -148,14 +146,11 @@ impl RecoveryInput {
             let mut transitions = 0u32;
             let mut report = timer.elapsed_ms();
             while !s.load(Ordering::Acquire) {
-                let Some(raw) = matrix.scan(&timer) else {
-                    log::error!("[BIO-BUTTONS] scan failed");
-                    break;
-                };
+                let raw = matrix.scan_raw(&timer);
                 sample.store(raw as u32,Ordering::Release);
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
-                    log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
+                    log::info!("[GPIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
                     if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] summary transitions={} rejected_samples={} emitted={} queue={}", transitions,rejected,emitted,q.lock().unwrap().len()); }
                     transitions=0; rejected=0; emitted=0;
                     scans = 0; report = timer.elapsed_ms();
