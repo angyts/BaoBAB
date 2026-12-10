@@ -196,8 +196,10 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
             let mut count = 0usize;
             let mut matches = 0usize;
             let mut unique = 0usize;
-            for (i, &word) in dictionary.iter().enumerate().filter(|(_,w)| w.starts_with(prefix.as_str())) {
-                matches += 1; unique = i;
+            // English BIP39 is sorted. Find the first matching word in O(log n).
+            let first = dictionary.partition_point(|word| *word < prefix.as_str());
+            for (offset, &word) in dictionary[first..].iter().take_while(|w| w.starts_with(prefix.as_str())).enumerate() {
+                matches += 1; unique = first + offset;
                 let next = word.as_bytes().get(prefix.len()).copied().unwrap_or(0);
                 if !candidates[..count].contains(&next) { candidates[count] = next; count += 1; }
             }
@@ -227,7 +229,7 @@ pub fn restore(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer,
                     selected = keyboard_move(selected, count, direction);
                 },
                 Button::UpperLeft if matches == 1 || next == 0 => {
-                    let chosen = if matches == 1 { unique } else { dictionary.iter().position(|w| *w == prefix.as_str())? };
+                    let chosen = if matches == 1 { unique } else { dictionary.binary_search(&prefix.as_str()).ok()? };
                     indices[index] = chosen as u16;
                     index += 1; prefix.zeroize(); selected = 0;
                     log::info!("[RESTORE] words accepted={}/24", index);
