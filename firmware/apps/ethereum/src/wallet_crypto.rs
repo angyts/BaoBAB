@@ -87,3 +87,15 @@ pub fn public_self_test() -> bool {
     let Ok(addr) = address(&fixture) else { return false; };
     &checksum_address(&addr) == b"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
 }
+
+/// Recover the original 256-bit entropy from a checksum-valid English mnemonic.
+/// Input must originate from the trusted local recovery UI, never USB.
+pub fn restore_entropy(words: &str) -> Result<Zeroizing<[u8;32]>, WalletCryptoError> {
+    let mnemonic = Mnemonic::parse_in_normalized(Language::English, words)
+        .map_err(|_| WalletCryptoError::Mnemonic)?;
+    if mnemonic.words().count() != 24 { return Err(WalletCryptoError::Mnemonic); }
+    let entropy = Zeroizing::new(mnemonic.to_entropy());
+    let mut root = Zeroizing::new([0;32]);
+    root.copy_from_slice(&entropy);
+    Ok(root)
+}
