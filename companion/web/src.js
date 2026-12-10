@@ -221,13 +221,21 @@ createApp({
 
     async function sendLine(line) {
       if (!writer || !connected.value) throw new Error('Serial device is not connected');
-      await writer.write(new TextEncoder().encode(line + '\r'));
+      const bytes=new TextEncoder().encode(line+'\r');
+      if(!line.startsWith('eth sign ')){await writer.write(bytes);return;}
+      const activeWriter=writer;
+      debug('serial.paced','8 bytes per 40 ms');
+      for(let offset=0;offset<bytes.length;offset+=8){
+        if(writer!==activeWriter||!connected.value||txState.value!=='awaiting')throw new Error('Signing upload interrupted');
+        await activeWriter.write(bytes.slice(offset,offset+8));
+        if(offset+8<bytes.length)await new Promise(resolve=>setTimeout(resolve,40));
+      }
     }
 
     async function handleLine(line) {
       const match=line.match(/BAOBAB\/1 TX_SIGNED (0x[0-9a-fA-F]+)(?:\s|$)/);
       if(match) { await acceptSigned(match[1]); return; }
-      if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction/.test(line)) { expireReview('Device rejected or expired. Refresh transaction.'); }
+      if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction|ERR invalid transaction request|ERR invalid hex/.test(line)) { debug('sign.rejected',line); expireReview('Device rejected or expired. Refresh transaction.'); }
       if(debugEnabled && /TX_OK|TX_FAILED|TX_SIGNED/.test(line)) debug('serial.transaction',line.includes('TX_SIGNED')?'signed marker not matched':line.includes('TX_OK')?'TX_OK':'TX_FAILED');
       const found = parseAddress(line);
       if (found && found !== address.value) { clearReview(); address.value = found; invalidateBalance(); }
