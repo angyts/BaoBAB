@@ -1,4 +1,4 @@
-//! Explicit static display probe using the existing GPIO transport and policy.
+//! Persistent BIO display owner and wallet rendering.
 use baobab_system_core::{display::{Color, Framebuffer, FRAME_BYTES}, display_service::DisplayService, softspi::SoftSpiTransport};
 use crate::bio_spi::BioSpiIo;
 
@@ -45,20 +45,18 @@ impl GlyphSource for BlitstrGlyphs {
 
 pub type Screen = DisplayService<SoftSpiTransport<BioSpiIo>>;
 
+pub fn init() -> Option<Screen> {
+    let timer = ticktimer::Ticktimer::new().ok()?;
+    match BioSpiIo::new(timer) {
+        Ok(io) => Some(DisplayService::new(SoftSpiTransport::new(io))),
+        Err(error) => { log::error!("[DISPLAY] BIO initialization failed: {:?}", error); None }
+    }
+}
+
 pub fn show(owner: &mut Option<Screen>) -> bool { render(owner, None) }
 
 pub fn render(owner: &mut Option<Screen>, selection: Option<usize>) -> bool {
-    if owner.is_none() {
-        let timer = match ticktimer::Ticktimer::new() {
-            Ok(timer) => timer,
-            Err(_) => return false,
-        };
-        let io = match BioSpiIo::new(timer) {
-            Ok(io) => io,
-            Err(error) => { log::warn!("Display init: {:?}", error); return false; }
-        };
-        *owner = Some(DisplayService::new(SoftSpiTransport::new(io)));
-    }
+    if owner.is_none() { return false; }
     // Keep the owner alive across requests to preserve refresh history.
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
@@ -94,11 +92,7 @@ pub fn recovery_page(owner: &mut Option<Screen>, lines: &[&str]) -> bool {
 fn wallet_page_mode(owner: &mut Option<Screen>, lines: &[&str], interactive: bool) -> bool {
     use zeroize::Zeroize;
     if lines.len() > 6 { return false; }
-    if owner.is_none() {
-        let Ok(timer) = ticktimer::Ticktimer::new() else { return false; };
-        let Ok(io) = BioSpiIo::new(timer) else { return false; };
-        *owner = Some(DisplayService::new(SoftSpiTransport::new(io)));
-    }
+    if owner.is_none() { return false; }
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
     for (i, line) in lines.iter().enumerate() {
