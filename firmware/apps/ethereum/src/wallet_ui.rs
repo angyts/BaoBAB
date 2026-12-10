@@ -13,10 +13,12 @@ fn gesture(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer) -> Option<Butto
         if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
         let event = matrix.queue.lock().ok()?.pop_front();
         if let Some((button, began, strict)) = event {
-            if !strict || began <= visible { continue; }
+            if began <= visible { continue; }
+            if !strict && button == Button::Select { return None; }
+            if !strict { continue; }
             return match button {
-                Button::UpperLeft | Button::UpperRight | Button::Up | Button::Down => Some(button),
-                _ => None,
+                Button::UpperLeft | Button::Up | Button::Down => Some(button),
+                _ => { continue; },
             };
         }
         timer.sleep_ms(5).ok()?;
@@ -37,7 +39,7 @@ pub fn create(
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
     wallet_feedback(WalletStage::Start);
-    if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "Backup required", "Write backup privately", "UL: yes  UR: cancel"])
+    if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "Backup required", "Write backup privately", "UL: yes Hold SEL cancel"])
         || gesture(matrix, timer) != Some(Button::UpperLeft) { return None; }
     wallet_feedback(WalletStage::Generating);
     let mut root = Zeroizing::new([0u8; 32]);
@@ -57,7 +59,7 @@ pub fn create(
                 write!(&mut *lines[i % 4], "{:02} {:<8} ", page * 8 + i + 1, word).ok()?;
             }
             let header = ["Recovery words 1/3", "Recovery words 2/3", "Recovery words 3/3"][page];
-            let footer = match page { 0 => "Down: next UR: cancel", 1 => "Up/Down  UR: cancel", _ => "Up  UL: done UR: cancel" };
+            let footer = match page { 0 => "Down next Hold SEL cancel", 1 => "Up/Down Hold SEL cancel", _ => "UL done Hold SEL cancel" };
             if !screen::wallet_page(display, &[header, &lines[0], &lines[1], &lines[2], &lines[3], footer]) { return None; }
             wallet_feedback(WalletStage::RecoveryPage);
             visits |= 1 << page;
@@ -66,10 +68,9 @@ pub fn create(
                 Button::Up if page > 0 => { page -= 1; break; },
                 Button::UpperLeft if visits == 7 && page == 2 => {
                     wallet_feedback(WalletStage::ConfirmBackup);
-                    if !screen::wallet_page(display, &["Backup complete?", "All 24 words written?", "Keep them private", "UL: yes  UR: cancel"]) { return None; }
+                    if !screen::wallet_page(display, &["Backup complete?", "All 24 words written?", "Keep them private", "UL: yes Hold SEL cancel"]) { return None; }
                     return (gesture(matrix, timer) == Some(Button::UpperLeft)).then_some(());
                 }
-                Button::UpperRight => return None,
                 _ => { log::info!("[WALLET-UI] ignored navigation at page={}", page+1); }
             } }
         }
@@ -93,9 +94,9 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
     let stages = [
-        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "UL: yes  UR: cancel"]),
-        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "UL: yes  UR: cancel"]),
-        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "UL: erase UR: cancel"]),
+        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "UL: yes Hold SEL cancel"]),
+        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "UL: yes Hold SEL cancel"]),
+        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "UL: erase Hold SEL cancel"]),
     ];
     for (stage, lines) in stages {
         if !screen::wallet_page(display, &lines) { return false; }
@@ -473,11 +474,11 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
     loop {
         let rows = keyboard_rows(b"abcdefghijklmnopqrstuvwxyz*",selected);
         let start = timer.elapsed_ms();
-        if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "LL: exit"]) { return false; }
+        if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "Hold SELECT: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
         match input.keyboard_event(timer,&mut selected,27) {
-            Some(Button::LowerLeft) => return true,
+            Some(Button::Select) => return true,
             Some(_) => { events += 1; },
             None => return false,
         }
@@ -586,7 +587,7 @@ mod keyboard_tests {
              lines.push(line);
          }
          lines.push(unit);
-         if lines.len()>6 || !screen::signing_page(display,&lines,"UL next / UR cancel") || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
+         if lines.len()>6 || !screen::signing_page(display,&lines,"UL next / Hold SEL cancel") || gesture(input,timer)!=Some(Button::UpperLeft) { return false; }
      }
      let address=wallet_crypto::checksum_address(&tx.to);
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
