@@ -64,34 +64,45 @@ pub struct BioMatrix {
 impl BioMatrix {
     pub fn new() -> Option<Self> {
         let mut bio = Bio::new();
-        let spec = ResourceSpec::new("BaoBAB buttons").any_core().fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK);
-        let grant = match bio.claim_resources(&spec) {
-            Ok(grant) => grant,
-            Err(error) => {
-                log::error!("[BIO-BUTTONS] resource claim rejected: {:?}", error);
-                log::info!("[BIO-BUTTONS] resource availability: {:?}", bio.resource_availability());
-                return None;
+        log::info!("[BIO-BUTTONS] preclaim availability: {:?}", bio.resource_availability());
+        let mut selected = None;
+        for core in [bao1x_api::bio::BioCore::Core2, bao1x_api::bio::BioCore::Core3, bao1x_api::bio::BioCore::Core1, bao1x_api::bio::BioCore::Core0] {
+            let spec = ResourceSpec::new("BaoBAB buttons").specific_core(core).fifo(Fifo::Fifo0).fifo(Fifo::Fifo3).pins_from_mask(MATRIX_MASK);
+            log::info!("[BIO-BUTTONS] checking core={:?} FIFO0/3 mask={:#x}", core, MATRIX_MASK);
+            if let Err(error) = bio.check_resources(&spec) {
+                log::warn!("[BIO-BUTTONS] preflight core={:?} rejected: {:?}", core, error);
+                continue;
             }
+            match bio.claim_resources(&spec) {
+                Ok(grant) => { selected = Some(grant); break; }
+                Err(error) => log::error!("[BIO-BUTTONS] claim core={:?} rejected: {:?}", core, error),
+            }
+        }
+        let Some(grant) = selected else {
+            log::error!("[BIO-BUTTONS] no usable grant; availability={:?}", bio.resource_availability());
+            return None;
         };
         #[cfg(feature = "debug-tools")]
         log::info!("[BIO-BUTTONS] grant cores={:?} mask={:#x} FIFO0/3", grant.cores, MATRIX_MASK);
+        log::info!("[BIO-BUTTONS] mapping FIFO handles");
         let handles = (|| {
             Some((unsafe { bio.get_core_handle(Fifo::Fifo0) }.ok().flatten()?, unsafe { bio.get_core_handle(Fifo::Fifo3) }.ok().flatten()?))
         })();
-        let Some((tx_handle,rx_handle)) = handles else { let _ = bio.release_resources(grant.grant_id); return None; };
+        let Some((tx_handle,rx_handle)) = handles else { log::error!("[BIO-BUTTONS] FIFO handle mapping failed"); let _ = bio.release_resources(grant.grant_id); return None; };
         let tx = CoreCsr::from_handle(&tx_handle);
         let rx = CoreCsr::from_handle(&rx_handle);
         let mut scanner = Self { bio, grant, tx, rx, tx_handle:Some(tx_handle), rx_handle:Some(rx_handle), initialized:false, mapped:false, fault:false };
-        if scanner.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL0)!=0 || scanner.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)!=0 { scanner.fault=true; return None; }
+        if scanner.tx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL0)!=0 || scanner.rx.csr.rf(bio_bdma::SFR_FLEVEL_PCLK_REGFIFO_LEVEL3)!=0 { log::error!("[BIO-BUTTONS] initial FIFO not empty"); scanner.fault=true; return None; }
         let iox = IoxHal::new();
         for (i,(p,n)) in PINS.into_iter().enumerate() {
             iox.setup_pin(p,n,Some(IoxDir::Input),Some(IoxFunction::Gpio),Some(IoxEnable::Enable),Some(if i<2 {IoxEnable::Disable} else {IoxEnable::Enable}),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
         }
         let core = *scanner.grant.cores.first()?;
+        log::info!("[BIO-BUTTONS] initializing kernel on {:?}", core);
         scanner.initialized=true;
-        if scanner.bio.init_core(core,matrix_kernel(),CoreConfig{clock_mode:ClockMode::TargetFreqInt(1_000_000)}).is_err(){return None;}
+        match scanner.bio.init_core(core,matrix_kernel(),CoreConfig{clock_mode:ClockMode::TargetFreqInt(1_000_000)}) { Ok(freq) => log::info!("[BIO-BUTTONS] kernel initialized quantum={:?}",freq), Err(e) => { log::error!("[BIO-BUTTONS] kernel init failed: {:?}",e); return None; } }
         scanner.mapped=true;
-        if scanner.bio.setup_io_config(IoConfig{mode:IoConfigMode::SetOnly,mapped:MATRIX_MASK,..IoConfig::default()}).is_err(){return None;}
+        if let Err(e) = scanner.bio.setup_io_config(IoConfig{mode:IoConfigMode::SetOnly,mapped:MATRIX_MASK,..IoConfig::default()}) { log::error!("[BIO-BUTTONS] pin mapping failed: {:?}",e); return None; }
         scanner.bio.set_core_run_state(&scanner.grant,true);
         #[cfg(feature = "debug-tools")]
         log::info!("[BIO-BUTTONS] pin mapping and core startup complete");
