@@ -77,3 +77,21 @@ mod tests {
         t.max_fee=1;t.priority_fee=2;assert!(t.unsigned().is_none());
     }
 }
+
+ // Fixed-width transport fields, big endian. No host-provided hash or calldata.
+ pub const WIRE_LEN: usize = 92;
+ impl Transfer {
+     pub fn decode_wire(b: &[u8]) -> Option<Self> {
+         if b.len()!=WIRE_LEN { return None; }
+         let t=Self {
+             chain_id:u64::from_be_bytes(b[0..8].try_into().ok()?),
+             nonce:u64::from_be_bytes(b[8..16].try_into().ok()?),
+             priority_fee:u128::from_be_bytes(b[16..32].try_into().ok()?),
+             max_fee:u128::from_be_bytes(b[32..48].try_into().ok()?),
+             gas_limit:u64::from_be_bytes(b[48..56].try_into().ok()?),
+             to:b[56..76].try_into().ok()?,
+             value:u128::from_be_bytes(b[76..92].try_into().ok()?),
+         };
+         t.maximum_fee()?; Some(t)
+     }
+ }
