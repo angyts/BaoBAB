@@ -1,6 +1,7 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import { prepareTransfer, verifySigned, broadcastTransfer } from './transfer.js';
 import { contactKey, contact, review, speakReview } from './contacts.js';
 import { networks, parseAddress, getBalance } from './ethereum.js';
 
@@ -26,7 +27,48 @@ createApp({
       const stored = JSON.parse(localStorage.getItem(contactKey) || '[]');
       contacts.value = stored.map(c=>contact(c.chainId,c.name,c.address));
     } catch { contactError.value = 'Saved contacts unavailable or invalid'; }
-    function clearReview() { draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
+    const txState=ref('idle'), txMessage=ref(''), txHash=ref('');
+    let prepared=null, signed=null, txEpoch=0, signingTimer;
+    function resetTransfer() {
+      txEpoch++; clearTimeout(signingTimer); prepared=null; signed=null;
+      txState.value='idle'; txMessage.value=''; txHash.value='';
+    }
+    async function requestSigning() {
+      if (!connected.value || !address.value || reviewStep.value!==3 || txState.value!=='idle') return;
+      const epoch=++txEpoch;
+      txState.value='preparing'; busy.value=true;
+      try {
+        const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value);
+        if(epoch!==txEpoch || !connected.value) return;
+        prepared=p; txState.value='awaiting';
+        txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
+        signingTimer=setTimeout(()=>{if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value='Signing timed out. Check device before retrying.';}}, 510000);
+        await sendLine('eth sign '+p.wire);
+      } catch(e) { if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value=e.message;} }
+    }
+    async function acceptSigned(raw) {
+      if(txState.value!=='awaiting'||!prepared) return;
+      const epoch=txEpoch;
+      try {
+        const hash=await verifySigned(prepared,raw);
+        if(epoch!==txEpoch) return;
+        signed=raw; txHash.value=hash; txState.value='signed'; clearTimeout(signingTimer); busy.value=false;
+        txMessage.value='Signature verified. Not broadcast yet.';
+      } catch(e) {if(epoch===txEpoch){resetTransfer();busy.value=false;txMessage.value=e.message;}}
+    }
+    async function broadcast() {
+      if(txState.value!=='signed'||!prepared||!signed) return;
+      const epoch=txEpoch, p=prepared, raw=signed;
+      txState.value='broadcasting';
+      try {
+        const hash=await broadcastTransfer(p,raw);
+        if(epoch!==txEpoch) return;
+        txHash.value=hash; txState.value='submitted'; txMessage.value='Submitted; waiting for confirmation.';
+        const receipt=await p.client.waitForTransactionReceipt({hash,timeout:120000});
+        if(epoch===txEpoch){txState.value='complete';txMessage.value=receipt.status==='success'?'Confirmed on chain':'Transaction reverted';}
+      } catch(e) {if(epoch===txEpoch){txState.value='uncertain';txMessage.value='Check transaction hash on chain before retrying. '+e.message;}}
+    }
+    function clearReview() { resetTransfer(); busy.value=false; draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
     function saveContacts(next) {
       localStorage.setItem(contactKey,JSON.stringify(next)); contacts.value=next; clearReview();
     }
@@ -61,7 +103,7 @@ createApp({
     let requestEpoch = 0;
     function invalidateBalance() { requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
     function changeNetwork() { clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
-    function resetRpc() { rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    function resetRpc() { clearReview(); rpc.value = networks[network.value].rpc; invalidateBalance(); }
     async function refreshBalance() {
       invalidateBalance();
       const epoch = requestEpoch;
@@ -147,8 +189,11 @@ createApp({
     }
 
     async function handleLine(line) {
+      const match=line.match(/BAOBAB\/1 TX_SIGNED (0x[0-9a-fA-F]+)(?:\s|$)/);
+      if(match) { await acceptSigned(match[1]); return; }
+      if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction/.test(line)) { resetTransfer(); busy.value=false; txMessage.value='Device rejected or failed signing.'; }
       const found = parseAddress(line);
-      if (found && found !== address.value) { address.value = found; invalidateBalance(); }
+      if (found && found !== address.value) { clearReview(); address.value = found; invalidateBalance(); }
       const event = parseCompanionLine(line);
       if (!event) return;
       if (event.type === 'hello') {
@@ -215,6 +260,7 @@ createApp({
           append('\n[serial] ' + error + '\n');
         } finally {
           connected.value = false;
+          if(['preparing','awaiting'].includes(txState.value)) clearReview();
           activeAudioId = null;
           audioState.value = 'idle';
         }
@@ -271,6 +317,7 @@ createApp({
 
     return {
       connected, log, command, busy, audioState, audioPrompt, audioResult,
+      txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
@@ -290,7 +337,7 @@ createApp({
         <p class="eyebrow">ETHEREUM · READ ONLY</p><h2>Wallet</h2>
         <label>Network <select v-model="network" @change="changeNetwork"><option v-for="(item,key) in networks" :key="key" :value="key">{{item.name}}</option></select></label>
         <p class="muted small">Chain ID: {{networks[network].chainId}} · Network selection applies to browser balance only.</p>
-        <label>RPC URL <input v-model="rpc" @input="invalidateBalance" type="url" autocomplete="off" spellcheck="false"></label>
+        <label>RPC URL <input v-model="rpc" @input="invalidateBalance();clearReview()" type="url" autocomplete="off" spellcheck="false"></label>
         <div class="actions"><button class="secondary" @click="resetRpc">Reset default RPC</button><button @click="readAddress" :disabled="!connected">Read device address</button></div>
         <p class="muted">Public wallet address</p><p style="overflow-wrap:anywhere">{{address || 'Read address from BaoBAB'}}</p>
         <h2>{{balance === '' ? '—' : balance}} ETH</h2>
@@ -306,7 +353,7 @@ createApp({
           <strong>{{item.name}}</strong><p style="overflow-wrap:anywhere">{{item.address}}</p>
           <div class="actions"><button class="secondary" @click="recipient=item.address;clearReview()">Use recipient</button><button class="secondary" @click="removeContact(item)">Remove</button></div>
         </div>
-        <h2>Prepare transfer (preview only)</h2>
+        <h2>Prepare transfer (experimental)</h2>
         <label>Recipient <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
         <label>Amount ETH <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
         <button @click="prepareReview">Review transfer</button>
@@ -318,7 +365,11 @@ createApp({
           <button class="secondary" @click="replayReview">Replay audio</button>
           <p v-if="reviewStep===2">Double-check the entire recipient address. Confirm again only if correct.</p>
           <div class="actions"><button v-if="reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
-          <p v-if="reviewStep===3">Review complete. Nothing signed or sent. Hardware approval is not implemented yet.</p>
+          <div v-if="reviewStep===3">
+            <button @click="requestSigning" :disabled="!connected||!address||txState!=='idle'">Request hardware signature</button>
+            <button v-if="txState==='signed'" @click="broadcast">Broadcast signed transaction</button>
+            <p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
+          </div>
         </div>
       </section>
       <section v-if="audioState!=='idle'" class="panel audio">
