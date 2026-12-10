@@ -1,6 +1,7 @@
 //! Interactive wallet backup UI. Persistent provisioning is gated on qualified protected storage.
 use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
+use alloc::string::String;
 
 fn gesture(matrix: &ButtonMatrix, timer: &ticktimer::Ticktimer) -> Option<Button> {
     let start = timer.elapsed_ms();
@@ -48,7 +49,9 @@ pub fn create(
     timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
-    if !screen::wallet_page(display, &["Create wallet?", "SEPOLIA TEST ONLY", "RAM ONLY - reset loses", "Write backup privately", "UL: yes  UR: cancel"])
+    // Persistent provisioning is intentionally not enabled by this UI until the
+    // Keystore AES-KWP confidentiality and slot-access gates in the storage spec pass.
+    if !screen::wallet_page(display, &["Wallet backup test", "SEPOLIA ONLY", "No wallet is saved", "UL: start  UR: cancel"])
         || gesture(matrix, timer) != Some(Button::UpperLeft) { return None; }
     let mut root = Zeroizing::new([0u8; 32]);
     entropy::fill_wallet_entropy(names, cid, &mut root).ok()?;
