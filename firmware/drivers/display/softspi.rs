@@ -53,6 +53,22 @@ pub trait SoftSpiIo {
     /// Transfer a complete byte slice. GPIO implementations may use the
     /// default edge loop; a BIO-backed implementation should override this
     /// with one FIFO-fed bulk transfer so there is no IPC per SPI edge.
+    /// Bulk receive hook for a hardware shifter. Default preserves GPIO timing.
+    fn read_bytes(&mut self, bytes: &mut [u8], half_period_us: u32) -> Result<(), TransportError> {
+        for byte in bytes {
+            let mut value = 0u8;
+            for _ in 0..8 {
+                self.set_sck(true)?;
+                self.delay_us(half_period_us);
+                value = (value << 1) | (self.read_data_input()? as u8);
+                self.set_sck(false)?;
+                self.delay_us(half_period_us);
+            }
+            *byte = value;
+        }
+        Ok(())
+    }
+
     fn transfer_bytes(&mut self, bytes: &[u8], half_period_us: u32) -> Result<(), TransportError> {
         for &byte in bytes {
             for bit in (0..8).rev() {
@@ -169,17 +185,7 @@ impl<I: SoftSpiIo> Transport for SoftSpiTransport<I> {
             self.io.set_data_input(true)?;
             self.io.set_dc(true)?;
             self.io.delay_us(10);
-            for byte in bytes.iter_mut() {
-                let mut value = 0u8;
-                for _ in 0..8 {
-                    self.io.set_sck(true)?;
-                    self.io.delay_us(self.half_period_us);
-                    value = (value << 1) | (self.io.read_data_input()? as u8);
-                    self.io.set_sck(false)?;
-                    self.io.delay_us(self.half_period_us);
-                }
-                *byte = value;
-            }
+            self.io.read_bytes(bytes, self.half_period_us)?;
             Ok(())
         })();
         let release_cs = self.io.set_cs(true);
