@@ -1,5 +1,5 @@
 //! Trusted local backup of a TRNG-generated wallet root. No secret IPC or logging.
-use crate::{button_matrix::{Button, ButtonMatrix, Debouncer}, entropy, screen, wallet_crypto};
+use crate::{button_matrix::{Button, ButtonMatrix}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
 use crate::reset_feedback::{wallet_feedback, WalletStage};
 
@@ -133,8 +133,12 @@ impl RecoveryInput {
             // The display keeps its independent BIO ownership.
             let matrix = ButtonMatrix::new();
             log::info!("[GPIO-BUTTONS] CPU reference scanner active");
-            let mut debounce = Debouncer::new();
-            debounce.cancel(timer.elapsed_ms());
+            // Independent timestamp-based debounce, following QMK deferred per-key
+            // and Zephyr asymmetric press/release timing. No external dependency.
+            let mut candidate = 0u16;
+            let mut stable_mask = 0u16;
+            let mut changed_at = [timer.elapsed_ms(); 10];
+            let mut release_since = timer.elapsed_ms();
             let mut armed = false;
             let mut pressed = 0;
             let mut began = 0;
@@ -161,24 +165,40 @@ impl RecoveryInput {
                     if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] raw={:#05x} previous={:#05x} previous_duration_ms={} armed={} pressed={:#05x}",raw,previous,now.saturating_sub(previous_at),armed,pressed); }
                     previous=raw; previous_at=now;
                 }
+                let mut changed = false;
+                for bit in 0..10 {
+                    let mask = 1u16 << bit;
+                    if (candidate ^ raw) & mask != 0 {
+                        candidate ^= mask;
+                        changed_at[bit] = now;
+                    }
+                    let delay = if candidate & mask != 0 { 10 } else { 20 };
+                    if (stable_mask ^ candidate) & mask != 0 && now.saturating_sub(changed_at[bit]) >= delay {
+                        stable_mask ^= mask;
+                        changed = true;
+                    }
+                }
+                // Never turn a multi-contact gesture into an approval.
+                // Require a clean release before rearming after ambiguity.
+                if raw != 0 { release_since = now; }
                 if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
                     rejected+=1;
                     if verbose.load(Ordering::Acquire) && (armed || pressed!=0) { log::info!("[INPUT-TRACE] gesture rejected raw={:#05x} pressed={:#05x}",raw,pressed); }
-                    armed=false; pressed=0; debounce.cancel(now);
-                } else if let Some(stable)=debounce.update(raw,now) {
-                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] debounced={:#05x} armed={} pressed={:#05x}",stable,armed,pressed); }
-                    if stable==0 {
-                        if armed && pressed!=0 {
-                            if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
-                                let mut q=q.lock().unwrap();
-                                if q.len()<32 { q.push_back((button,began)); emitted+=1; if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] enqueue mask={:#05x} held_ms={} depth={}",pressed,now.saturating_sub(began),q.len()); } }
-                                else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
-                            }
+                    armed=false; pressed=0;
+                } else if raw == 0 && stable_mask == 0 && now.saturating_sub(release_since) >= 20 {
+                    if armed && pressed!=0 {
+                        if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
+                            let mut q=q.lock().unwrap();
+                            if q.len()<32 { q.push_back((button,began)); emitted+=1; if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] enqueue mask={:#05x} held_ms={} depth={}",pressed,now.saturating_sub(began),q.len()); } }
+                            else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
                         }
-                        armed=true; pressed=0;
-                    } else if armed { pressed=stable; began=now; }
+                    }
+                    armed=true; pressed=0;
+                } else if armed && changed && stable_mask != 0 && stable_mask == raw && raw.count_ones()==1 && pressed==0 {
+                    pressed=stable_mask; began=changed_at[raw.trailing_zeros() as usize];
+                    if verbose.load(Ordering::Acquire) { log::info!("[INPUT-TRACE] debounced press mask={:#05x}",pressed); }
                 }
-                if timer.sleep_ms(5).is_err() { break; }
+                if timer.sleep_ms(1).is_err() { break; }
             }
             s.store(true,Ordering::Release);
         });
