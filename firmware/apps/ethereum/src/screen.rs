@@ -180,7 +180,7 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
          if draw_text(&mut frame,&font,8,16+i as i32*21,line,TextStyle::Monospace,scale)!=line.len() as u16 { return false; }
      }
      frame.fill_rect(8,101,234,1,Color::Black);
-     draw_text(&mut frame,&font,8,105,"UL next / UR reject",TextStyle::Monospace,1);
+     draw_text(&mut frame,&font,8,105,"UL next / Hold SEL cancel",TextStyle::Monospace,1);
      service.present_interactive(&frame,&mut scratch).is_ok()
  }
 
