@@ -129,6 +129,31 @@ mod tests {
         let expected=crate::wallet_crypto::address(&crate::wallet_crypto::mnemonic(&root).unwrap()).unwrap();
         assert_eq!(&recovered[12..],&expected[..]);
     }
+    #[test] fn token_wire_and_canonical_calldata() {
+        let mut wire=vec![0u8;TOKEN_WIRE_LEN];
+        wire[..8].copy_from_slice(&11155111u64.to_be_bytes());
+        wire[16..32].copy_from_slice(&1u128.to_be_bytes());
+        wire[32..48].copy_from_slice(&2u128.to_be_bytes());
+        wire[48..56].copy_from_slice(&65000u64.to_be_bytes());
+        wire[56..76].copy_from_slice(&SEPOLIA_USDC);
+        wire[92..112].fill(0x22);
+        wire[112..128].copy_from_slice(&1000000u128.to_be_bytes());
+        let t=Transfer::decode_wire(&wire).unwrap();
+        let mut expected=vec![0xb8,68,0xa9,0x05,0x9c,0xbb];
+        expected.extend_from_slice(&[0;12]);
+        expected.extend_from_slice(&[0x22;20]);
+        expected.extend_from_slice(&[0;16]);
+        expected.extend_from_slice(&1000000u128.to_be_bytes());
+        expected.push(0xc0);
+        assert!(t.fields().unwrap().ends_with(&expected));
+        assert!(t.sign(&[0;32]).is_some());
+        assert!(Transfer::decode_wire(&wire[..127]).is_none());
+        wire[91]=1;
+        assert!(Transfer::decode_wire(&wire).is_none());
+        wire[91]=0;
+        wire[112..128].fill(0);
+        assert!(Transfer::decode_wire(&wire).is_none());
+    }
     #[test] fn rejects_overflow_and_invalid_fees() {
         let mut t=fixture(); t.max_fee=u128::MAX; assert!(t.unsigned().is_none());
         t.max_fee=1;t.priority_fee=2;assert!(t.unsigned().is_none());
