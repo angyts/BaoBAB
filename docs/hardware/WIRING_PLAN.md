@@ -1,9 +1,42 @@
 # BaoBAB prototype — consolidated hardware wiring plan
 
-**Updated:** 2026-12-04  
-**Target:** Baochip-1x Dabao, Waveshare 2.13-inch e-Paper HAT V4, MAX98357A audio breakout, DRV2605L haptic breakout, GY-521 MPU6050, salvaged 8-ohm-class speaker, five-way joystick and four push buttons.
+**Updated:** 2026-12-12  
+**Target:** Baochip-1x Dabao, Waveshare 2.13-inch e-Paper HAT V4, MAX98357A and PAM8302A audio breakouts, DRV2605L haptic breakout, GY-521 MPU6050, salvaged 8-ohm-class speaker, five-way joystick and four push buttons.
 
 This is the current source of truth for prototype wiring. It deliberately separates manufacturer-/board-documented connections from items that still need a physical check. A documented pin mapping is not a claim that the completed assembly has passed electrical or functional testing.
+
+## Current audio and controls — builder update 2026-12-12 (Singapore)
+
+The builder reports the new PAM8302A analogue amplifier wiring is connected using the existing green PB13 lead. The old MAX98357A wiring is retained to avoid desoldering. This is a reported assembly checkpoint, not a successful audio test. The following is the agreed connection plan; individual joints, supply and input coupling have not been independently verified.
+
+| From | To |
+|---|---|
+| Dabao physical pin 16 / PB13 | 4.5 kΩ measured series resistor, then PAM8302A A+ |
+| A+ junction | 220 Ω measured resistor to common GND |
+| Dabao pin 3 / GND bus | PAM8302A GND and A− |
+| Dabao pin 36 / 3V3 bus | PAM8302A VIN (agreed supply; spare regulator capacity unverified) |
+| PAM8302A SD | VIN (agreed enable strap; verify exact breakout) |
+| PAM8302A OUT+ and OUT− | Separate speaker, selected candidate measured 8.0 Ω DC |
+
+No external filter capacitor was specified for the initial attenuated square-wave test. Verify onboard AC input coupling before driving; exact purple breakout schematic remains unverified. Divider unloaded swing is approximately 0.154 V peak-to-peak for a 3.3 V GPIO. Never ground either speaker output or join outputs of the two amplifiers. Keep power off for wiring changes; check shorts and supply headroom, start with minimum gain and short tones.
+
+**PB13 is formerly UART2 RX, not a qualified audio output yet.** Before driving it, verify pinned firmware UART2 ownership, pinmux and exclusive GPIO/BIO lease. USB CDC is a separate interface. No audio firmware change or audible output is claimed. Do not assume a BIO mapping or PWM alternate function without checking manufacturer routing.
+
+### Current button matrix (source-controlled allocation)
+
+See [matrix driver](../../firmware/drivers/buttons/matrix.rs) and [BIO scanner](../research/BIO_BUTTON_SCANNER.md). These assignments supersede the historical matrix and PWM reservation below.
+
+| Role | GPIO | Physical pin |
+|---|---|---:|
+| Row 1 | PB5 | 35 |
+| Row 2 | PB1 | 29 |
+| Column 1 | PC12 | 2 |
+| Column 2 | PC9 | 6 |
+| Column 3 | PC7 | 9 |
+| Column 4 | PC1 | 12 |
+| Column 5 | PB14 | 15 |
+
+PB1 is occupied by the second matrix row; do not use it for audio. PB14 is repurposed from UART2 TX. Preserve one scanner owner, high-impedance inactive rows, 1 ms settle and 20 ms debounce. PC2/PC3 remain display-only. The old I2S pins PC8/PC10/PC11 remain wired; do not reclaim them without explicit approval.
 
 ## Current physical prototype — confirmed 2026-12-04
 
@@ -85,7 +118,7 @@ Reference: [Dabao physical pinout CSV](https://github.com/baochip/dabao/blob/mai
 | 14 | PC0 | E-paper SPI2 CLK |
 | 26 | PB12 | I2C0 SDA |
 | 27 | PB11 | I2C0 SCL |
-| 29 | PB1 | PWM1.1; keep reserved if retaining the proposed PWM-audio fallback |
+| 29 | PB1 | Current button matrix row 2; not available for PWM audio |
 | 31 | PB2 | E-paper DC |
 | 32 | PB3 | E-paper RESET |
 | 34 | PB4 | E-paper BUSY |
@@ -132,7 +165,9 @@ I2C electrical checks before connecting all modules:
 
 Manufacturer references: [TI DRV2605L datasheet](https://www.ti.com/lit/ds/symlink/drv2605l.pdf), [TDK/InvenSense MPU-6000/6050 register map](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf), [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS3231.pdf).
 
-## 5A. Optional PWM audio test route (in parallel with I2S)
+## 5A. Historical PWM proposal — superseded by PB13 wiring above
+
+**Do not implement this historical PB1 proposal: PB1 is now a button row.**
 
 The Dabao physical pinout maps **PB1 / physical pin 29 to PWM1.1**. Preserve that pin for a PWM test output. Route PB1 to an accessible, labelled perfboard test pad or small removable two-pin test header:
 
@@ -281,7 +316,9 @@ A stationary, approximately level sensor should show gravity mostly on one accel
 - [Brno University of Technology 2024 thesis appendix B, GY-521 schematic](https://www.vut.cz/www_base/zav_prace_soubor_verejne.php?file_id=268035) — representative breakout schematic only; not proof every clone matches this board.
 - [Dabao physical pinout](https://github.com/baochip/dabao/blob/main/docs/pinout/pins.csv) — physical pins 26/27 and 36/3.
 
-## 8. Joystick and four push buttons — six-GPIO two-phase matrix
+## 8. Historical joystick and four push buttons — superseded matrix
+
+**Historical only. Use the current 2x5 allocation above, not this section.**
 
 This was a proposed no-purchase arrangement for the earlier standard HAT V4/Xous pin-allocation discussion, not a verified V1.5 MicroPython control layout. It must NOT be soldered unchanged with the blue V1.5 MicroPython display setup: PC2 and PC3 are already display MOSI and CS1 respectively. PB1 remains reserved for the optional PWM output.
 
@@ -456,7 +493,7 @@ If no spare perfboard offcut or rigid insulating support is available, pause bef
 - DRV2605L tests previously returned the expected device identity and the user reported vibration, but combined power-budget testing remains outstanding.
 - The MPU6050 board has been visually identified as GY-521; it has not yet been tested on the shared I2C bus.
 
-## 11. No-flash next actions
+## 11. Historical no-flash next actions (superseded where conflicting with current wiring)
 
 1. Remove the obsolete PB5-to-HAT-pin-12 connection.
 2. Update the e-paper source so PB5 is not configured/driven as a display PWR output (this document's companion commit makes that source correction).
