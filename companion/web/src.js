@@ -1,6 +1,7 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import {probeHoneypot,HONEYPOT_FIXTURE} from './honeypot.js';
 import {guardianExamples} from './guardian-fixtures.js';
 import {createPublicClient,http,formatUnits,parseUnits,maxUint256} from 'viem';
 import {createRegistry} from './contract-registry.js';
@@ -14,6 +15,16 @@ createApp({
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
+    const honeyResult=ref(null), honeyBusy=ref(false), honeyError=ref('');
+    async function runHoneyProbe(){
+      if(honeyBusy.value)return;
+      honeyBusy.value=true;honeyResult.value=null;honeyError.value='';
+      try{
+        const client=createPublicClient({transport:http(networks.sepolia.rpc,{timeout:15000,retryCount:0})});
+        honeyResult.value=await probeHoneypot(client);
+      }catch(e){honeyError.value='Probe inconclusive: '+(e.shortMessage||e.message);}
+      finally{honeyBusy.value=false;}
+    }
     const debugEnabled = import.meta.env.DEV;
     const debugLog = ref('');
     function debug(event, detail='') {
@@ -404,7 +415,7 @@ createApp({
 
     return {
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
-      guardianCases, guardianSelected,
+      guardianCases, guardianSelected, honeyResult, honeyBusy, honeyError, runHoneyProbe, HONEYPOT_FIXTURE,
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
@@ -500,6 +511,21 @@ createApp({
           <p v-if="guardianCases[guardianSelected].report.amount !== undefined">Raw amount: {{String(guardianCases[guardianSelected].report.amount)}}</p>
           <ul><li v-for="warning in guardianCases[guardianSelected].report.warnings" :key="warning">{{warning}}</li></ul>
           <p class="muted">Contract behaviour has not been verified.</p>
+        </div>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">LIVE SEPOLIA EXECUTION · EDUCATIONAL FIXTURE</p>
+        <h2>Honeypot simulation</h2>
+        <p>Read-only calls to a demonstration contract. No actual trades, custody or liquidity.</p>
+        <p style="overflow-wrap:anywhere">{{HONEYPOT_FIXTURE}}</p>
+        <button @click="runHoneyProbe" :disabled="honeyBusy">{{honeyBusy?'Running probes…':'Run buy and sell probes'}}</button>
+        <p v-if="honeyError" role="alert">{{honeyError}}</p>
+        <div v-if="honeyResult">
+          <p>Block: {{String(honeyResult.blockNumber)}}</p>
+          <p>Buy: {{honeyResult.buy.status}}</p>
+          <p>Sell: {{honeyResult.sell.status}} {{honeyResult.sell.reason || ''}}</p>
+          <strong role="status">{{honeyResult.restricted?'Warning: demonstrated selling restriction':'Inconclusive: expected restriction not established'}}</strong>
+          <p class="muted">This tests fixture execution, not arbitrary DEX honeypot detection.</p>
         </div>
       </section>
       <section v-if="audioState!=='idle'" class="panel audio">
