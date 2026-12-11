@@ -59,7 +59,8 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
     #[cfg(feature = "debug-tools")]
-    let mut tx_wire = [0u8; transaction::WIRE_LEN];
+    let mut tx_wire = [0u8; transaction::TOKEN_WIRE_LEN];
+    let mut tx_len=0usize;
     #[cfg(feature = "debug-tools")]
     let mut tx_offset = 0usize;
     loop {
@@ -232,21 +233,22 @@ fn main() -> ! {
             #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
                 let reply = match scalar.id {
-                    18 if [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
-                        tx_wire.fill(0); tx_offset=0; 72
+                    18 if matches!(scalar.arg1,0|transaction::TOKEN_WIRE_LEN) && [scalar.arg2,scalar.arg3,scalar.arg4]==[0;3] => {
+                        tx_wire.fill(0); tx_offset=0; tx_len=if scalar.arg1==0 {transaction::WIRE_LEN}else{transaction::TOKEN_WIRE_LEN}; 72
                     },
-                    19 if scalar.arg1==tx_offset && tx_offset<transaction::WIRE_LEN => {
+                    19 if scalar.arg1==tx_offset && tx_offset<tx_len => {
                         let mut chunk=[0u8;12];
                         for (i,n) in [scalar.arg2,scalar.arg3,scalar.arg4].iter().enumerate() {
                             chunk[i*4..i*4+4].copy_from_slice(&(*n as u32).to_be_bytes());
                         }
-                        let len=(transaction::WIRE_LEN-tx_offset).min(12);
-                        if chunk[len..].iter().any(|&b| b!=0) { tx_offset=0; 73 }
+                        let len=(tx_len-tx_offset).min(12);
+                        if chunk[len..].iter().any(|&b| b!=0) { tx_offset=0; tx_len=0; 73 }
                         else { tx_wire[tx_offset..tx_offset+len].copy_from_slice(&chunk[..len]); tx_offset+=len; 72 }
                     },
-                    20 if tx_offset==transaction::WIRE_LEN && [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
+                    20 if tx_len!=0 && tx_offset==tx_len && [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
                         tx_offset=0;
-                        let tx=transaction::Transfer::decode_wire(&tx_wire);
+                        let tx=transaction::Transfer::decode_wire(&tx_wire[..tx_len]);
+                        tx_len=0;
                         tx_wire.fill(0);
                         let result=(|| -> Option<Vec<u8>> {
                             let tx=tx?;
@@ -272,7 +274,7 @@ fn main() -> ! {
                             73
                         }
                     },
-                    _ => { tx_offset=0; tx_wire.fill(0); 73 }
+                    _ => { tx_offset=0; tx_len=0; tx_wire.fill(0); 73 }
                 };
                 let _=xous::return_scalar(msg.sender,reply);
                 continue;
