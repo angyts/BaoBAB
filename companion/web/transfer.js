@@ -9,7 +9,16 @@ export async function prepareTransfer(network, endpoint, sender, draft, nonceOve
   const from=getAddress(sender), recipient=getAddress(draft.address);
   const token=draft.token;
   let to=recipient,value=0n,data='0x';
-  if(token){
+  if(draft.approval){
+    if(!token||token.chainId!==network.chainId)throw new Error('Token chain mismatch');
+    to=getAddress(token.address);
+    const units=BigInt(draft.approval.amount);
+    if(units<0n||units>=1n<<256n||[to,recipient].some(a=>/^0x0{40}$/i.test(a)))throw new Error('Invalid approval');
+    const abi=parseAbi(['function approve(address,uint256) returns (bool)']);
+    data=encodeFunctionData({abi,functionName:'approve',args:[recipient,units]});
+    const simulation=await client.simulateContract({account:from,address:to,abi,functionName:'approve',args:[recipient,units]});
+    if(simulation.result!==true)throw new Error('Approval simulation failed');
+  }else if(token){
     if(token.chainId!==network.chainId)throw new Error('Token chain mismatch');
     to=getAddress(token.address);
     if(!Number.isInteger(token.decimals)||token.decimals<0||token.decimals>255)throw new Error('Invalid token decimals');
@@ -39,6 +48,7 @@ export function encodeWire(tx) {
   const base=n(tx.chainId,8)+n(tx.nonce,8)+n(tx.maxPriorityFeePerGas,16)+n(tx.maxFeePerGas,16)+n(tx.gas,8)+getAddress(tx.to).slice(2)+n(tx.value,16);
   const data=tx.data??'0x';
   if(data==='0x')return base;
+  if(tx.value===0n && /^0x095ea7b30{24}[0-9a-f]{104}$/i.test(data))return base+data.slice(34,74)+data.slice(74,138);
   if(tx.value!==0n||!/^0xa9059cbb0{24}[0-9a-f]{40}0{32}[0-9a-f]{32}$/i.test(data))throw new Error('Unsupported token calldata');
   return base+data.slice(34,74)+data.slice(106,138);
 }
