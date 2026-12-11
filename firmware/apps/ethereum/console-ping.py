@@ -104,6 +104,10 @@ previous_token = source.replace(anchor, sign_patch + patch + anchor).encode()
 sign_patch = sign_patch.replace("184|256","184|256|288").replace("[0u8; 132]","[0u8; 144]")
 previous_approval = source.replace(anchor, sign_patch + patch + anchor).encode()
 sign_patch = sign_patch.replace("184|256|288","184|256|288|376").replace("[0u8; 144]","[0u8; 192]")
+legacy_sign_patch = sign_patch
+sign_patch = sign_patch.replace('if !matches!(hex.len(),184|256|288|376)', 'let Some((hex, checksum)) = hex.split_once(":") else { return Ok(Some("BAOBAB/1 TX_FAILED".into())); };\n                if checksum.len()!=8 || !checksum.as_bytes().iter().all(|b| b.is_ascii_hexdigit()) { return Ok(Some("BAOBAB/1 TX_FAILED".into())); }\n                let checksum = match u32::from_str_radix(checksum,16) { Ok(v) => v, Err(_) => return Ok(Some("BAOBAB/1 TX_FAILED".into())) };\n                if !matches!(hex.len(),184|256|288|376)')
+sign_patch = sign_patch.replace('send(20,0,0,0,0)', 'send(20,checksum as usize,1,0,0)')
+assert 'split_once(":")' in sign_patch
 patch = sign_patch + patch
 expected = source.replace(anchor, patch + anchor).encode()
 previous_foreground = expected
@@ -112,8 +116,9 @@ patch = patch.replace('"eth wallet receive" | "eth receive" => 17, _ => 0', '"et
 patch = patch.replace('Ok(xous::Result::Scalar1(70)) if storage == 17', 'Ok(xous::Result::Scalar1(80)) if storage == 21 => "BAOBAB/1 APP INACTIVE".into(),\n                    Ok(xous::Result::Scalar1(81)) if storage == 21 => "BAOBAB/1 APP ETHEREUM".into(),\n                    Ok(xous::Result::Scalar1(70)) if storage == 17')
 assert '"eth app status" => 21' in patch
 expected = source.replace(anchor, patch + anchor).encode()
+previous_crc = source.replace(anchor, patch.replace(sign_patch, legacy_sign_patch, 1) + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, previous_foreground, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, previous_foreground, previous_crc, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
