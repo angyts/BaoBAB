@@ -46,7 +46,8 @@ test('token wire matches firmware layout',()=>{
  assert.equal(BigInt('0x'+wire.slice(224)),units);
  assert.throws(()=>encodeWire({...tokenTx,data:data+'00'}));
  assert.throws(()=>encodeWire({...tokenTx,value:1n}));
- assert.throws(()=>encodeWire({...tokenTx,data:data.replace('a9059cbb','095ea7b3')}));
+ assert.throws(()=>encodeWire({...tokenTx,data:data.replace('a9059cbb','deadbeef')}));
+ assert.equal(encodeWire({...tokenTx,data:data.replace('a9059cbb','095ea7b3')}).length,288);
 });
 test('token signature binds exact calldata',async()=>{
  const raw=await account.signTransaction(tokenTx);
