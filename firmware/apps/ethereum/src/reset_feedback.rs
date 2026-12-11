@@ -27,8 +27,7 @@ pub fn speak_warning(stage: ResetStage) -> Result<(), FeedbackError> {
 pub fn vibrate_warning(stage: ResetStage) -> Result<(), FeedbackError> {
     #[cfg(all(target_os = "xous", feature = "debug-tools"))]
     log::info!("[HAPTIC] reset stage={:?} pulses={} playback=disabled", stage, stage.pulses());
-    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-    enqueue(u32::from(stage.pulses()));
+    // Warning playback deferred: never queue stale warnings after confirmation.
     let _ = stage.pulses();
     // TODO: connect the existing DRV2605L driver through its trusted owner.
     Err(FeedbackError::NotImplemented)
@@ -67,7 +66,7 @@ pub fn signing_haptic(_stage: SigningStage) {
  #[cfg(all(target_os = "xous", feature = "debug-tools"))]
  static PENDING: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
  #[cfg(all(target_os = "xous", feature = "debug-tools"))]
- fn enqueue(priority: u32) {
+ pub fn enqueue(priority: u32) {
      PENDING.fetch_max(priority, core::sync::atomic::Ordering::Relaxed);
  }
  #[cfg(all(target_os = "xous", feature = "debug-tools"))]
