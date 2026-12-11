@@ -1,5 +1,21 @@
 # Roadmap — Baochip hackathon 2026
 
+## Active integration roadmap — 12 December 2026 SGT
+
+Owner clarification: legacy welcome-device and system-device executables are obsolete for the current product. Retain their drivers, portable implementations, tests and historical evidence until migrated. Do not revive their three-process image. The working console + Ethereum image is the integration baseline.
+
+- [ ] P0 Application orchestration: audit current Ethereum IPC dispatch and hardware ownership; introduce host-testable foreground state machine; boot into BaoBAB; physical launcher and explicit wallet entry/exit. Both console and UI use shared typed operations, not shell command emulation. Reject signing outside active wallet, clear stale requests/gestures on transitions, require fresh physical authorization, preserve trusted review and cancellation. No browser activation. Keep console recovery and pinned USB baseline.
+- [ ] P0 Branding: preserve original hand-drawn artwork in artwork/ (commit e07fd0f: baobab-fruit.psd, baobab-long.psd, boobab.psd, elephant.psd). Elephant mascot and tree/fruit playground are the proposed direction. Inspect actual layers before export; use bounded monochrome sprites, event-driven regional updates, existing refresh policy; no animation during wallet review.
+- [ ] P1 Feedback: reuse qualified DRV2605L and MPU6050 implementations after auditing actual ownership and pinned APIs. Nonblocking bounded haptic requests; pickup detection with hysteresis and button fallback; no motion-based wallet activation or approval.
+- [ ] P2 Audio: verify PAM8302A analogue source, pin routing, supply/current and speaker rating before wiring; browser speech remains fallback.
+- [ ] P0 Qualification: host state/authorization tests, target build, two-process inventory, RRAM bounds, hashes and installed ABI/rollback check. Batch before flash. Physical cold boot, launcher, wallet create/restore/receive, signing and exit, rejection outside wallet, existing ETH/ERC20/approval/swap UAT, revoke retest and educational blind-signing demo. Fresh disposable hardware-generated testnet wallet; no production security claim. Record limitations, licences, build instructions and video.
+- [ ] Cleanup after migration: retire legacy executables/build scripts only after useful drivers/tests are preserved and active replacements verified. No deletion during initial integration.
+
+First source batch: inspect current Ethereum main/dispatch and input/display modules; add foreground state and physical routing without changing crypto, storage, BIO scanner or kernel. No intermediate flash. A shared process is a temporary trusted-code architecture, not isolation of untrusted third-party apps.
+
+---
+
+
 ## December 12, 2026 SGT — Ethereum contract MVP and device integration handoff
 
 Owner physical UAT: 8/10 passed; native ETH regression, ERC-20 regression, exact approval, unlimited approval, continuous-hold rejection, cancellation, Uniswap swap and honeypot probe. Revocation pending retest; browser button added in f1a4a0e. Blind signing is educational browser decoding only; unsupported hardware calldata remains disabled. No production security qualification.
