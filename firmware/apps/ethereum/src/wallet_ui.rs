@@ -578,10 +578,12 @@ mod keyboard_tests {
      let network=match tx.chain_id {1=>"Ethereum Mainnet",11155111=>"Ethereum Sepolia",_=>"Custom EVM network"};
      let unit=if matches!(tx.chain_id,1|11155111) {"ETH"} else {"native units"};
      let known=tx.chain_id==11155111 && tx.to==crate::transaction::SEPOLIA_USDC;
-     let amount=match &tx.token {Some(t) if known=>format!("{}.{:06} USDC",t.amount/1_000_000,t.amount%1_000_000),Some(t)=>format!("{} raw units",t.amount),None=>eth(tx.value)};
-     let last_page=if tx.token.is_some(){3}else{2};
+     let approval=tx.approval.as_ref();
+     let unlimited=approval.map(|a|a.unlimited()).unwrap_or(false);
+     let amount=if let Some(a)=approval { if unlimited {"UNLIMITED".into()} else { let mut s=String::from("0x"); use core::fmt::Write; for b in a.amount {let _=write!(s,"{:02x}",b);} s } } else {match &tx.token {Some(t) if known=>format!("{}.{:06} USDC",t.amount/1_000_000,t.amount%1_000_000),Some(t)=>format!("{} raw units",t.amount),None=>eth(tx.value)}};
+     let last_page=if approval.is_some(){4}else if tx.token.is_some(){3}else{2};
      let fee=eth(fee);
-     let address=wallet_crypto::checksum_address(&tx.token.as_ref().map(|t|t.recipient).unwrap_or(tx.to));
+     let address=wallet_crypto::checksum_address(&approval.map(|a|a.spender).or_else(||tx.token.as_ref().map(|t|t.recipient)).unwrap_or(tx.to));
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
      let nonce=format!("Nonce: {}",tx.nonce);
      let mut page=0usize;
@@ -589,7 +591,10 @@ mod keyboard_tests {
      loop {
          let visible=timer.elapsed_ms();
          if page==2 {
-             if !screen::signing_address(display,address) {return false;}
+             if approval.is_some(){let mut lines=vec!["Spender address"];for chunk in address.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}}else if !screen::signing_address(display,address) {return false;}
+         } else if page==4 {
+             let lines=if unlimited {vec!["UNLIMITED APPROVAL","Current and future tokens","May be spent by spender","Two holds required"]}else{vec!["Spending permission","Not a token transfer","Verify spender and amount"]};
+             if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}
          } else if page==3 {
              let contract=wallet_crypto::checksum_address(&tx.to);
              let Ok(contract)=core::str::from_utf8(&contract) else{return false;};
@@ -597,13 +602,13 @@ mod keyboard_tests {
              for chunk in contract.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}
          } else {
-             let (title,value)=if page==0 {("Send",amount.as_str())} else {("Maximum network fee",fee.as_str())};
+             let (title,value)=if page==0 {(if approval.is_some() {"Approve (raw hex)"}else{"Send"},amount.as_str())} else {("Maximum network fee",fee.as_str())};
              let mut lines=vec![title,network,chain.as_str()];
              for chunk in value.as_bytes().chunks(22) {
                  let Ok(line)=core::str::from_utf8(chunk) else {return false;};
                  lines.push(line);
              }
-             if page==1 || tx.token.is_none(){lines.push(unit);}
+             if page==1 || (tx.token.is_none() && approval.is_none()){lines.push(unit);}
              if page==1 { lines.push(nonce.as_str()); }
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold") {return false;}
          }
@@ -615,7 +620,7 @@ mod keyboard_tests {
                  Some((Button::Select,began,false)) if began>visible => return false,
                  Some((button,began,false)) if began>=visible => match button {
                      Button::Right|Button::UpperRight => {
-                         if page==last_page {return authorize_repeated(input,timer,display,false);}
+                         if page==last_page {return authorize_repeated(input,timer,display,unlimited);}
                          page+=1;break;
                      },
                      Button::Left|Button::UpperLeft => {
