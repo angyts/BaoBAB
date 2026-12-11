@@ -209,6 +209,12 @@ fn main() -> ! {
         // Only blocking scalar requests are allowed; never reply to a nonblocking message.
         if let xous::Message::BlockingScalar(scalar) = &msg.body {
             #[cfg(feature = "debug-tools")]
+            if matches!(scalar.id, 12..=15 | 17) && !foreground.signing_allowed() {
+                let _ = xous::return_scalar(msg.sender, 63);
+                continue;
+            }
+
+            #[cfg(feature = "debug-tools")]
             if [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
                 if matches!(scalar.id, 1 | 3 | 4 | 12 | 14 | 15 | 16) && matrix.is_none() {
                     log::info!("[BIO-BUTTONS] explicit first initialization");
@@ -308,6 +314,10 @@ fn main() -> ! {
                     _ => { tx_offset=0; tx_len=0; tx_wire.fill(0); 73 }
                 };
                 if scalar.id == 20 {
+                    // Keep the result visible until the next fresh physical gesture.
+                    // The selected tile is retained; receiving is the existing
+                    // return-to-menu flag for public detail/result pages.
+                    receiving = true;
                     if let Some(input) = matrix.as_ref() { input.clear_foreground_input(); }
                     neutral = false;
                     visible_since = timer.elapsed_ms();
