@@ -102,6 +102,12 @@ fn main() -> ! {
     let mut next_motion = 0u64;
     #[cfg(feature = "debug-tools")]
     let mut motion_failed = false;
+    #[cfg(feature = "debug-tools")]
+    let mut idle_seconds = 180u64;
+    #[cfg(feature = "debug-tools")]
+    let mut settings_open = false;
+    #[cfg(feature = "debug-tools")]
+    let mut motion_reported = false;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -122,8 +128,9 @@ fn main() -> ! {
                             }
                             if motion { log::info!("[MOTION] pickup candidate"); }
                         }
-                        if now.saturating_sub(last_activity) >= 60_000 && now >= next_motion
+                        if now.saturating_sub(last_activity) >= idle_seconds * 1000 / 3 && now >= next_motion
                             && !motion_failed && motion_job.is_none() && raw == Some(0) {
+                            if !motion_reported { log::info!("[MOTION] monitoring started idle_ms={}", now.saturating_sub(last_activity)); motion_reported = true; }
                             next_motion = now.saturating_add(if sleeping { 1000 } else { 500 });
                             motion_job = Some(std::thread::spawn(|| {
                                 let timer = ticktimer::Ticktimer::new().ok()?;
@@ -132,10 +139,11 @@ fn main() -> ! {
                             }));
                         }
                         let activity = motion || raw.map_or(false, |mask| mask != 0 && mask & !0x1ff == 0);
-                        if activity { last_activity = now; pickup = PickupDetector::new(); }
+                        if activity { last_activity = now; pickup = PickupDetector::new(); motion_reported = false; }
                         if sleeping {
                             if activity {
                                 sleeping = false;
+                                log::info!("[WELCOME] wake reason={}", if motion { "motion" } else { "button" });
                                 neutral = false;
                                 chord_since = None;
                                 let _ = screen::launcher_scene(&mut display, false, elephant_x, 30, fruit, "hello again!");
@@ -145,7 +153,7 @@ fn main() -> ! {
                             let _ = timer.sleep_ms(10);
                             continue;
                         }
-                        if now.saturating_sub(last_activity) >= 180_000 {
+                        if now.saturating_sub(last_activity) >= idle_seconds * 1000 {
                             let _ = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
                             if let Some(service) = display.as_mut() {
                                 if let Err(error) = service.sleep_idle() { log::warn!("Welcome sleep: {:?}", error); }
@@ -198,6 +206,16 @@ fn main() -> ! {
                             }
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
+                        } else if neutral && foreground == Foreground::Apps && button == Button::UpperLeft {
+                            if screen::launcher_page(&mut display, false) {
+                                foreground = Foreground::Welcome;
+                                last_activity = timer.elapsed_ms();
+                                motion_reported = false;
+                                pickup = PickupDetector::new();
+                            }
+                            neutral = false;
+                            visible_since = timer.elapsed_ms();
+                            input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Apps && button == Button::Select {
                             selected = 0;
                             if screen::ethereum_menu(&mut display, selected) {
@@ -207,6 +225,25 @@ fn main() -> ! {
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Wallet {
+                            if settings_open {
+                                let options = [10u64, 20, 60, 180, 300];
+                                let index = options.iter().position(|&v| v == idle_seconds).unwrap_or(3);
+                                match button {
+                                    Button::Left | Button::UpperLeft => idle_seconds = options[(index+4)%5],
+                                    Button::Right | Button::UpperRight => idle_seconds = options[(index+1)%5],
+                                    Button::Select => {
+                                        settings_open = false;
+                                        let _ = screen::ethereum_menu(&mut display, selected);
+                                        log::info!("[WELCOME] inactivity setting={}s", idle_seconds);
+                                    }
+                                    _ => {}
+                                }
+                                if settings_open { let _ = idle_settings_page(&mut display, idle_seconds); }
+                                neutral = false;
+                                visible_since = timer.elapsed_ms();
+                                input.clear_foreground_input();
+                                continue;
+                            }
                             if receiving {
                                 if screen::ethereum_menu(&mut display, selected) { receiving = false; }
                                 visible_since = timer.elapsed_ms();
@@ -268,8 +305,7 @@ fn main() -> ! {
                                     }
                                 }
                             } else if button == Button::Select && selected == 2 {
-                                let _ = screen::recovery_page(&mut display, &["Settings", "Sepolia testnet only", "Press button to return"]);
-                                receiving = true;
+                                settings_open = idle_settings_page(&mut display, idle_seconds);
                             } else if button == Button::Select && selected == 1 {
                                 let _ = receive_wallet(&names, &mut display);
                                 receiving = true;
@@ -354,7 +390,7 @@ fn main() -> ! {
             // Sequential 12-byte chunks; begin resets any incomplete request.
             #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
-                if !foreground.signing_allowed() || wallet_submenu.is_some() {
+                if !foreground.signing_allowed() || wallet_submenu.is_some() || settings_open {
                     tx_wire.fill(0); tx_len = 0; tx_offset = 0;
                     let _ = xous::return_scalar(msg.sender, 73);
                     continue;
@@ -852,4 +888,10 @@ fn pickup_detector_rejects_single_excursion_and_detects_sustained_change() {
     assert!(!d.sample([3000,0,16000]));
     assert!(d.sample([3100,0,16000]));
     assert!(!d.sample([3100,0,16000]));
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn idle_settings_page(display: &mut Option<screen::Screen>, seconds: u64) -> bool {
+    let value = format!("Sleep after {} seconds", seconds);
+    screen::recovery_page(display, &["Settings / inactivity", &value, "UL/UR change", "SELECT done"])
 }
