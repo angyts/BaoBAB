@@ -81,6 +81,8 @@ fn main() -> ! {
     let mut selected = 0usize;
     #[cfg(feature = "debug-tools")]
     let mut receiving = false;
+    #[cfg(feature = "debug-tools")]
+    let mut wallet_submenu = None::<(bool, usize)>;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -121,6 +123,35 @@ fn main() -> ! {
                                 input.clear_foreground_input();
                                 continue;
                             }
+                            if let Some((exists, choice)) = wallet_submenu {
+                                match button {
+                                    Button::Left | Button::Right | Button::Up | Button::Down | Button::UpperRight => {
+                                        let next = choice ^ 1;
+                                        if wallet_submenu_page(&mut display, exists, next) {
+                                            wallet_submenu = Some((exists, next));
+                                        }
+                                    }
+                                    Button::UpperLeft => {
+                                        if screen::ethereum_menu(&mut display, selected) { wallet_submenu = None; }
+                                    }
+                                    Button::Select => {
+                                        tx_wire.fill(0); tx_len = 0; tx_offset = 0;
+                                        match (exists, choice) {
+                                            (false, 0) => { wallet_create_or_info(12, &names, &mut trng_cid, input, &timer, &mut display); }
+                                            (false, _) => { restore_wallet(&names, input, &timer, &mut display); }
+                                            (true, 0) => { wallet_create_or_info(13, &names, &mut trng_cid, input, &timer, &mut display); }
+                                            (true, _) => { wipe_wallet(&names, input, &timer, &mut display); }
+                                        }
+                                        wallet_submenu = None;
+                                        receiving = true;
+                                    }
+                                    _ => {}
+                                }
+                                neutral = false;
+                                visible_since = timer.elapsed_ms();
+                                input.clear_foreground_input();
+                                continue;
+                            }
                             let next = match button {
                                 Button::Left | Button::Right => selected ^ 1,
                                 Button::Up | Button::Down => selected ^ 2,
@@ -132,6 +163,23 @@ fn main() -> ! {
                                 if screen::ethereum_menu(&mut display, next) {
                                     selected = next;
                                 }
+                            } else if button == Button::Select && selected == 0 {
+                                use wallet_storage::WalletState;
+                                let state = wallet_storage::XousKeystore::connect(&names).ok()
+                                    .map(|mut store| wallet_storage::inspect(&mut store));
+                                match state {
+                                    Some(WalletState::BlankCandidate) | Some(WalletState::RecordPresent) => {
+                                        let exists = state == Some(WalletState::RecordPresent);
+                                        if wallet_submenu_page(&mut display, exists, 0) { wallet_submenu = Some((exists, 0)); }
+                                    }
+                                    _ => {
+                                        let _ = screen::recovery_page(&mut display, &["Wallet unavailable", "Check storage status"]);
+                                        receiving = true;
+                                    }
+                                }
+                            } else if button == Button::Select && selected == 2 {
+                                let _ = screen::recovery_page(&mut display, &["Settings", "Sepolia testnet only", "Press button to return"]);
+                                receiving = true;
                             } else if button == Button::Select && selected == 1 {
                                 let _ = receive_wallet(&names, &mut display);
                                 receiving = true;
@@ -210,7 +258,7 @@ fn main() -> ! {
             // Sequential 12-byte chunks; begin resets any incomplete request.
             #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
-                if !foreground.signing_allowed() {
+                if !foreground.signing_allowed() || wallet_submenu.is_some() {
                     tx_wire.fill(0); tx_len = 0; tx_offset = 0;
                     let _ = xous::return_scalar(msg.sender, 73);
                     continue;
@@ -650,4 +698,15 @@ fn restore_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInp
                 }
 
     result
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn wallet_submenu_page(display: &mut Option<screen::Screen>, exists: bool, choice: usize) -> bool {
+    let labels = match (exists, choice) {
+        (false, 0) => ["> Create wallet", "  Restore wallet"],
+        (false, _) => ["  Create wallet", "> Restore wallet"],
+        (true, 0) => ["> My wallet", "  Wipe wallet"],
+        (true, _) => ["  My wallet", "> Wipe wallet"],
+    };
+    screen::recovery_page(display, &["Wallet / Sepolia", labels[0], labels[1], "UL back / SELECT open"])
 }
