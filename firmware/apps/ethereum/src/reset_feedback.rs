@@ -1,4 +1,4 @@
-//! Reset feedback contract. No hardware playback is implemented yet.
+//! Reset feedback contract. Motor playback remains disabled pending electrical qualification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetStage { Request, BackupWarning, FinalErase }
 
@@ -27,6 +27,8 @@ pub fn speak_warning(stage: ResetStage) -> Result<(), FeedbackError> {
 pub fn vibrate_warning(stage: ResetStage) -> Result<(), FeedbackError> {
     #[cfg(all(target_os = "xous", feature = "debug-tools"))]
     log::info!("[HAPTIC] reset stage={:?} pulses={} playback=disabled", stage, stage.pulses());
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    enqueue(u32::from(stage.pulses()));
     let _ = stage.pulses();
     // TODO: connect the existing DRV2605L driver through its trusted owner.
     Err(FeedbackError::NotImplemented)
@@ -45,7 +47,7 @@ pub enum WalletStage { Start, Generating, RecoveryPage, ConfirmBackup, BackupAcc
 pub fn wallet_voice(_stage: WalletStage) { /* TODO: fixed public prompts only; never speak recovery words */ }
 pub fn wallet_haptic(_stage: WalletStage) {
     #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-    log::info!("[HAPTIC] wallet stage={:?} playback=disabled", _stage);
+    { log::debug!("[HAPTIC] wallet stage={:?} playback=disabled", _stage); match _stage { WalletStage::Success => enqueue(1), WalletStage::Failure => enqueue(2), _ => {} } }
 }
 pub fn wallet_feedback(stage: WalletStage) {
     wallet_voice(stage);
@@ -57,5 +59,18 @@ pub enum SigningStage { HoldStarted, Authorized, Success, Failure, Cancelled }
 pub fn signing_haptic(_stage: SigningStage) {
     // Diagnostic only. Never perform blocking I2C inside authorization timing.
     #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-    log::info!("[HAPTIC] signing stage={:?} playback=disabled", _stage);
+    { log::debug!("[HAPTIC] signing stage={:?} playback=disabled", _stage); match _stage { SigningStage::Success => enqueue(1), SigningStage::Failure | SigningStage::Cancelled => enqueue(2), _ => {} } }
 }
+
+ // Coalescing mailbox: feedback producers never perform I2C or wait.
+ // A later trusted peripheral owner may consume the highest pending priority.
+ #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+ static PENDING: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+ #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+ fn enqueue(priority: u32) {
+     PENDING.fetch_max(priority, core::sync::atomic::Ordering::Relaxed);
+ }
+ #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+ pub fn take_pending() -> u32 {
+     PENDING.swap(0, core::sync::atomic::Ordering::Relaxed)
+ }
