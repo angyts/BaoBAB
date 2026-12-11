@@ -366,6 +366,12 @@ fn main() -> ! {
                 let _=xous::return_scalar(msg.sender,reply);
                 continue;
             }
+            // Public foreground status: USB connectivity does not imply wallet activation.
+            #[cfg(feature = "debug-tools")]
+            if scalar.id == 21 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                let _ = xous::return_scalar(msg.sender, if foreground.signing_allowed() { 81 } else { 80 });
+                continue;
+            }
             // Read-only wallet status is available independently of debug tools.
             if scalar.id == 11 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 use wallet_storage::WalletState;
