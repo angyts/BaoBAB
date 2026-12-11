@@ -94,8 +94,8 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
     let stages = [
-        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "Hold SELECT: yes", "UL: cancel"]),
-        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "Hold SELECT: yes", "UL: cancel"]),
+        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "SELECT: yes", "UL: cancel"]),
+        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "SELECT: yes", "UL: cancel"]),
         (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "Hold UL + UR: erase", "Hold SELECT: cancel"]),
     ];
     for (i, (stage, lines)) in stages.into_iter().enumerate() {
@@ -105,8 +105,27 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         let final_stage = i == 2;
         let expected = if final_stage { Button::UpperLeft as u16 | Button::UpperRight as u16 } else { Button::Select as u16 };
         let cancel = if final_stage { Button::Select as u16 } else { Button::UpperLeft as u16 };
-        let duration = if final_stage { 1000 } else { 2000 };
-        if !reset_hold(matrix, timer, expected, cancel, duration) { return false; }
+        if final_stage {
+            if !reset_hold(matrix, timer, expected, cancel, 1000) { return false; }
+        } else {
+            let visible = timer.elapsed_ms();
+            matrix.clear();
+            let deadline = visible.saturating_add(120_000);
+            let mut accepted = false;
+            while timer.elapsed_ms() < deadline {
+                if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { break; }
+                let event = match matrix.queue.lock() { Ok(mut q) => q.pop_front(), Err(_) => break };
+                if let Some((button, began, strict)) = event {
+                    if began > visible {
+                        if button == Button::UpperLeft || (!strict && button == Button::Select) { break; }
+                        if strict && button == Button::Select { accepted = true; break; }
+                    }
+                }
+                if timer.sleep_ms(5).is_err() { break; }
+            }
+            matrix.clear();
+            if !accepted { return false; }
+        }
     }
     true
 }
