@@ -123,7 +123,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut haptic_job = None::<std::thread::JoinHandle<bool>>;
     #[cfg(feature = "debug-tools")]
-    let mut haptic_enabled = option_env!("BAOBAB_EXPERIMENTAL_HAPTIC") == Some("1");
+    let mut haptic_enabled = matches!(option_env!("BAOBAB_EXPERIMENTAL_HAPTIC"), Some("1"));
 
     loop {
         // Poll IPC in the interactive build so the same owner can service
@@ -156,7 +156,7 @@ fn main() -> ! {
                         && haptic_job.is_none() && raw == Some(0) {
                         haptic_job = Some(std::thread::spawn(move || {
                             let mut trace = String::new();
-                            let result = haptic_driver::Haptic::new().pulse(16, 50, &mut trace);
+                            let result = haptic_driver::Haptic::new().pulse(127, 200, &mut trace);
                             log::info!("[HAPTIC] experimental pulse result={:?}", result);
                             result.is_ok()
                         }));
