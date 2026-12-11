@@ -111,6 +111,10 @@ fn main() -> ! {
     let mut settings_open = false;
     #[cfg(feature = "debug-tools")]
     let mut motion_reported = false;
+    #[cfg(feature = "debug-tools")]
+    let mut idle_report = 0u64;
+    #[cfg(feature = "debug-tools")]
+    let mut previous_raw = None;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -121,12 +125,20 @@ fn main() -> ! {
                 if let Some(input) = matrix.as_ref() {
                     let now = timer.elapsed_ms();
                     let raw = input.scan_raw();
+                    if now.saturating_sub(idle_report) >= 1000 {
+                        idle_report = now;
+                        log::info!("[IDLE] welcome={} elapsed_ms={} timeout_s={} raw={:?} sleeping={} job={} failed={}", foreground == Foreground::Welcome, now.saturating_sub(last_activity), idle_seconds, raw, sleeping, motion_job.is_some(), motion_failed);
+                    }
                     if foreground == Foreground::Welcome {
+                        if raw != previous_raw {
+                            log::info!("[IDLE] raw transition {:?} -> {:?}", previous_raw, raw);
+                            previous_raw = raw;
+                        }
                         // At most one outstanding sample. No persistent I2C worker.
                         let mut motion = false;
                         if motion_job.as_ref().map_or(false, |job| job.is_finished()) {
                             match motion_job.take().unwrap().join() {
-                                Ok(Some(v)) => { motion = pickup.sample(v); }
+                                Ok(Some(v)) => { motion = pickup.sample(v); log::info!("[MOTION] sample={:?} pickup={}", v, motion); }
                                 _ => { motion_failed = true; log::warn!("[MOTION] unavailable; button fallback"); }
                             }
                             if motion { log::info!("[MOTION] pickup candidate"); }
@@ -135,6 +147,7 @@ fn main() -> ! {
                             && !motion_failed && motion_job.is_none() && raw == Some(0) {
                             if !motion_reported { log::info!("[MOTION] monitoring started idle_ms={}", now.saturating_sub(last_activity)); motion_reported = true; }
                             next_motion = now.saturating_add(if sleeping { 1000 } else { 500 });
+                            log::info!("[MOTION] sample requested");
                             motion_job = Some(std::thread::spawn(|| {
                                 let timer = ticktimer::Ticktimer::new().ok()?;
                                 let v = motion_driver::sample(&timer).ok()?;
@@ -149,7 +162,8 @@ fn main() -> ! {
                                 log::info!("[WELCOME] wake reason={}", if motion { "motion" } else { "button" });
                                 neutral = false;
                                 chord_since = None;
-                                let _ = screen::launcher_scene(&mut display, false, elephant_x, 30, fruit, "hello again!");
+                                let rendered = screen::launcher_scene(&mut display, false, elephant_x, 30, fruit, "hello again!");
+                                log::info!("[IDLE] wake scene rendered={}", rendered);
                                 visible_since = timer.elapsed_ms();
                                 input.clear_foreground_input();
                             }
@@ -157,9 +171,12 @@ fn main() -> ! {
                             continue;
                         }
                         if now.saturating_sub(last_activity) >= idle_seconds * 1000 {
-                            let _ = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
+                            log::info!("[IDLE] sleep threshold reached");
+                            let rendered = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
+                            log::info!("[IDLE] sleep scene rendered={}", rendered);
+                            if !rendered { last_activity = now; continue; }
                             if let Some(service) = display.as_mut() {
-                                if let Err(error) = service.sleep_idle() { log::warn!("Welcome sleep: {:?}", error); }
+                                match service.sleep_idle() { Ok(_) => log::info!("[IDLE] display sleep OK"), Err(error) => { log::warn!("[IDLE] display sleep failed: {:?}", error); last_activity = now; continue; } }
                             }
                             sleeping = true;
                             log::info!("[WELCOME] idle sleep requested");
@@ -170,7 +187,7 @@ fn main() -> ! {
                         }
                     }
                     if raw == Some(0) { neutral = true; }
-                    if foreground == Foreground::Welcome && now.saturating_sub(last_activity) > 1500 {
+                    if foreground == Foreground::Welcome && raw == Some(0) && now.saturating_sub(last_activity) > 1500 && now.saturating_sub(last_activity) < idle_seconds * 1000 / 3 {
                         if animation.tick(now) {
                             elephant_x = animation.x;
                             let _ = screen::welcome_frame(&mut display, &animation, fruit, "just wandering...");
