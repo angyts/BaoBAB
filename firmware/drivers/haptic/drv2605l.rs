@@ -20,6 +20,14 @@ impl Haptic {
         if s>>5==7 { Ok(s) } else { Err(Error::UnexpectedId(s>>5)) }
     }
 
+    /// Read-only qualification snapshot. Does not wake the motor or assert GO.
+    pub fn configuration(&mut self)->Result<[u8;8],Error> {
+        let status=self.probe()?;
+        if status & 0x0b != 0 { return Err(Error::Fault(status)); }
+        Ok([status,self.read(0x01)?,self.read(0x0c)?,self.read(0x03)?,
+            self.read(0x16)?,self.read(0x17)?,self.read(0x1a)?,self.read(0x1d)?])
+    }
+
     fn write(&mut self, reg:u8, value:u8)->Result<(),Error> {
         match self.bus.i2c_write(ADDRESS,reg,&[value]).map_err(Error::Transport)? {
             I2cResult::Ack(1)=>Ok(()),
