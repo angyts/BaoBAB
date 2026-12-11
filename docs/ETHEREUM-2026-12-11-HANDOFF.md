@@ -1,5 +1,13 @@
 # Ethereum MVP handoff — 11 December 2026 (Singapore)
 
+## Submission freeze — 12 December SGT
+
+Current active firmware: firmware/apps/ethereum, packaging dabao-console and baobab-ethereum. Earlier Welcome apps are historical development references; retain their drivers and tests until dependency audit is complete. Native audio removed from active firmware in 00608f0; diagnostics preserved at 95bab58 and in baobab-hardware-tests. PB13 static levels measured 0/3.3 V; A+ 0/175 mV; speaker independently functional, connected resistance 8 ohms; no audible output from GPIO or BIO sweep. Root cause unresolved. Browser speech/Web Audio is the submission audio path.
+
+Owner physical UAT: standalone cold boot, launcher, all nine welcome buttons, Ethereum activation gating, receive QR, Sepolia signing, partial refresh, wipe cancellation and motion wake reported working. All ten risk-haptic cases passed, including unknown token/exact approval double pulse, unlimited approval and wipe triple pulse, independent holds, cancellation and success. Accepted pulse 127/127 for 200 ms. Later short navigation and immediate hold feedback require final regression. CRC32 transport change requires matched browser/console/firmware regression; it detects accidental corruption, not hostile hosts.
+
+Release checklist (not yet executed for final HEAD): npm ci, npm test, npm run build in companion/web; Rust host tests and pinned target build; confirm current console protocol and checksum rejection before review, no signing outside Ethereum, cancellation and independent holds, successful Sepolia receipt; record RRAM boundary and SHA256SUMS.txt. Generate fresh disposable device-only wallet before recording; never publish recovery words. No native audio or arbitrary calldata signing claims. No release tag until final tests. Preserve existing platform cache and rollback artifacts. Licence review remains open.
+
 ## December 12, 2026 SGT — Ethereum contract MVP and device integration handoff
 
 Owner physical UAT: 8/10 passed; native ETH regression, ERC-20 regression, exact approval, unlimited approval, continuous-hold rejection, cancellation, Uniswap swap and honeypot probe. Revocation pending retest; browser button added in f1a4a0e. Blind signing is educational browser decoding only; unsupported hardware calldata remains disabled. No production security qualification.
