@@ -37,7 +37,8 @@ impl Transfer {
         if self.chain_id==0 || self.to==[0;20] || self.gas_limit<21000 || self.priority_fee>self.max_fee || self.max_fee==0 { return None; }
         match &self.token {
             None if self.value==0 => return None,
-            Some(t) if self.chain_id!=11155111 || self.to!=SEPOLIA_USDC || self.value!=0 || t.amount==0 || t.recipient==[0;20] => return None,
+            // Token identity is a review policy, not an encoder allowlist.
+            Some(t) if self.value!=0 || t.amount==0 || t.recipient==[0;20] => return None,
             _ => {}
         }
         let fee=self.max_fee.checked_mul(self.gas_limit as u128)?;
