@@ -151,8 +151,22 @@ fn main() -> ! {
                             log::warn!("[HAPTIC] playback failed; disabled until reboot");
                         }
                     }
-                    // First physical UAT: discard wallet feedback; only launcher entry vibrates.
-                    let _ = reset_feedback::take_pending();
+                    let pending = reset_feedback::take_pending();
+                    if pending != 0 && haptic_enabled && !sleeping && motion_job.is_none()
+                        && haptic_job.is_none() && raw == Some(0) {
+                        haptic_job = Some(std::thread::spawn(move || {
+                            let mut trace = String::new();
+                            // Use the physically accepted pulse; errors get two separated pulses.
+                            let mut result = haptic_driver::Haptic::new().pulse(127, 200, &mut trace);
+                            if result.is_ok() && pending == 2 {
+                                std::thread::sleep(std::time::Duration::from_millis(250));
+                                result = haptic_driver::Haptic::new().pulse(127, 200, &mut trace);
+                            }
+                            log::info!("[HAPTIC] feedback={} result={:?}", pending, result);
+                            if result.is_err() { log::warn!("[HAPTIC] {}", trace); }
+                            result.is_ok()
+                        }));
+                    }
 
                     if visible_since > last_activity { last_activity = visible_since; }
                     if now.saturating_sub(idle_report) >= 1000 {
@@ -292,6 +306,7 @@ fn main() -> ! {
                             selected = 0;
                             if screen::ethereum_menu(&mut display, selected) {
                                 foreground.open_wallet();
+                                reset_feedback::enqueue(1);
                             }
                             neutral = false;
                             visible_since = timer.elapsed_ms();
