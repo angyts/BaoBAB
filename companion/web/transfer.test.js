@@ -34,3 +34,25 @@ test('rejects malformed and non-EIP-1559 envelopes',async()=>{
    await assert.rejects(verifySigned(prepared,raw));
  }
 });
+
+const recipient='22'.repeat(20);
+const units=1000000n;
+const data='0xa9059cbb'+'0'.repeat(24)+recipient+units.toString(16).padStart(64,'0');
+const tokenTx={...tx,value:0n,gas:65000n,data};
+test('token wire matches firmware layout',()=>{
+ const wire=encodeWire(tokenTx);
+ assert.equal(wire.length,256);
+ assert.equal(wire.slice(184,224),recipient);
+ assert.equal(BigInt('0x'+wire.slice(224)),units);
+ assert.throws(()=>encodeWire({...tokenTx,data:data+'00'}));
+ assert.throws(()=>encodeWire({...tokenTx,value:1n}));
+ assert.throws(()=>encodeWire({...tokenTx,data:data.replace('a9059cbb','095ea7b3')}));
+});
+test('token signature binds exact calldata',async()=>{
+ const raw=await account.signTransaction(tokenTx);
+ const prepared={tx:tokenTx,from:account.address};
+ assert.equal(await verifySigned(prepared,raw),keccak256(raw));
+ for(const altered of [data.replace(recipient,'33'.repeat(20)),data.slice(0,-1)+'1',data.replace('a9059cbb','095ea7b3')]){
+   await assert.rejects(verifySigned(prepared,await account.signTransaction({...tokenTx,data:altered})));
+ }
+});
