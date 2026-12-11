@@ -178,59 +178,7 @@ fn main() -> ! {
             // A scalar is a single numeric value, not a string or buffer.
             #[cfg(feature = "debug-tools")]
             if (12..=13).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let started = timer.elapsed_ms();
-                log::info!("[WALLET] operation={} begin", scalar.id);
-                let result = (|| -> Option<usize> {
-                    if !wallet_storage::EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Some(60); }
-                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
-                    if scalar.id == 12 {
-                        let state = wallet_storage::inspect(&mut store);
-                        log::info!("[WALLET] pre-create state={:?}", state);
-                        if state != wallet_storage::WalletState::BlankCandidate {
-                            if state == wallet_storage::WalletState::RecordPresent {
-                                let verified = store.load().ok().and_then(|root| {
-                                    let words = wallet_crypto::mnemonic(&root).ok()?;
-                                    wallet_crypto::address(&words).ok()
-                                });
-                                if let Some(addr) = verified {
-                                    let address = wallet_crypto::checksum_address(&addr);
-                                    log::info!("[WALLET] existing wallet verified: {}", core::str::from_utf8(&address).ok()?);
-                                    return Some(64);
-                                }
-                            }
-                            log::warn!("[WALLET] nonblank or unavailable storage; creation refused");
-                            return Some(61);
-                        }
-                        let matrix = matrix.as_ref().expect("input initialized");
-                        let wallet = wallet_ui::create(&names, &mut trng_cid, matrix, &timer, &mut display)?;
-                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
-                        log::info!("[WALLET] local backup confirmed; saving");
-                        if let Err(e) = store.save(&wallet.entropy) { log::warn!("[WALLET] save failed: {:?}", e); return None; }
-                    }
-                    let root = match store.load() { Ok(root) => root, Err(e) => { log::warn!("[WALLET] load failed: {:?}", e); return None; } };
-                    let words = wallet_crypto::mnemonic(&root).ok()?;
-                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
-                    drop(words); drop(root);
-                    let address = core::str::from_utf8(&address).ok()?;
-                    log::info!("Wallet verified: {}", address);
-                    if !screen::wallet_page(&mut display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }
-                    Some(62)
-                })().unwrap_or(63);
-                if scalar.id == 12 {
-                    if result == 62 {
-                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
-                    } else {
-                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
-                        if result == 64 {
-                            let _ = screen::wallet_page(&mut display, &["Wallet already exists", "Existing seed verified", "Creation blocked", "Reset requires approval"]);
-                        } else if result == 61 {
-                            let _ = screen::wallet_page(&mut display, &["WARNING: storage", "Not blank or invalid", "Existing data preserved", "Check wallet status"]);
-                        } else {
-                            let _ = screen::wallet_page(&mut display, &["Setup unsuccessful", "Cancelled or failed", "Check wallet status", "Retry if blank"]);
-                        }
-                    }
-                }
-                log::info!("[WALLET] operation={} result={} elapsed_ms={}", scalar.id, result, timer.elapsed_ms().saturating_sub(started));
+                let result = wallet_create_or_info(scalar.id, &names, &mut trng_cid, matrix.as_ref().expect("input initialized"), &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
@@ -627,6 +575,65 @@ fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Sc
                     Some(70)
                 })().unwrap_or(71);
                 if result != 70 { let _ = screen::recovery_page(display,&["Receive unavailable","Check wallet status"]); }
+
+    result
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mut Option<xous::CID>, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+                let started = timer.elapsed_ms();
+                log::info!("[WALLET] operation={} begin", op);
+                let result = (|| -> Option<usize> {
+                    if !wallet_storage::EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Some(60); }
+                    let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
+                    if op == 12 {
+                        let state = wallet_storage::inspect(&mut store);
+                        log::info!("[WALLET] pre-create state={:?}", state);
+                        if state != wallet_storage::WalletState::BlankCandidate {
+                            if state == wallet_storage::WalletState::RecordPresent {
+                                let verified = store.load().ok().and_then(|root| {
+                                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                                    wallet_crypto::address(&words).ok()
+                                });
+                                if let Some(addr) = verified {
+                                    let address = wallet_crypto::checksum_address(&addr);
+                                    log::info!("[WALLET] existing wallet verified: {}", core::str::from_utf8(&address).ok()?);
+                                    return Some(64);
+                                }
+                            }
+                            log::warn!("[WALLET] nonblank or unavailable storage; creation refused");
+                            return Some(61);
+                        }
+                        let matrix = matrix;
+                        let wallet = wallet_ui::create(names, trng_cid, matrix, timer, display)?;
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
+                        log::info!("[WALLET] local backup confirmed; saving");
+                        if let Err(e) = store.save(&wallet.entropy) { log::warn!("[WALLET] save failed: {:?}", e); return None; }
+                    }
+                    let root = match store.load() { Ok(root) => root, Err(e) => { log::warn!("[WALLET] load failed: {:?}", e); return None; } };
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    drop(words); drop(root);
+                    let address = core::str::from_utf8(&address).ok()?;
+                    log::info!("Wallet verified: {}", address);
+                    if !screen::wallet_page(display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }
+                    Some(62)
+                })().unwrap_or(63);
+                if op == 12 {
+                    if result == 62 {
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
+                    } else {
+                        reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
+                        if result == 64 {
+                            let _ = screen::wallet_page(display, &["Wallet already exists", "Existing seed verified", "Creation blocked", "Reset requires approval"]);
+                        } else if result == 61 {
+                            let _ = screen::wallet_page(display, &["WARNING: storage", "Not blank or invalid", "Existing data preserved", "Check wallet status"]);
+                        } else {
+                            let _ = screen::wallet_page(display, &["Setup unsuccessful", "Cancelled or failed", "Check wallet status", "Retry if blank"]);
+                        }
+                    }
+                }
+                log::info!("[WALLET] operation={} result={} elapsed_ms={}", op, result, timer.elapsed_ms().saturating_sub(started));
 
     result
 }
