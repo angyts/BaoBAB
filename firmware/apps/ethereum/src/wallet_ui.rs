@@ -627,6 +627,7 @@ mod keyboard_tests {
      })().unwrap_or(false);
      input.clear();
      if !result { signing_haptic(SigningStage::Cancelled); }
+     else { risk_feedback(1); input.clear(); }
      result
  }
 
