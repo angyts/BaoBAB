@@ -1061,7 +1061,7 @@ fn wire_crc32_standard_vector() {
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 fn audio_probe(timer: &ticktimer::Ticktimer) {
-    use bao1x_api::{IoSetup, IoxHal, IoxPort, IoxDir, IoxFunction, IoxEnable, IoxDriveStrength, IoxValue};
+    use bao1x_api::{IoSetup, IoGpio, IoxHal, IoxPort, IoxDir, IoxFunction, IoxEnable, IoxDriveStrength, IoxValue};
     let io = IoxHal::new();
     log::info!("[AUDIO] explicit launcher test PB13 GPIO; UART2 RX repurposed");
     io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
