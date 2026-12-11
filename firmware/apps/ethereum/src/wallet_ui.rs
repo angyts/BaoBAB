@@ -102,6 +102,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
         if !screen::recovery_page(display, &lines) { return false; }
         let _ = speak_warning(stage);
         let _ = vibrate_warning(stage);
+        if i == 2 { risk_feedback(3); matrix.clear(); }
         let final_stage = i == 2;
         let expected = if final_stage { Button::UpperLeft as u16 | Button::UpperRight as u16 } else { Button::Select as u16 };
         let cancel = if final_stage { Button::Select as u16 } else { Button::UpperLeft as u16 };
@@ -702,6 +703,15 @@ mod keyboard_tests {
              if page==1 { lines.push(nonce.as_str()); }
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold") {return false;}
          }
+         // Risk feedback completes before accepting a fresh navigation gesture.
+         let risk = if approval.is_some() && page == 4 { if unlimited {3} else {2} }
+             else if tx.swap.is_none() && page == 3 && !known {2}
+             else if let Some(s) = &tx.swap {
+                 let token = match page {2 => Some(s.token_in), 3 => Some(s.token_out), _ => None};
+                 if token.map_or(false, |t| t != crate::transaction::SEPOLIA_USDC && t != [0xff,0xf9,0x97,0x67,0x82,0xd4,0x6c,0xc0,0x56,0x30,0xd1,0xf6,0xeb,0xab,0x18,0xb2,0x32,0x4d,0x6b,0x14]) {2} else {0}
+             } else {0};
+         if risk != 0 { risk_feedback(risk); input.clear(); }
+         let visible = timer.elapsed_ms();
          let deadline=visible.saturating_add(120000);
          loop {
              if timer.elapsed_ms()>=deadline || input.stop.load(std::sync::atomic::Ordering::Acquire) {return false;}
@@ -733,4 +743,21 @@ pub fn authorize_repeated(input:&RecoveryInput,timer:&ticktimer::Ticktimer,displ
         if !authorize_signing(input,timer,display,stage,total){return false;}
     }
     true
+}
+
+
+// Only called during synchronous trusted review, never inside hold timing.
+// Main loop excludes outstanding peripheral jobs before entering review.
+fn risk_feedback(count: usize) {
+    if !matches!(option_env!("BAOBAB_EXPERIMENTAL_HAPTIC"), Some("1")) { return; }
+    let mut trace = String::new();
+    let mut driver = crate::haptic_driver::Haptic::new();
+    for i in 0..count.min(3) {
+        if i != 0 { std::thread::sleep(std::time::Duration::from_millis(250)); }
+        if let Err(error) = driver.pulse(127, 200, &mut trace) {
+            log::warn!("[HAPTIC] risk feedback failed: {:?}", error);
+            break;
+        }
+    }
+    log::info!("[HAPTIC] risk feedback requested pulses={}", count);
 }
