@@ -25,6 +25,8 @@ pub fn speak_warning(stage: ResetStage) -> Result<(), FeedbackError> {
 }
 
 pub fn vibrate_warning(stage: ResetStage) -> Result<(), FeedbackError> {
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    log::info!("[HAPTIC] reset stage={:?} pulses={} playback=disabled", stage, stage.pulses());
     let _ = stage.pulses();
     // TODO: connect the existing DRV2605L driver through its trusted owner.
     Err(FeedbackError::NotImplemented)
@@ -41,7 +43,10 @@ pub fn feedback(stage: ResetStage) -> Result<(), FeedbackError> {
 #[derive(Clone, Copy, Debug)]
 pub enum WalletStage { Start, Generating, RecoveryPage, ConfirmBackup, BackupAccepted, Cleaning, Saving, Success, Failure }
 pub fn wallet_voice(_stage: WalletStage) { /* TODO: fixed public prompts only; never speak recovery words */ }
-pub fn wallet_haptic(_stage: WalletStage) { /* TODO: trusted haptic owner */ }
+pub fn wallet_haptic(_stage: WalletStage) {
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    log::info!("[HAPTIC] wallet stage={:?} playback=disabled", _stage);
+}
 pub fn wallet_feedback(stage: WalletStage) {
     wallet_voice(stage);
     wallet_haptic(stage);
@@ -49,4 +54,8 @@ pub fn wallet_feedback(stage: WalletStage) {
 
 #[derive(Clone, Copy, Debug)]
 pub enum SigningStage { HoldStarted, Authorized, Success, Failure, Cancelled }
-pub fn signing_haptic(_stage: SigningStage) { /* TODO: nonblocking trusted haptic owner; never grants approval */ }
+pub fn signing_haptic(_stage: SigningStage) {
+    // Diagnostic only. Never perform blocking I2C inside authorization timing.
+    #[cfg(all(target_os = "xous", feature = "debug-tools"))]
+    log::info!("[HAPTIC] signing stage={:?} playback=disabled", _stage);
+}
