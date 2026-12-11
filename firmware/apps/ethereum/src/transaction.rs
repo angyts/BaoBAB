@@ -137,9 +137,10 @@ mod tests {
 
  // Fixed-width transport fields, big endian. No host-provided hash or calldata.
  pub const WIRE_LEN: usize = 92;
+ pub const TOKEN_WIRE_LEN: usize = 128;
  impl Transfer {
      pub fn decode_wire(b: &[u8]) -> Option<Self> {
-         if b.len()!=WIRE_LEN { return None; }
+         if !matches!(b.len(),WIRE_LEN|TOKEN_WIRE_LEN) { return None; }
          let t=Self {
              chain_id:u64::from_be_bytes(b[0..8].try_into().ok()?),
              nonce:u64::from_be_bytes(b[8..16].try_into().ok()?),
@@ -148,7 +149,7 @@ mod tests {
              gas_limit:u64::from_be_bytes(b[48..56].try_into().ok()?),
              to:b[56..76].try_into().ok()?,
              value:u128::from_be_bytes(b[76..92].try_into().ok()?),
-             token:None,
+             token:if b.len()==TOKEN_WIRE_LEN {Some(TokenTransfer{recipient:b[92..112].try_into().ok()?,amount:u128::from_be_bytes(b[112..128].try_into().ok()?)})}else{None},
          };
          t.maximum_fee()?; Some(t)
      }
