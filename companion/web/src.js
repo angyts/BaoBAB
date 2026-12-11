@@ -1,6 +1,7 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import {quotePools,readSwapAllowance,swapCall,V3_SEPOLIA} from './uniswap.js';
 import {probeHoneypot,HONEYPOT_FIXTURE} from './honeypot.js';
 import {guardianExamples} from './guardian-fixtures.js';
 import {createPublicClient,http,formatUnits,parseUnits,maxUint256} from 'viem';
@@ -68,6 +69,7 @@ createApp({
       debug('sign.prepare', 'chain='+networks[network.value].chainId);
       txState.value='preparing'; busy.value=true;
       try {
+        if(draft.value?.swap && Date.now()>draft.value.expires)throw new Error('Swap quote expired; refresh quote');
         const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value,nonceOverride.value);
         if(epoch!==txEpoch || !connected.value) return;
         prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
@@ -128,6 +130,41 @@ createApp({
     function removeContact(item) {
       try { saveContacts(contacts.value.filter(c=>c.chainId!==item.chainId || c.address.toLowerCase()!==item.address.toLowerCase())); contactError.value=''; }
       catch(e) { contactError.value=e.message; }
+    }
+    const swapAmount=ref('1'), swapBps=ref(100), swapQuote=ref(null), swapAllowance=ref(null), swapError=ref(''), swapBusy=ref(false);
+    const USDC='0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', WETH='0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
+    let swapContext=null;
+    async function refreshSwap(){
+      if(busy.value||swapBusy.value||network.value!=='sepolia'||!address.value)return;
+      swapBusy.value=true;swapQuote.value=null;swapError.value='';swapContext=null;
+      try{
+        const context={rpc:rpc.value,address:address.value,amount:swapAmount.value,bps:Number(swapBps.value)};
+        if(!/^\d+(\.\d{1,6})?$/.test(context.amount))throw new Error('Invalid USDC amount');
+        const url=new URL(context.rpc);
+        if(url.protocol!=='https:'||url.username||url.password)throw new Error('HTTPS RPC required');
+        const client=createPublicClient({transport:http(url.href,{timeout:15000,retryCount:0})});
+        const units=parseUnits(context.amount,6);
+        const q=await quotePools(client,USDC,WETH,units,context.bps);
+        const allowance=await readSwapAllowance(client,USDC,context.address);
+        swapContext={...context,expires:Date.now()+60000};
+        swapQuote.value=q;swapAllowance.value=allowance;
+      }catch(e){swapError.value=e.shortMessage||e.message;}
+      finally{swapBusy.value=false;}
+    }
+    function stageSwap(mode){
+      try{
+        if(busy.value||!connected.value||!swapContext||!swapQuote.value||network.value!=='sepolia'||rpc.value!==swapContext.rpc||address.value!==swapContext.address||swapAmount.value!==swapContext.amount||Number(swapBps.value)!==swapContext.bps||Date.now()>swapContext.expires)throw new Error('Refresh swap quote first');
+        if(!['idle','complete','expired'].includes(txState.value))throw new Error('Resolve current transaction first');
+        const q=swapQuote.value;
+        if(mode!=='swap'){
+          asset.value=USDC;operation.value=mode;recipient.value=V3_SEPOLIA.router;amount.value=swapAmount.value;nonceOverride.value='';prepareReview();return;
+        }
+        if(swapAllowance.value<q.amountIn)throw new Error('Approve spending first, then refresh quote');
+        clearReview();nonceOverride.value='';
+        const call=swapCall(q,address.value);
+        draft.value=Object.freeze({chainId:11155111,address:address.value,amount:swapAmount.value,name:'Own wallet',swap:call,expires:swapContext.expires,speech:'Swap '+swapAmount.value+' USDC for at least '+formatUnits(q.quotes[0].minimumOut,18)+' WETH using Uniswap V3. Verify all fields on BaoBAB.'});
+        reviewStep.value=1;replayReview();
+      }catch(e){swapError.value=e.message;}
     }
     function prepareReview() {
       clearReview(); contactError.value='';
@@ -414,6 +451,7 @@ createApp({
     });
 
     return {
+      swapAmount,swapBps,swapQuote,swapAllowance,swapError,swapBusy,refreshSwap,stageSwap,formatUnits,
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
       guardianCases, guardianSelected, honeyResult, honeyBusy, honeyError, runHoneyProbe, HONEYPOT_FIXTURE,
       connected, log, command, busy, audioState, audioPrompt, audioResult,
@@ -464,6 +502,22 @@ createApp({
           <p v-if="contractResult.metadataMismatch" role="alert">Warning: reported decimals differ from saved registry.</p>
           <p style="overflow-wrap:anywhere">{{contractResult.metadata.address}}</p>
           <button v-if="!contractResult.known" @click="saveDiscovered">Save custom contract</button>
+        </div>
+      </section>
+      <section class="panel" v-if="network==='sepolia'">
+        <p class="eyebrow">UNISWAP V3 · SEPOLIA</p><h2>Swap USDC to WETH</h2>
+        <label>USDC amount <input v-model="swapAmount" inputmode="decimal" :disabled="busy||swapBusy"></label>
+        <label>Slippage (basis points) <input v-model.number="swapBps" type="number" min="0" max="500" :disabled="busy||swapBusy"></label>
+        <button @click="refreshSwap" :disabled="!address||busy||swapBusy">Refresh quote and allowance</button>
+        <p v-if="swapError" role="alert">{{swapError}}</p>
+        <div v-if="swapQuote">
+          <p>Expected: {{formatUnits(swapQuote.quotes[0].amountOut,18)}} WETH</p>
+          <p>Minimum: {{formatUnits(swapQuote.quotes[0].minimumOut,18)}} WETH</p>
+          <p>Pool fee: {{swapQuote.quotes[0].fee/10000}}% · Allowance: {{formatUnits(swapAllowance,6)}} USDC</p>
+          <button @click="stageSwap('exact')" :disabled="busy||!connected">Review exact approval</button>
+          <button @click="stageSwap('unlimited')" :disabled="busy||!connected">Review unlimited approval</button>
+          <button @click="stageSwap('swap')" :disabled="busy||!connected||swapAllowance<swapQuote.amountIn">Review swap</button>
+          <p>Continue in the transaction review below. Refresh quote after approval confirmation. Quotes expire after 60 seconds.</p>
         </div>
       </section>
       <section class="panel">
