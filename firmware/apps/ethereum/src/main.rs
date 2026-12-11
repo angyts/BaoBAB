@@ -87,6 +87,10 @@ fn main() -> ! {
     let mut elephant_x = 16i32;
     #[cfg(feature = "debug-tools")]
     let mut fruit = true;
+    #[cfg(feature = "debug-tools")]
+    let mut last_activity = timer.elapsed_ms();
+    #[cfg(feature = "debug-tools")]
+    let mut sleeping = false;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -97,6 +101,36 @@ fn main() -> ! {
                 if let Some(input) = matrix.as_ref() {
                     let now = timer.elapsed_ms();
                     let raw = input.scan_raw();
+                    if foreground == Foreground::Welcome {
+                        // Motion integration placeholder: replace false with a qualified
+                        // bounded MPU6050 activity event, never an authorization event.
+                        let motion = false;
+                        let activity = motion || raw.map_or(false, |mask| mask != 0 && mask & !0x1ff == 0);
+                        if activity { last_activity = now; }
+                        if sleeping {
+                            if activity {
+                                sleeping = false;
+                                neutral = false;
+                                chord_since = None;
+                                let _ = screen::launcher_scene(&mut display, false, elephant_x, 30, fruit, "hello again!");
+                                visible_since = timer.elapsed_ms();
+                                input.clear_foreground_input();
+                            }
+                            let _ = timer.sleep_ms(10);
+                            continue;
+                        }
+                        if now.saturating_sub(last_activity) >= 180_000 {
+                            let _ = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
+                            if let Some(service) = display.as_mut() {
+                                if let Err(error) = service.sleep_idle() { log::warn!("Welcome sleep: {:?}", error); }
+                            }
+                            sleeping = true;
+                            neutral = false;
+                            chord_since = None;
+                            input.clear_foreground_input();
+                            continue;
+                        }
+                    }
                     if raw == Some(0) { neutral = true; }
                     if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
                         let start = *chord_since.get_or_insert(now);
