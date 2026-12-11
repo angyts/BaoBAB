@@ -232,11 +232,25 @@ pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
         draw_text(&mut frame, &font, 91, 80, "Ethereum", TextStyle::Friendly, 1);
         draw_text(&mut frame, &font, 8, 105, "SELECT: open", TextStyle::Monospace, 1);
     } else {
-        // Temporary tree silhouette; replace with owner-supplied bitmap.
-        frame.fill_rect(177, 39, 14, 59, Color::Black);
-        frame.fill_rect(158, 30, 52, 16, Color::Black);
-        frame.fill_rect(166, 23, 36, 8, Color::Black);
+        draw_sprite(&mut frame, 145, 7, sprites::TREE);
+        draw_sprite(&mut frame, 16, 30, sprites::ELEPHANT);
+        draw_sprite(&mut frame, 115, 77, sprites::FRUIT);
         draw_text(&mut frame, &font, 8, 105, "Hold UL + UR: apps", TextStyle::Monospace, 1);
     }
     service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
+}
+
+#[path = "sprites.rs"]
+mod sprites;
+
+// Packed MSB-first artwork; white pixels are transparent.
+fn draw_sprite(frame: &mut Framebuffer, x: i32, y: i32, sprite: (usize, usize, &[u8])) {
+    let (width, height, bytes) = sprite;
+    for row in 0..height {
+        for col in 0..width {
+            if bytes[row * (width / 8) + col / 8] & (0x80 >> (col % 8)) != 0 {
+                frame.fill_rect(x + col as i32, y + row as i32, 1, 1, Color::Black);
+            }
+        }
+    }
 }
