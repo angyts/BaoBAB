@@ -83,6 +83,10 @@ fn main() -> ! {
     let mut receiving = false;
     #[cfg(feature = "debug-tools")]
     let mut wallet_submenu = None::<(bool, usize)>;
+    #[cfg(feature = "debug-tools")]
+    let mut elephant_x = 16i32;
+    #[cfg(feature = "debug-tools")]
+    let mut fruit = true;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -108,7 +112,32 @@ fn main() -> ! {
                     } else { chord_since = None; }
                     if let Some(button) = input.foreground_button(visible_since) {
                         use button_matrix::Button;
-                        if neutral && foreground == Foreground::Apps && button == Button::Select {
+                        if neutral && foreground == Foreground::Welcome {
+                            let mut x = elephant_x;
+                            let mut y = 30;
+                            let mut next_fruit = fruit;
+                            let caption = match button {
+                                Button::Left => { x = (x - 12).max(0); "stomp left!" }
+                                Button::Right => { x = (x + 12).min(145); "stomp right!" }
+                                Button::Up => { y = 20; "hello sky!" }
+                                Button::Down => { y = 32; "little sit" }
+                                Button::Select => { next_fruit = !fruit; if fruit { "yum!" } else { "fruit grew back!" } }
+                                Button::UpperLeft => { y = 25; "flap flap!" }
+                                Button::UpperRight => { y = 26; "toot!" }
+                                _ => {
+                                    // Remaining two physical contacts have distinct
+                                    // feedback without storing additional poses.
+                                    if button as u16 == 0x80 { x = (x - 4).max(0); "wiggle!" }
+                                    else { y = 16; "hop!" }
+                                }
+                            };
+                            if screen::launcher_scene(&mut display, false, x, y, next_fruit, caption) {
+                                elephant_x = x;
+                                fruit = next_fruit;
+                            }
+                            visible_since = timer.elapsed_ms();
+                            input.clear_foreground_input();
+                        } else if neutral && foreground == Foreground::Apps && button == Button::Select {
                             selected = 0;
                             if screen::ethereum_menu(&mut display, selected) {
                                 foreground.open_wallet();
