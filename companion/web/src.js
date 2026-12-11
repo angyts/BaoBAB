@@ -1,6 +1,7 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import {guardianExamples} from './guardian-fixtures.js';
 import {createPublicClient,http,formatUnits} from 'viem';
 import {createRegistry} from './contract-registry.js';
 import {loadContracts,saveContract,removeContract} from './contract-storage.js';
@@ -11,6 +12,8 @@ import { networks, parseAddress, getBalance } from './ethereum.js';
 
 createApp({
   setup() {
+    const guardianCases=guardianExamples();
+    const guardianSelected=ref(0);
     const debugEnabled = import.meta.env.DEV;
     const debugLog = ref('');
     function debug(event, detail='') {
@@ -392,6 +395,7 @@ createApp({
 
     return {
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
+      guardianCases, guardianSelected,
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
@@ -470,6 +474,22 @@ createApp({
             <button v-if="['retry','uncertain'].includes(txState)" @click="broadcast">Retry broadcast / check status</button>
             <p v-if="txNonce!==null">Transaction nonce: <strong>{{txNonce}}</strong></p><p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
           </div>
+        </div>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">TRANSACTION GUARDIAN · EDUCATIONAL FIXTURES</p>
+        <h2>Clear signing versus blind signing</h2>
+        <p class="muted">Read-only examples. No deployment, signing, simulation or broadcast. Host interpretation is not hardware verification.</p>
+        <label>Scenario <select v-model.number="guardianSelected"><option v-for="(item,i) in guardianCases" :key="i" :value="i">{{item.title}}</option></select></label>
+        <div v-if="guardianCases[guardianSelected]" style="overflow-wrap:anywhere">
+          <h3>{{guardianCases[guardianSelected].report.kind}}</h3>
+          <p>Contract: {{guardianCases[guardianSelected].report.target}}</p>
+          <p>Chain ID: {{guardianCases[guardianSelected].report.chainId}}</p>
+          <p>Registry identity: {{guardianCases[guardianSelected].report.token || 'Not established'}}</p>
+          <p v-if="guardianCases[guardianSelected].report.recipient">Recipient / spender: {{guardianCases[guardianSelected].report.recipient}}</p>
+          <p v-if="guardianCases[guardianSelected].report.amount !== undefined">Raw amount: {{String(guardianCases[guardianSelected].report.amount)}}</p>
+          <ul><li v-for="warning in guardianCases[guardianSelected].report.warnings" :key="warning">{{warning}}</li></ul>
+          <p class="muted">Contract behaviour has not been verified.</p>
         </div>
       </section>
       <section v-if="audioState!=='idle'" class="panel audio">
