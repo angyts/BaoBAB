@@ -123,7 +123,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut haptic_job = None::<std::thread::JoinHandle<bool>>;
     #[cfg(feature = "debug-tools")]
-    let mut haptic_enabled = matches!(option_env!("BAOBAB_EXPERIMENTAL_HAPTIC"), Some("1"));
+    let mut haptic_enabled = true;
 
     loop {
         // Poll IPC in the interactive build so the same owner can service
