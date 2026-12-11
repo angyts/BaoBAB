@@ -63,6 +63,20 @@ fn main() -> ! {
     let mut tx_len=0usize;
     #[cfg(feature = "debug-tools")]
     let mut tx_offset = 0usize;
+    #[cfg(feature = "debug-tools")]
+    let mut foreground = Foreground::Welcome;
+    #[cfg(feature = "debug-tools")]
+    let mut visible_since = {
+        matrix = Some(wallet_ui::RecoveryInput::new());
+        display_attempted = true;
+        display = screen::init();
+        let _ = screen::launcher_page(&mut display, false);
+        timer.elapsed_ms()
+    };
+    #[cfg(feature = "debug-tools")]
+    let mut neutral = false;
+    #[cfg(feature = "debug-tools")]
+    let mut chord_since = None::<u64>;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -70,7 +84,41 @@ fn main() -> ! {
         let msg = match xous::try_receive_message(sid).expect("Ethereum IPC receive") {
             Some(msg) => msg,
             None => {
-                // Foreground input dispatch will be attached here in the next batch.
+                if let Some(input) = matrix.as_ref() {
+                    let now = timer.elapsed_ms();
+                    let raw = input.scan_raw();
+                    if raw == Some(0) { neutral = true; }
+                    if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
+                        let start = *chord_since.get_or_insert(now);
+                        if now.saturating_sub(start) >= 1000 {
+                            neutral = false;
+                            chord_since = None;
+                            input.clear_foreground_input();
+                            if screen::launcher_page(&mut display, true) {
+                                foreground.open_apps();
+                            }
+                            visible_since = timer.elapsed_ms();
+                        }
+                    } else { chord_since = None; }
+                    if let Some(button) = input.foreground_button(visible_since) {
+                        use button_matrix::Button;
+                        if neutral && foreground == Foreground::Apps && button == Button::Select {
+                            if screen::recovery_page(&mut display, &["Ethereum", "SEPOLIA TESTNET", "Companion ready", "UL: exit"]) {
+                                foreground.open_wallet();
+                            }
+                            neutral = false;
+                            visible_since = timer.elapsed_ms();
+                            input.clear_foreground_input();
+                        } else if foreground == Foreground::Wallet && button == Button::UpperLeft {
+                            foreground.exit_wallet();
+                            tx_wire.fill(0); tx_len = 0; tx_offset = 0;
+                            let _ = screen::launcher_page(&mut display, true);
+                            neutral = false;
+                            visible_since = timer.elapsed_ms();
+                            input.clear_foreground_input();
+                        }
+                    }
+                }
                 let _ = timer.sleep_ms(10);
                 continue;
             }
@@ -244,6 +292,11 @@ fn main() -> ! {
             // Sequential 12-byte chunks; begin resets any incomplete request.
             #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
+                if !foreground.signing_allowed() {
+                    tx_wire.fill(0); tx_len = 0; tx_offset = 0;
+                    let _ = xous::return_scalar(msg.sender, 73);
+                    continue;
+                }
                 let reply = match scalar.id {
                     18 if matches!(scalar.arg1,0|transaction::TOKEN_WIRE_LEN|transaction::APPROVAL_WIRE_LEN|transaction::SWAP_WIRE_LEN) && [scalar.arg2,scalar.arg3,scalar.arg4]==[0;3] => {
                         tx_wire.fill(0); tx_offset=0; tx_len=if scalar.arg1==0 {transaction::WIRE_LEN}else{scalar.arg1}; 72
@@ -288,6 +341,11 @@ fn main() -> ! {
                     },
                     _ => { tx_offset=0; tx_len=0; tx_wire.fill(0); 73 }
                 };
+                if scalar.id == 20 {
+                    if let Some(input) = matrix.as_ref() { input.clear_foreground_input(); }
+                    neutral = false;
+                    visible_since = timer.elapsed_ms();
+                }
                 let _=xous::return_scalar(msg.sender,reply);
                 continue;
             }
