@@ -196,11 +196,12 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
      if draw_text(&mut frame,&font,8,105,footer,TextStyle::Monospace,1)!=footer.chars().count() as u16 {return false;}
      service.present_interactive(&frame,&mut [0u8;FRAME_BYTES]).is_ok()
  }
- pub fn signing_hold(owner:&mut Option<Screen>,step:u32)->bool {
+ pub fn signing_hold(owner:&mut Option<Screen>,step:u32,stage:u8,total:u8)->bool {
      let Some(service)=owner.as_mut() else {return false;};
      let mut frame=Framebuffer::default();
      let font=BlitstrGlyphs;
-     draw_text(&mut frame,&font,8,4,"Authorize transaction",TextStyle::Monospace,1);
+     let heading=if total==2 {if stage==1 {"Unlimited approval 1/2"}else{"Unlimited approval 2/2"}}else{"Authorize transaction"};
+     draw_text(&mut frame,&font,8,4,heading,TextStyle::Monospace,1);
      draw_text(&mut frame,&font,8,25,"Hold UL + UR",TextStyle::Monospace,1);
      frame.fill_rect(8,49,234,20,Color::Black);
      frame.fill_rect(9,50,232,18,Color::White);
