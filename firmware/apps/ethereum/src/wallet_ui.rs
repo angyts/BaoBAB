@@ -519,10 +519,10 @@ mod keyboard_tests {
 
  /// Separate signing policy; never consume queued navigation events for authorization.
  pub fn authorize_signing(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
-     display: &mut Option<screen::Screen>) -> bool {
+     display: &mut Option<screen::Screen>, stage:u8,total:u8) -> bool {
      use crate::reset_feedback::{signing_haptic, SigningStage};
      let result=(|| -> Option<bool> {
-         if !screen::signing_hold(display,0) { return None; }
+         if !screen::signing_hold(display,0,stage,total) { return None; }
          let visible=timer.elapsed_ms();
          input.clear();
          let mut armed=false;
@@ -554,7 +554,7 @@ mod keyboard_tests {
                  armed=false; holding=false;
              }
              let progress=if holding && raw==chord {sample.saturating_sub(since).min(1000)/250} else {0};
-             if progress!=shown { if !screen::signing_hold(display,progress as u32) {return None;} shown=progress; }
+             if progress!=shown { if !screen::signing_hold(display,progress as u32,stage,total) {return None;} shown=progress; }
              timer.sleep_ms(10).ok()?;
          }
          None
@@ -615,7 +615,7 @@ mod keyboard_tests {
                  Some((Button::Select,began,false)) if began>visible => return false,
                  Some((button,began,false)) if began>=visible => match button {
                      Button::Right|Button::UpperRight => {
-                         if page==last_page {return authorize_signing(input,timer,display);}
+                         if page==last_page {return authorize_repeated(input,timer,display,false);}
                          page+=1;break;
                      },
                      Button::Left|Button::UpperLeft => {
@@ -629,3 +629,13 @@ mod keyboard_tests {
          }
      }
  }
+
+// Each stage requires a fresh neutral sample after its screen is visible.
+// A continuous hold cannot authorize the second stage.
+pub fn authorize_repeated(input:&RecoveryInput,timer:&ticktimer::Ticktimer,display:&mut Option<screen::Screen>,unlimited:bool)->bool {
+    let total=if unlimited {2}else{1};
+    for stage in 1..=total {
+        if !authorize_signing(input,timer,display,stage,total){return false;}
+    }
+    true
+}
