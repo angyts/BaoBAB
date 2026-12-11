@@ -1,5 +1,14 @@
 # Roadmap — Baochip hackathon 2026
 
+## Device interaction specification — owner direction, 12 December
+
+Welcome is an interactive hand-drawn elephant/tree playground and informal nine-button test. Proposed actions: up trunk, down sit, left/right walk, SELECT fruit, UL ears, UR trumpet, LL tail, LR jump. Preserve original PSD aesthetic. UL+UR continuous one-second hold opens apps only from Welcome; suppress individual actions for recognized chord and require neutral release before next screen accepts input. No signing gesture carryover.
+
+After 180 seconds without meaningful motion or button input, draw sleeping mascot once, stop animation and use supported display sleep. Wake on pickup or button; use qualified MPU6050 path, hysteresis and bounded polling/interrupt if supported. If unavailable, implement explicit motion-event placeholder and button fallback; do not claim motion qualification. Motion never activates wallet or approves signing. Preserve display refresh policy and existing BIO scanner.
+
+Apps screen initially contains only Ethereum, with hand-drawn monochrome logo. Physical SELECT enters. Ethereum menu: Wallet (create/restore if absent; information/wipe if present), Receive, Connect (companion signing-ready), Settings, Exit. Disable unavailable operations; reuse existing typed wallet functions and secure wipe workflow. UL/left back, UR/right forward, up/down selection, SELECT open; existing transaction review gestures unchanged. Reject host signing outside explicitly activated wallet; no stale input or pending request across exit. No animation during trusted review. Use fixed-size assets and event-driven updates. Owner may implement clearly documented placeholders for unqualified motion/art integration.
+
+
 ## Active integration roadmap — 12 December 2026 SGT
 
 Owner clarification: legacy welcome-device and system-device executables are obsolete for the current product. Retain their drivers, portable implementations, tests and historical evidence until migrated. Do not revive their three-process image. The working console + Ethereum image is the integration baseline.
