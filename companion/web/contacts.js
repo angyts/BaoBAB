@@ -8,12 +8,16 @@ export function contact(chainId,name,address) {
 export function findContact(list,chainId,address) {
   return list.find(c=>c.chainId===chainId && c.address.toLowerCase()===address.toLowerCase());
 }
-export function review(list,chainId,address,amount) {
+export function review(list,chainId,address,amount,token=null) {
   const recipient=contact(chainId,'Recipient',address);
-  if (!/^(?:0|[1-9]\d{0,59})(?:\.\d{1,18})?$/.test(amount) || !/[1-9]/.test(amount)) throw new Error('Enter a positive ETH amount with up to 18 decimals');
+  const decimals=token?.decimals??18;
+  if(token && (token.chainId!==chainId || token.kind!=='erc20' || !Number.isInteger(decimals)||decimals<0||decimals>255))throw new Error('Invalid token');
+  if (!/^(?:0|[1-9]\d{0,59})(?:\.\d{1,255})?$/.test(amount) || !/[1-9]/.test(amount)||(amount.split('.')[1]||'').length>decimals) throw new Error('Enter a positive amount with valid decimal precision');
+  const unit=token?(token.source==='issuer'||token.source==='curated'?token.symbol:'units of user-saved token '+token.symbol):'ETH';
+  const warning=token?' Token contract '+token.address+'. Identity source: '+token.source+'. Verify contract and amount on device.':'';
   const known=findContact(list,chainId,recipient.address);
   const network=chainId===1?'Ethereum Mainnet':'Sepolia testnet';
-  return Object.freeze({chainId,address:recipient.address,amount,name:known?.name??null, speech:known ? `You are preparing to send ${amount} ETH to ${known.name} on ${network}. Verify the address on your device.` : `You are preparing to send ${amount} ETH to someone not in your contact list on ${network}. Are you sure?`});
+  return Object.freeze({chainId,address:recipient.address,amount,token:token?Object.freeze({...token}):null,name:known?.name??null, speech:known ? `You are preparing to send ${amount} ${unit} to ${known.name} on ${network}. Verify the address on your device.${warning}` : `You are preparing to send ${amount} ${unit} to someone not in your contact list on ${network}. Are you sure?${warning}`});
 }
 export function speakReview(draft) {
   const synth=globalThis.speechSynthesis;
