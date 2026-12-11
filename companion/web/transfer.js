@@ -32,11 +32,15 @@ export async function prepareTransfer(network, endpoint, sender, draft, nonceOve
   const tx=Object.freeze({chainId:network.chainId,nonce,gas,to,value,...(token?{data}:{}),maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
   if ((!token&&value<=0n) || gas<21000n || tx.maxPriorityFeePerGas>tx.maxFeePerGas || tx.maxFeePerGas<=0n) throw new Error('Invalid transfer');
   if (await client.getBalance({address:from}) < value+gas*tx.maxFeePerGas) throw new Error('Insufficient balance including maximum fee');
-  return {client,from,tx,wire:token?null:encodeWire(tx)};
+  return {client,from,tx,wire:encodeWire(tx)};
 }
 export function encodeWire(tx) {
   const n=(v,size)=>{const b=BigInt(v);if(b<0n || b>=1n<<BigInt(size*8)) throw new Error('Field exceeds device limits');return b.toString(16).padStart(size*2,'0');};
-  return n(tx.chainId,8)+n(tx.nonce,8)+n(tx.maxPriorityFeePerGas,16)+n(tx.maxFeePerGas,16)+n(tx.gas,8)+getAddress(tx.to).slice(2)+n(tx.value,16);
+  const base=n(tx.chainId,8)+n(tx.nonce,8)+n(tx.maxPriorityFeePerGas,16)+n(tx.maxFeePerGas,16)+n(tx.gas,8)+getAddress(tx.to).slice(2)+n(tx.value,16);
+  const data=tx.data??'0x';
+  if(data==='0x')return base;
+  if(tx.value!==0n||!/^0xa9059cbb0{24}[0-9a-f]{40}0{32}[0-9a-f]{32}$/i.test(data))throw new Error('Unsupported token calldata');
+  return base+data.slice(34,74)+data.slice(106,138);
 }
 export async function verifySigned(prepared,raw) {
   if (!/^0x02[0-9a-fA-F]+$/.test(raw) || raw.length>514 || raw.length%2) throw new Error('Invalid signed envelope');
