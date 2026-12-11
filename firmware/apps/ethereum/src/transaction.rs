@@ -184,6 +184,39 @@ mod tests {
         wire[112..128].fill(0);
         assert!(Transfer::decode_wire(&wire).is_none());
     }
+    #[test] fn approval_full_width_and_revocation() {
+        let mut t=fixture();
+        t.value=0;
+        t.approval=Some(Approval{spender:[0x22;20],amount:[255;32]});
+        assert!(t.approval.as_ref().unwrap().unlimited());
+        let mut expected=vec![0xb8,68,0x09,0x5e,0xa7,0xb3];
+        expected.extend_from_slice(&[0;12]);
+        expected.extend_from_slice(&[0x22;20]);
+        expected.extend_from_slice(&[255;32]);
+        expected.push(0xc0);
+        assert!(t.fields().unwrap().ends_with(&expected));
+        t.approval.as_mut().unwrap().amount=[0;32];
+        assert!(!t.approval.as_ref().unwrap().unlimited());
+        assert!(t.unsigned().is_some());
+        t.value=1;
+        assert!(t.unsigned().is_none());
+    }
+    #[test] fn swap_canonical_fields_and_router_policy() {
+        let mut t=fixture();
+        t.value=0;t.to=SEPOLIA_ROUTER;t.gas_limit=150000;
+        t.swap=Some(Swap{token_in:[0x11;20],token_out:[0x22;20],recipient:[0x33;20],fee:100,amount_in:1000000,minimum_out:1980});
+        let mut expected=vec![0xb8,228,0x04,0xe4,0x5a,0xaf];
+        for a in [[0x11;20],[0x22;20]] {expected.extend_from_slice(&[0;12]);expected.extend_from_slice(&a);}
+        expected.extend_from_slice(&[0;28]);expected.extend_from_slice(&100u32.to_be_bytes());
+        expected.extend_from_slice(&[0;12]);expected.extend_from_slice(&[0x33;20]);
+        for n in [1000000u128,1980] {expected.extend_from_slice(&[0;16]);expected.extend_from_slice(&n.to_be_bytes());}
+        expected.extend_from_slice(&[0;32]);expected.push(0xc0);
+        assert!(t.fields().unwrap().ends_with(&expected));
+        assert!(t.sign(&[0;32]).is_some());
+        t.to=[0x44;20];assert!(t.unsigned().is_none());
+        t.to=SEPOLIA_ROUTER;t.swap.as_mut().unwrap().minimum_out=0;
+        assert!(t.unsigned().is_none());
+    }
     #[test] fn rejects_overflow_and_invalid_fees() {
         let mut t=fixture(); t.max_fee=u128::MAX; assert!(t.unsigned().is_none());
         t.max_fee=1;t.priority_fee=2;assert!(t.unsigned().is_none());
