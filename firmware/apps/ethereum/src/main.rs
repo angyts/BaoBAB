@@ -249,6 +249,7 @@ fn main() -> ! {
                             chord_since = None;
                             input.clear_foreground_input();
                             if screen::launcher_page(&mut display, true) {
+                                audio_probe(&timer);
                                 foreground.open_apps();
                                 if haptic_enabled && haptic_job.is_none() {
                                     haptic_job = Some(std::thread::spawn(|| {
@@ -1056,4 +1057,29 @@ fn wire_crc32(bytes: &[u8]) -> u32 {
 fn wire_crc32_standard_vector() {
     assert_eq!(wire_crc32(b"123456789"), 0xcbf43926);
     assert_ne!(wire_crc32(b"123456788"), 0xcbf43926);
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn audio_probe(timer: &ticktimer::Ticktimer) {
+    use bao1x_api::{IoSetup, IoxHal, IoxPort, IoxDir, IoxFunction, IoxEnable, IoxDriveStrength, IoxValue};
+    let io = IoxHal::new();
+    log::info!("[AUDIO] explicit launcher test PB13 GPIO; UART2 RX repurposed");
+    io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
+    io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+    io.setup_pin(IoxPort::PB,13,Some(IoxDir::Output),Some(IoxFunction::Gpio),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
+    let start=timer.elapsed_ms();
+    let mut edges=0u32;
+    // Millisecond HAL smoke test, nominal 500 Hz, not precision PWM.
+    for _ in 0..125 {
+        if timer.elapsed_ms().saturating_sub(start)>=500 { break; }
+        io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::High);
+        edges+=1;
+        if timer.sleep_ms(1).is_err(){break;}
+        io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+        edges+=1;
+        if timer.sleep_ms(1).is_err(){break;}
+    }
+    io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+    io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
+    log::info!("[AUDIO] edges={} elapsed_ms={} cleanup=input; audible result requires owner",edges,timer.elapsed_ms().saturating_sub(start));
 }
