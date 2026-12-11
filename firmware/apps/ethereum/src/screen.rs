@@ -217,6 +217,10 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
 // Compact public launcher renderer. Placeholder line-art assets are deliberately
 // separate from wallet review; no additional font or graphics dependency.
 pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
+    launcher_scene(owner, apps, 16, 30, true, "Hold UL + UR: apps")
+}
+
+pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, elephant_y: i32, fruit: bool, caption: &str) -> bool {
     let Some(service) = owner.as_mut() else { return false; };
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
@@ -233,9 +237,9 @@ pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
         draw_text(&mut frame, &font, 8, 105, "SELECT: open", TextStyle::Monospace, 1);
     } else {
         draw_sprite(&mut frame, 145, 7, sprites::TREE);
-        draw_sprite(&mut frame, 16, 30, sprites::ELEPHANT);
-        draw_sprite(&mut frame, 115, 77, sprites::FRUIT);
-        draw_text(&mut frame, &font, 8, 105, "Hold UL + UR: apps", TextStyle::Monospace, 1);
+        draw_sprite(&mut frame, elephant_x, elephant_y, sprites::ELEPHANT);
+        if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
+        draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     }
     service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
 }
