@@ -120,6 +120,11 @@ fn main() -> ! {
     let mut previous_raw = None;
     #[cfg(feature = "debug-tools")]
     let mut haptic_probed = false;
+    #[cfg(feature = "debug-tools")]
+    let mut haptic_job = None::<std::thread::JoinHandle<bool>>;
+    #[cfg(feature = "debug-tools")]
+    let mut haptic_enabled = option_env!("BAOBAB_EXPERIMENTAL_HAPTIC") == Some("1");
+
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -140,9 +145,21 @@ fn main() -> ! {
                             Err(e) => log::warn!("[HAPTIC] configuration unavailable: {:?}",e),
                         }
                     }
+                    if haptic_job.as_ref().map_or(false, |job| job.is_finished()) {
+                        if haptic_job.take().unwrap().join().unwrap_or(false) == false {
+                            haptic_enabled = false;
+                            log::warn!("[HAPTIC] playback failed; disabled until reboot");
+                        }
+                    }
                     let pending = reset_feedback::take_pending();
-                    if pending != 0 {
-                        log::debug!("[HAPTIC] feedback priority={} playback disabled", pending);
+                    if pending != 0 && haptic_enabled && !sleeping && motion_job.is_none()
+                        && haptic_job.is_none() && raw == Some(0) {
+                        haptic_job = Some(std::thread::spawn(move || {
+                            let mut trace = String::new();
+                            let result = haptic_driver::Haptic::new().pulse(16, 50, &mut trace);
+                            log::info!("[HAPTIC] experimental pulse result={:?}", result);
+                            result.is_ok()
+                        }));
                     }
 
                     if visible_since > last_activity { last_activity = visible_since; }
@@ -165,7 +182,7 @@ fn main() -> ! {
                             if motion { log::info!("[MOTION] pickup candidate"); }
                         }
                         if now.saturating_sub(last_activity) >= idle_seconds * 1000 / 3 && now >= next_motion
-                            && !motion_failed && motion_job.is_none() && raw == Some(0) {
+                            && !motion_failed && motion_job.is_none() && haptic_job.is_none() && raw == Some(0) {
                             if !motion_reported { log::info!("[MOTION] monitoring started idle_ms={}", now.saturating_sub(last_activity)); motion_reported = true; }
                             next_motion = now.saturating_add(if sleeping { 1000 } else { 500 });
                             log::debug!("[MOTION] sample requested");
@@ -191,7 +208,7 @@ fn main() -> ! {
                             let _ = timer.sleep_ms(10);
                             continue;
                         }
-                        if now.saturating_sub(last_activity) >= idle_seconds * 1000 {
+                        if now.saturating_sub(last_activity) >= idle_seconds * 1000 && haptic_job.is_none() {
                             log::info!("[IDLE] sleep threshold reached");
                             let rendered = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
                             log::info!("[IDLE] sleep scene rendered={}", rendered);
@@ -234,7 +251,7 @@ fn main() -> ! {
                         pickup = PickupDetector::new();
                         motion_reported = false;
                         use button_matrix::Button;
-                        if motion_job.is_some() && foreground == Foreground::Wallet && button == Button::Select {
+                        if (motion_job.is_some() || haptic_job.is_some()) && foreground == Foreground::Wallet && button == Button::Select {
                             input.clear_foreground_input();
                             continue;
                         }
@@ -388,7 +405,7 @@ fn main() -> ! {
         if let xous::Message::BlockingScalar(scalar) = &msg.body {
             #[cfg(feature = "debug-tools")]
             if scalar.id != 21 && scalar.id != 0 {
-                if sleeping || motion_job.is_some() {
+                if sleeping || motion_job.is_some() || haptic_job.is_some() {
                     let _ = xous::return_scalar(msg.sender, 63);
                     continue;
                 }
