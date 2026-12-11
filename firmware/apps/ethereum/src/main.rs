@@ -59,7 +59,7 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
     #[cfg(feature = "debug-tools")]
-    let mut tx_wire = [0u8; transaction::TOKEN_WIRE_LEN];
+    let mut tx_wire = [0u8; transaction::APPROVAL_WIRE_LEN];
     let mut tx_len=0usize;
     #[cfg(feature = "debug-tools")]
     let mut tx_offset = 0usize;
@@ -233,8 +233,8 @@ fn main() -> ! {
             #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
                 let reply = match scalar.id {
-                    18 if matches!(scalar.arg1,0|transaction::TOKEN_WIRE_LEN) && [scalar.arg2,scalar.arg3,scalar.arg4]==[0;3] => {
-                        tx_wire.fill(0); tx_offset=0; tx_len=if scalar.arg1==0 {transaction::WIRE_LEN}else{transaction::TOKEN_WIRE_LEN}; 72
+                    18 if matches!(scalar.arg1,0|transaction::TOKEN_WIRE_LEN|transaction::APPROVAL_WIRE_LEN) && [scalar.arg2,scalar.arg3,scalar.arg4]==[0;3] => {
+                        tx_wire.fill(0); tx_offset=0; tx_len=if scalar.arg1==0 {transaction::WIRE_LEN}else{scalar.arg1}; 72
                     },
                     19 if scalar.arg1==tx_offset && tx_offset<tx_len => {
                         let mut chunk=[0u8;12];
