@@ -254,3 +254,25 @@ fn draw_sprite(frame: &mut Framebuffer, x: i32, y: i32, sprite: (usize, usize, &
         }
     }
 }
+
+// Shared compact tile renderer. Icons are replaceable line-art placeholders.
+pub fn ethereum_menu(owner: &mut Option<Screen>, selected: usize) -> bool {
+    let Some(service) = owner.as_mut() else { return false; };
+    let mut frame = Framebuffer::default();
+    let font = BlitstrGlyphs;
+    let labels = ["Wallet", "Receive", "Connect", "Settings", "Exit"];
+    let selected = selected.min(labels.len()-1);
+    let first = selected / 3 * 3;
+    draw_text(&mut frame, &font, 8, 4, "Ethereum / Sepolia", TextStyle::Friendly, 1);
+    for (i, label) in labels[first..].iter().take(3).enumerate() {
+        let x = 5 + i as i32 * 81;
+        let border = if first+i == selected { 3 } else { 1 };
+        frame.fill_rect(x, 24, 77, 76, Color::Black);
+        frame.fill_rect(x+border, 24+border, (77-border*2) as u32, (76-border*2) as u32, Color::White);
+        let icon = ["[=]", "[::]", "<->", "(+)", "->"][first+i];
+        draw_text(&mut frame, &font, x+12, 39, icon, TextStyle::Monospace, 2);
+        draw_text(&mut frame, &font, x+5, 80, label, TextStyle::Friendly, 1);
+    }
+    draw_text(&mut frame, &font, 8, 105, "UL/UR move  SELECT open", TextStyle::Monospace, 1);
+    service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
+}
