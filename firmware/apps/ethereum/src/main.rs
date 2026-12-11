@@ -1075,6 +1075,56 @@ fn audio_probe(timer: &ticktimer::Ticktimer, input: &wallet_ui::RecoveryInput) {
     io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
     io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
     io.setup_pin(IoxPort::PB,13,Some(IoxDir::Output),Some(IoxFunction::Gpio),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
+    // Meter-friendly stages: deliberately long DC plateaus and slow edges.
+    let mut armed=false;
+    let mut cancelled=false;
+    let mut wait = |ms:u64| -> bool {
+        let start=timer.elapsed_ms();
+        while timer.elapsed_ms().saturating_sub(start)<ms {
+            match input.scan_raw() {
+                Some(0)=>armed=true,
+                Some(mask) if armed && mask==button_matrix::Button::Select as u16=>return false,
+                _=>{}
+            }
+            if timer.sleep_ms(20).is_err(){return false;}
+        }
+        true
+    };
+    for level in [IoxValue::Low,IoxValue::High,IoxValue::Low] {
+        io.set_gpio_pin_value(IoxPort::PB,13,level);
+        log::info!("[AUDIO-METER] DC {:?} for 10s; measure PB13 and A+ to GND",level);
+        if !wait(10_000){cancelled=true;break;}
+        log::info!("[AUDIO-METER] DC readback={:?}",io.get_gpio_pin_value(IoxPort::PB,13));
+    }
+    if !cancelled {
+        log::info!("[AUDIO-METER] 1Hz toggle for 10s");
+        for _ in 0..10 {
+            io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::High);
+            if !wait(500){cancelled=true;break;}
+            io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+            if !wait(500){cancelled=true;break;}
+        }
+    }
+    if !cancelled {
+        log::info!("[AUDIO-METER] nominal 50Hz square wave for 10s; measure AC at A+");
+        let start=timer.elapsed_ms();
+        let mut edges=0u32;
+        while timer.elapsed_ms().saturating_sub(start)<10_000 {
+            io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::High);
+            if timer.sleep_ms(10).is_err(){cancelled=true;break;}
+            io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+            if timer.sleep_ms(10).is_err(){cancelled=true;break;}
+            edges+=2;
+            if input.scan_raw()==Some(button_matrix::Button::Select as u16){cancelled=true;break;}
+        }
+        log::info!("[AUDIO-METER] edges={} elapsed_ms={}",edges,timer.elapsed_ms().saturating_sub(start));
+    }
+    if cancelled {
+        io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
+        io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
+        log::info!("[AUDIO-METER] cancelled; cleanup=input");
+        return;
+    }
     for level in [IoxValue::Low,IoxValue::High,IoxValue::Low] {
         io.set_gpio_pin_value(IoxPort::PB,13,level);
         let _=timer.sleep_ms(20);
