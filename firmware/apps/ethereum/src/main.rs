@@ -249,7 +249,7 @@ fn main() -> ! {
                             chord_since = None;
                             input.clear_foreground_input();
                             if screen::launcher_page(&mut display, true) {
-                                audio_probe(&timer);
+
                                 foreground.open_apps();
                                 if haptic_enabled && haptic_job.is_none() {
                                     haptic_job = Some(std::thread::spawn(|| {
@@ -304,6 +304,13 @@ fn main() -> ! {
                                 fruit = next_fruit;
                             }
                             last_activity = now;
+                            visible_since = timer.elapsed_ms();
+                            input.clear_foreground_input();
+                        } else if neutral && foreground == Foreground::Apps && button == Button::UpperRight && haptic_job.is_none() && motion_job.is_none() {
+                            let _ = screen::recovery_page(&mut display, &["Sound test PB13", "Pin readback + tones", "Listen to speaker"]);
+                            audio_probe(&timer);
+                            let _ = screen::launcher_page(&mut display, true);
+                            neutral = false;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Apps && button == Button::UpperLeft {
@@ -1067,19 +1074,32 @@ fn audio_probe(timer: &ticktimer::Ticktimer) {
     io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
     io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
     io.setup_pin(IoxPort::PB,13,Some(IoxDir::Output),Some(IoxFunction::Gpio),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
-    let start=timer.elapsed_ms();
-    let mut edges=0u32;
-    // Millisecond HAL smoke test, nominal 500 Hz, not precision PWM.
-    for _ in 0..125 {
-        if timer.elapsed_ms().saturating_sub(start)>=500 { break; }
-        io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::High);
-        edges+=1;
-        if timer.sleep_ms(1).is_err(){break;}
+    for level in [IoxValue::Low,IoxValue::High,IoxValue::Low] {
+        io.set_gpio_pin_value(IoxPort::PB,13,level);
+        let _=timer.sleep_ms(20);
+        let read=io.get_gpio_pin_value(IoxPort::PB,13);
+        log::info!("[AUDIO] static requested={:?} read={:?} match={}",level,read,level==read);
+    }
+    for delay in [1usize,2,4] {
+        let start=timer.elapsed_ms();
+        let mut edges=0u32;
+        let mut mismatches=0u32;
+        log::info!("[AUDIO] tone start half_period_requested_ms={}",delay);
+        for _ in 0..250 {
+            if timer.elapsed_ms().saturating_sub(start)>=700 {break;}
+            for level in [IoxValue::High,IoxValue::Low] {
+                io.set_gpio_pin_value(IoxPort::PB,13,level);
+                if edges<8 && io.get_gpio_pin_value(IoxPort::PB,13)!=level {mismatches+=1;}
+                edges+=1;
+                if timer.sleep_ms(delay as _).is_err(){break;}
+            }
+        }
         io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
-        edges+=1;
-        if timer.sleep_ms(1).is_err(){break;}
+        let elapsed=timer.elapsed_ms().saturating_sub(start);
+        log::info!("[AUDIO] tone end writes={} elapsed_ms={} estimated_hz={} first_edges_mismatches={}",edges,elapsed,u64::from(edges)*500/elapsed.max(1),mismatches);
+        let _=timer.sleep_ms(250);
     }
     io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
     io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
-    log::info!("[AUDIO] edges={} elapsed_ms={} cleanup=input; audible result requires owner",edges,timer.elapsed_ms().saturating_sub(start));
+    log::info!("[AUDIO] cleanup=input; audible result requires owner");
 }
