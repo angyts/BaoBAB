@@ -27,3 +27,9 @@ export async function quotePools(client,tokenIn,tokenOut,amountIn,bps=100){
  if(!quotes.length)throw new Error('No usable quote');
  return {blockNumber,tokenIn,tokenOut,amountIn,quotes,failed:results.length-quotes.length};
 }
+
+const allowanceAbi=parseAbi(['function allowance(address owner,address spender) view returns (uint256)']);
+export async function readSwapAllowance(client,token,owner){
+ if(await client.getChainId()!==V3_SEPOLIA.chainId)throw new Error('Sepolia required');
+ return client.readContract({address:getAddress(token),abi:allowanceAbi,functionName:'allowance',args:[getAddress(owner),getAddress(V3_SEPOLIA.router)]});
+}
