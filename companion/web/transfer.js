@@ -1,21 +1,38 @@
 // Browser-side EIP-1559 preparation and verification using viem.
-import { createPublicClient, http, parseEther, getAddress, parseTransaction, recoverTransactionAddress, keccak256 } from 'viem';
+import { createPublicClient, http, parseEther, parseUnits, encodeFunctionData, parseAbi, getAddress, parseTransaction, recoverTransactionAddress, keccak256 } from 'viem';
 export async function prepareTransfer(network, endpoint, sender, draft, nonceOverride='') {
   const url = new URL(endpoint);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) throw new Error('Invalid RPC URL');
   if (url.username || url.password) throw new Error('RPC credentials unsupported');
   const client = createPublicClient({ transport: http(url.href, {timeout:15000,retryCount:0}) });
   if (await client.getChainId() !== network.chainId || draft.chainId !== network.chainId) throw new Error('Chain mismatch');
-  const from=getAddress(sender), to=getAddress(draft.address), value=parseEther(draft.amount);
+  const from=getAddress(sender), recipient=getAddress(draft.address);
+  const token=draft.token;
+  let to=recipient,value=0n,data='0x';
+  if(token){
+    if(token.chainId!==network.chainId)throw new Error('Token chain mismatch');
+    to=getAddress(token.address);
+    if(!Number.isInteger(token.decimals)||token.decimals<0||token.decimals>255)throw new Error('Invalid token decimals');
+    if(!/^\d+(\.\d+)?$/.test(draft.amount)||(draft.amount.split('.')[1]||'').length>token.decimals)throw new Error('Invalid token amount precision');
+    const units=parseUnits(draft.amount,token.decimals);
+    if(units<=0n||units>=1n<<128n)throw new Error('Token amount exceeds device limits');
+    if(/^0x0{40}$/i.test(to)||/^0x0{40}$/i.test(recipient))throw new Error('Zero address');
+    const abi=parseAbi(['function transfer(address,uint256) returns (bool)','function balanceOf(address) view returns (uint256)','function decimals() view returns (uint8)']);
+    if(await client.readContract({address:to,abi,functionName:'decimals'})!==token.decimals)throw new Error('Token decimals mismatch');
+    if(await client.readContract({address:to,abi,functionName:'balanceOf',args:[from]})<units)throw new Error('Insufficient token balance');
+    data=encodeFunctionData({abi,functionName:'transfer',args:[recipient,units]});
+    const simulation=await client.simulateContract({account:from,address:to,abi,functionName:'transfer',args:[recipient,units]});
+    if(simulation.result!==true)throw new Error('Token transfer simulation did not return true');
+  }else value=parseEther(draft.amount);
   const pendingNonce=await client.getTransactionCount({address:from,blockTag:'pending'});
   if(nonceOverride!=='' && (!/^\d+$/.test(nonceOverride)||!Number.isSafeInteger(Number(nonceOverride)))) throw new Error('Invalid manual nonce');
   const nonce=nonceOverride===''?pendingNonce:Number(nonceOverride);
-  const gas=await client.estimateGas({account:from,to,value,data:'0x'});
+  const gas=await client.estimateGas({account:from,to,value,data});
   const fees=await client.estimateFeesPerGas({type:'eip1559'});
-  const tx=Object.freeze({chainId:network.chainId,nonce,gas,to,value,maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
-  if (value<=0n || gas<21000n || tx.maxPriorityFeePerGas>tx.maxFeePerGas || tx.maxFeePerGas<=0n) throw new Error('Invalid transfer');
+  const tx=Object.freeze({chainId:network.chainId,nonce,gas,to,value,...(token?{data}:{}),maxFeePerGas:fees.maxFeePerGas,maxPriorityFeePerGas:fees.maxPriorityFeePerGas});
+  if ((!token&&value<=0n) || gas<21000n || tx.maxPriorityFeePerGas>tx.maxFeePerGas || tx.maxFeePerGas<=0n) throw new Error('Invalid transfer');
   if (await client.getBalance({address:from}) < value+gas*tx.maxFeePerGas) throw new Error('Insufficient balance including maximum fee');
-  return {client,from,tx,wire:encodeWire(tx)};
+  return {client,from,tx,wire:token?null:encodeWire(tx)};
 }
 export function encodeWire(tx) {
   const n=(v,size)=>{const b=BigInt(v);if(b<0n || b>=1n<<BigInt(size*8)) throw new Error('Field exceeds device limits');return b.toString(16).padStart(size*2,'0');};
@@ -24,10 +41,10 @@ export function encodeWire(tx) {
 export async function verifySigned(prepared,raw) {
   if (!/^0x02[0-9a-fA-F]+$/.test(raw) || raw.length>514 || raw.length%2) throw new Error('Invalid signed envelope');
   const actual=parseTransaction(raw), expected=prepared.tx;
-  if(actual.type!=='eip1559' || (actual.data??'0x')!=='0x' || (actual.accessList??[]).length) throw new Error('Unexpected transaction type or payload');
+  if(actual.type!=='eip1559' || (actual.data??'0x').toLowerCase()!==(expected.data??'0x').toLowerCase() || (actual.accessList??[]).length) throw new Error('Unexpected transaction type or payload');
   // viem may omit RLP zero-valued nonce; normalize only that canonical default.
   if (BigInt(actual.nonce ?? 0) !== BigInt(expected.nonce)) throw new Error('Signed field mismatch: nonce');
-  for(const key of ['chainId','gas','value','maxFeePerGas','maxPriorityFeePerGas']) if(actual[key]!==expected[key]) throw new Error('Signed field mismatch: '+key);
+  for(const key of ['chainId','gas','value','maxFeePerGas','maxPriorityFeePerGas']) if((key==='value'?(actual[key]??0n):actual[key])!==expected[key]) throw new Error('Signed field mismatch: '+key);
   if(getAddress(actual.to)!==expected.to || getAddress(await recoverTransactionAddress({serializedTransaction:raw}))!==prepared.from) throw new Error('Recipient or signer mismatch');
   return keccak256(raw);
 }
