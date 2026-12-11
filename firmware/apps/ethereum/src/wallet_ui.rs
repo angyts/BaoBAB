@@ -211,8 +211,8 @@ impl RecoveryInput {
                 { let mut state=signing_worker.lock().unwrap(); let now=timer.elapsed_ms(); if state.1!=raw || now.saturating_sub(state.0)>100 { state.2=now; } state.0=now; state.1=raw; }
                 scans = scans.saturating_add(1);
                 if timer.elapsed_ms().saturating_sub(report) >= 5000 {
-                    log::info!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
-                    log::info!("[BIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
+                    log::debug!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
+                    log::debug!("[BIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
                     rejected=0; emitted=0;
                     scans = 0; report = timer.elapsed_ms();
                 }
@@ -601,7 +601,7 @@ mod keyboard_tests {
              let (sample,raw,since)=*input.signing_sample.lock().ok()?;
              let now=timer.elapsed_ms();
              input.clear();
-             if raw!=last_raw { log::info!("[SIGN-HOLD] raw={:#05x} expected={:#05x}",raw,chord); last_raw=raw; }
+             if raw!=last_raw { log::debug!("[SIGN-HOLD] raw={:#05x} expected={:#05x}",raw,chord); last_raw=raw; }
              if sample<=visible || now.saturating_sub(sample)>100 {
                  armed=false; holding=false;
              } else if raw==Button::Select as u16 && since>visible && sample.saturating_sub(since)>=2000 {
