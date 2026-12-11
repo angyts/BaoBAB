@@ -125,11 +125,12 @@ fn main() -> ! {
                 if let Some(input) = matrix.as_ref() {
                     let now = timer.elapsed_ms();
                     let raw = input.scan_raw();
+                    if visible_since > last_activity { last_activity = visible_since; }
                     if now.saturating_sub(idle_report) >= 1000 {
                         idle_report = now;
                         log::info!("[IDLE] welcome={} elapsed_ms={} timeout_s={} raw={:?} sleeping={} job={} failed={}", foreground == Foreground::Welcome, now.saturating_sub(last_activity), idle_seconds, raw, sleeping, motion_job.is_some(), motion_failed);
                     }
-                    if foreground == Foreground::Welcome {
+                    {
                         if raw != previous_raw {
                             log::info!("[IDLE] raw transition {:?} -> {:?}", previous_raw, raw);
                             previous_raw = raw;
@@ -178,6 +179,11 @@ fn main() -> ! {
                             if let Some(service) = display.as_mut() {
                                 match service.sleep_idle() { Ok(_) => log::info!("[IDLE] display sleep OK"), Err(error) => { log::warn!("[IDLE] display sleep failed: {:?}", error); last_activity = now; continue; } }
                             }
+                            foreground = Foreground::Welcome;
+                            wallet_submenu = None;
+                            settings_open = false;
+                            receiving = false;
+                            tx_wire.fill(0); tx_len = 0; tx_offset = 0;
                             sleeping = true;
                             log::info!("[WELCOME] idle sleep requested");
                             neutral = false;
@@ -204,7 +210,14 @@ fn main() -> ! {
                         }
                     } else { chord_since = None; }
                     if let Some(button) = input.foreground_button(visible_since) {
+                        last_activity = now;
+                        pickup = PickupDetector::new();
+                        motion_reported = false;
                         use button_matrix::Button;
+                        if motion_job.is_some() && foreground == Foreground::Wallet && button == Button::Select {
+                            input.clear_foreground_input();
+                            continue;
+                        }
                         if neutral && foreground == Foreground::Welcome {
                             animation.user_activity(now);
                             let mut next_fruit = fruit;
@@ -353,6 +366,16 @@ fn main() -> ! {
         // A blocking caller waits for a reply; nonblocking scalar callers do not.
         // Only blocking scalar requests are allowed; never reply to a nonblocking message.
         if let xous::Message::BlockingScalar(scalar) = &msg.body {
+            #[cfg(feature = "debug-tools")]
+            if scalar.id != 21 && scalar.id != 0 {
+                if sleeping || motion_job.is_some() {
+                    let _ = xous::return_scalar(msg.sender, 63);
+                    continue;
+                }
+                last_activity = timer.elapsed_ms();
+                pickup = PickupDetector::new();
+                motion_reported = false;
+            }
             #[cfg(feature = "debug-tools")]
             if matches!(scalar.id, 12..=15 | 17) && !foreground.signing_allowed() {
                 let _ = xous::return_scalar(msg.sender, 63);
