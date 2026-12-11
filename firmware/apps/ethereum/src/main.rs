@@ -151,16 +151,8 @@ fn main() -> ! {
                             log::warn!("[HAPTIC] playback failed; disabled until reboot");
                         }
                     }
-                    let pending = reset_feedback::take_pending();
-                    if pending != 0 && haptic_enabled && !sleeping && motion_job.is_none()
-                        && haptic_job.is_none() && raw == Some(0) {
-                        haptic_job = Some(std::thread::spawn(move || {
-                            let mut trace = String::new();
-                            let result = haptic_driver::Haptic::new().pulse(127, 200, &mut trace);
-                            log::info!("[HAPTIC] experimental pulse result={:?}", result);
-                            result.is_ok()
-                        }));
-                    }
+                    // First physical UAT: discard wallet feedback; only launcher entry vibrates.
+                    let _ = reset_feedback::take_pending();
 
                     if visible_since > last_activity { last_activity = visible_since; }
                     if now.saturating_sub(idle_report) >= 1000 {
@@ -238,11 +230,22 @@ fn main() -> ! {
                     }
                     if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
                         let start = *chord_since.get_or_insert(now);
-                        if now.saturating_sub(start) >= 1000 && motion_job.is_none() {
+                        if now.saturating_sub(start) >= 1000 && motion_job.is_none() && haptic_job.is_none() {
                             neutral = false;
                             chord_since = None;
                             input.clear_foreground_input();
-                            if screen::launcher_page(&mut display, true) { foreground.open_apps(); }
+                            if screen::launcher_page(&mut display, true) {
+                                foreground.open_apps();
+                                if haptic_enabled && haptic_job.is_none() {
+                                    haptic_job = Some(std::thread::spawn(|| {
+                                        let mut trace = String::new();
+                                        let result = haptic_driver::Haptic::new().pulse(127, 200, &mut trace);
+                                        log::info!("[HAPTIC] launcher entry result={:?}", result);
+                                        if result.is_err() { log::warn!("[HAPTIC] {}", trace); }
+                                        result.is_ok()
+                                    }));
+                                }
+                            }
                             visible_since = timer.elapsed_ms();
                         }
                     } else { chord_since = None; }
@@ -285,7 +288,7 @@ fn main() -> ! {
                             neutral = false;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
-                        } else if neutral && foreground == Foreground::Apps && button == Button::Select {
+                        } else if neutral && foreground == Foreground::Apps && button == Button::Select && haptic_job.is_none() {
                             selected = 0;
                             if screen::ethereum_menu(&mut display, selected) {
                                 foreground.open_wallet();
