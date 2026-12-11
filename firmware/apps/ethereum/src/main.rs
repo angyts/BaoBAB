@@ -468,3 +468,54 @@ fn monitor_buttons(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktim
     log::info!("Monitor summary samples={} nonzero={} invalid={} transitions={} longest_nonzero_ms={}", samples, nonzero, invalid, transitions, longest);
     20
 }
+
+
+// Portable foreground policy. Not connected to IPC or hardware until the
+// coordinated launcher cutover; preserve the working signer in this step.
+#[cfg(test)]
+mod foreground_tests {
+    use super::Foreground;
+    #[test]
+    fn only_explicit_wallet_entry_enables_signing() {
+        let mut state = Foreground::Welcome;
+        assert!(!state.signing_allowed());
+        assert!(!state.open_wallet());
+        assert!(state.open_apps());
+        assert!(!state.signing_allowed());
+        assert!(state.open_wallet());
+        assert!(state.signing_allowed());
+        state.exit_wallet();
+        assert!(!state.signing_allowed());
+        assert_eq!(state, Foreground::Apps);
+    }
+    #[test]
+    fn launcher_chord_cannot_switch_active_wallet() {
+        let mut state = Foreground::Welcome;
+        assert!(state.open_apps());
+        assert!(state.open_wallet());
+        assert!(!state.open_apps());
+        assert_eq!(state, Foreground::Wallet);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+enum Foreground { Welcome, Apps, Wallet }
+
+#[allow(dead_code)]
+impl Foreground {
+    fn open_apps(&mut self) -> bool {
+        if *self != Self::Welcome { return false; }
+        *self = Self::Apps;
+        true
+    }
+    fn open_wallet(&mut self) -> bool {
+        if *self != Self::Apps { return false; }
+        *self = Self::Wallet;
+        true
+    }
+    fn exit_wallet(&mut self) {
+        if *self == Self::Wallet { *self = Self::Apps; }
+    }
+    fn signing_allowed(self) -> bool { self == Self::Wallet }
+}
