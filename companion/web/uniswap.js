@@ -1,4 +1,4 @@
-import {parseAbi,getAddress} from 'viem';
+import {parseAbi,getAddress,encodeFunctionData,maxUint256} from 'viem';
 export const V3_SEPOLIA=Object.freeze({
  chainId:11155111,
  router:'0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E',
@@ -32,4 +32,19 @@ const allowanceAbi=parseAbi(['function allowance(address owner,address spender) 
 export async function readSwapAllowance(client,token,owner){
  if(await client.getChainId()!==V3_SEPOLIA.chainId)throw new Error('Sepolia required');
  return client.readContract({address:getAddress(token),abi:allowanceAbi,functionName:'allowance',args:[getAddress(owner),getAddress(V3_SEPOLIA.router)]});
+}
+
+const approvalAbi=parseAbi(['function approve(address spender,uint256 amount) returns (bool)']);
+export function swapApproval(token,amount){
+ if(typeof amount!=='bigint'||amount<=0n||amount>maxUint256)throw new Error('Invalid approval amount');
+ return Object.freeze({chainId:V3_SEPOLIA.chainId,to:getAddress(token),value:0n,data:encodeFunctionData({abi:approvalAbi,functionName:'approve',args:[getAddress(V3_SEPOLIA.router),amount]})});
+}
+const routerAbi=parseAbi(['function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)']);
+export function swapCall(quote,recipient){
+ const best=quote.quotes[0];
+ if(!best||![100,500,3000,10000].includes(best.fee)||quote.amountIn<=0n||best.minimumOut<=0n||best.minimumOut>best.amountOut)throw new Error('Invalid swap quote');
+ const tokenIn=getAddress(quote.tokenIn),tokenOut=getAddress(quote.tokenOut);
+ recipient=getAddress(recipient);
+ if(tokenIn===tokenOut||[tokenIn,tokenOut,recipient].some(a=>/^0x0{40}$/i.test(a)))throw new Error('Invalid swap addresses');
+ return Object.freeze({chainId:V3_SEPOLIA.chainId,to:getAddress(V3_SEPOLIA.router),value:0n,data:encodeFunctionData({abi:routerAbi,functionName:'exactInputSingle',args:[{tokenIn,tokenOut,fee:best.fee,recipient,amountIn:quote.amountIn,amountOutMinimum:best.minimumOut,sqrtPriceLimitX96:0n}]})});
 }
