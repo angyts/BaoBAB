@@ -184,60 +184,13 @@ fn main() -> ! {
             }
             #[cfg(feature = "debug-tools")]
             if scalar.id == 14 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let result = (|| -> Option<usize> {
-                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
-                    let expected = wallet_storage::load_wrapped(&mut store).ok()?;
-                    // Verify the existing root before offering destructive reset.
-                    drop(store.load().ok()?);
-                    let matrix = matrix.as_ref().expect("input initialized");
-                    if !wallet_ui::confirm_reset(matrix, &timer, &mut display) { return Some(65); }
-                    if let Err(e) = wallet_storage::logical_reset(&mut store, &expected) {
-                        log::warn!("[WALLET] reset failed: {:?}", e);
-                        return None;
-                    }
-                    Some(66)
-                })().unwrap_or(67);
-                let lines: &[&str] = match result {
-                    65 => &["Reset cancelled", "Wallet preserved"],
-                    66 => &["Wallet reset complete", "Storage verified blank", "Create or restore"],
-                    _ => &["Reset unsuccessful", "Check wallet status", "Do not retry blindly"],
-                };
-                let _ = screen::wallet_page(&mut display, lines);
+                let result = wipe_wallet(&names, matrix.as_ref().expect("input initialized"), &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
             #[cfg(feature = "debug-tools")]
             if scalar.id == 15 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let result = (|| -> Option<usize> {
-                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
-                    if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
-                    let matrix = matrix.as_ref().expect("input initialized");
-                    let root = wallet_ui::restore(matrix, &timer, &mut display)?;
-                    let _ = screen::recovery_page(&mut display, &["Restoring wallet", "[######----] 3/4", "Saving securely"]);
-                    let words = wallet_crypto::mnemonic(&root).ok()?;
-                    let expected = wallet_crypto::address(&words).ok()?;
-                    drop(words);
-                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
-                    store.save(&root).map_err(|e| log::warn!("[WALLET] restore save failed: {:?}", e)).ok()?;
-                    drop(root);
-                    let _ = screen::recovery_page(&mut display, &["Restoring wallet", "[########--] 4/4", "Verifying address"]);
-                    let loaded = store.load().ok()?;
-                    let words = wallet_crypto::mnemonic(&loaded).ok()?;
-                    let actual = wallet_crypto::address(&words).ok()?;
-                    drop(words); drop(loaded);
-                    if actual != expected { return None; }
-                    let address = wallet_crypto::checksum_address(&actual);
-                    let address = core::str::from_utf8(&address).ok()?;
-                    log::info!("Restored wallet verified: {}", address);
-                    if !screen::wallet_page(&mut display, &["Wallet restored", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return None; }
-                    Some(62)
-                })().unwrap_or(63);
-                if result != 62 {
-                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
-                    let _ = screen::wallet_page(&mut display, &["Restore unsuccessful", "Check wallet status", "Retry only if blank"]);
-                } else {
-                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
-                }
+                let result = restore_wallet(&names, matrix.as_ref().expect("input initialized"), &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
             }
@@ -634,6 +587,67 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
                     }
                 }
                 log::info!("[WALLET] operation={} result={} elapsed_ms={}", op, result, timer.elapsed_ms().saturating_sub(started));
+
+    result
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn wipe_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+                let result = (|| -> Option<usize> {
+                    let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
+                    let expected = wallet_storage::load_wrapped(&mut store).ok()?;
+                    // Verify the existing root before offering destructive reset.
+                    drop(store.load().ok()?);
+                    
+                    if !wallet_ui::confirm_reset(matrix, timer, display) { return Some(65); }
+                    if let Err(e) = wallet_storage::logical_reset(&mut store, &expected) {
+                        log::warn!("[WALLET] reset failed: {:?}", e);
+                        return None;
+                    }
+                    Some(66)
+                })().unwrap_or(67);
+                let lines: &[&str] = match result {
+                    65 => &["Reset cancelled", "Wallet preserved"],
+                    66 => &["Wallet reset complete", "Storage verified blank", "Create or restore"],
+                    _ => &["Reset unsuccessful", "Check wallet status", "Do not retry blindly"],
+                };
+                let _ = screen::wallet_page(display, lines);
+
+    result
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn restore_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+                let result = (|| -> Option<usize> {
+                    let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
+                    if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
+                    
+                    let root = wallet_ui::restore(matrix, timer, display)?;
+                    let _ = screen::recovery_page(display, &["Restoring wallet", "[######----] 3/4", "Saving securely"]);
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    let expected = wallet_crypto::address(&words).ok()?;
+                    drop(words);
+                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
+                    store.save(&root).map_err(|e| log::warn!("[WALLET] restore save failed: {:?}", e)).ok()?;
+                    drop(root);
+                    let _ = screen::recovery_page(display, &["Restoring wallet", "[########--] 4/4", "Verifying address"]);
+                    let loaded = store.load().ok()?;
+                    let words = wallet_crypto::mnemonic(&loaded).ok()?;
+                    let actual = wallet_crypto::address(&words).ok()?;
+                    drop(words); drop(loaded);
+                    if actual != expected { return None; }
+                    let address = wallet_crypto::checksum_address(&actual);
+                    let address = core::str::from_utf8(&address).ok()?;
+                    log::info!("Restored wallet verified: {}", address);
+                    if !screen::wallet_page(display, &["Wallet restored", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return None; }
+                    Some(62)
+                })().unwrap_or(63);
+                if result != 62 {
+                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Failure);
+                    let _ = screen::wallet_page(display, &["Restore unsuccessful", "Check wallet status", "Retry only if blank"]);
+                } else {
+                    reset_feedback::wallet_feedback(reset_feedback::WalletStage::Success);
+                }
 
     result
 }
