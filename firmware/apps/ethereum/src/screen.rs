@@ -255,24 +255,52 @@ fn draw_sprite(frame: &mut Framebuffer, x: i32, y: i32, sprite: (usize, usize, &
     }
 }
 
-// Shared compact tile renderer. Icons are replaceable line-art placeholders.
+// Dense two-by-two public menu; no extra font or bitmap dependencies.
 pub fn ethereum_menu(owner: &mut Option<Screen>, selected: usize) -> bool {
     let Some(service) = owner.as_mut() else { return false; };
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
-    let labels = ["Wallet", "Receive", "Connect", "Settings", "Exit"];
-    let selected = selected.min(labels.len()-1);
-    let first = selected / 3 * 3;
-    draw_text(&mut frame, &font, 8, 4, "Ethereum / Sepolia", TextStyle::Friendly, 1);
-    for (i, label) in labels[first..].iter().take(3).enumerate() {
-        let x = 5 + i as i32 * 81;
-        let border = if first+i == selected { 3 } else { 1 };
-        frame.fill_rect(x, 24, 77, 76, Color::Black);
-        frame.fill_rect(x+border, 24+border, (77-border*2) as u32, (76-border*2) as u32, Color::White);
-        let icon = ["[=]", "[::]", "<->", "(+)", "->"][first+i];
-        draw_text(&mut frame, &font, x+12, 39, icon, TextStyle::Monospace, 2);
-        draw_text(&mut frame, &font, x+5, 80, label, TextStyle::Friendly, 1);
+    for (i, label) in ["Wallet", "Receive", "Settings", "Exit"].iter().enumerate() {
+        let x = 3 + (i % 2) as i32 * 125;
+        let y = 3 + (i / 2) as i32 * 60;
+        let b = if i == selected { 3 } else { 1 };
+        frame.fill_rect(x,y,119,56,Color::Black);
+        frame.fill_rect(x+b,y+b,(119-2*b) as u32,(56-2*b) as u32,Color::White);
+        let ink = Color::Black;
+        let white = Color::White;
+        let ix=x+9; let iy=y+9;
+        match i {
+            0 => {
+                frame.fill_rect(ix,iy+5,40,32,ink);
+                frame.fill_rect(ix+2,iy+7,36,28,white);
+                frame.fill_rect(ix+25,iy+15,15,13,ink);
+                frame.fill_rect(ix+29,iy+19,3,3,white);
+            }
+            1 => {
+                for (dx,dy) in [(0,0),(22,0),(0,22)] {
+                    frame.fill_rect(ix+dx,iy+dy,16,16,ink);
+                    frame.fill_rect(ix+dx+3,iy+dy+3,10,10,white);
+                    frame.fill_rect(ix+dx+6,iy+dy+6,4,4,ink);
+                }
+                frame.fill_rect(ix+23,iy+23,6,15,ink);
+                frame.fill_rect(ix+32,iy+29,6,9,ink);
+            }
+            2 => {
+                frame.fill_rect(ix+10,iy,18,38,ink);
+                frame.fill_rect(ix,iy+10,38,18,ink);
+                frame.fill_rect(ix+5,iy+5,28,28,ink);
+                frame.fill_rect(ix+13,iy+13,12,12,white);
+            }
+            _ => {
+                frame.fill_rect(ix,iy,25,38,ink);
+                frame.fill_rect(ix+2,iy+2,21,34,white);
+                frame.fill_rect(ix+15,iy+17,23,4,ink);
+                for n in 0i32..9 {
+                    frame.fill_rect(ix+29+n,iy+10+n,1,(19-2*n) as u32,ink);
+                }
+            }
+        }
+        draw_text(&mut frame,&font,x+53,y+20,label,TextStyle::Friendly,1);
     }
-    draw_text(&mut frame, &font, 8, 105, "UL/UR move  SELECT open", TextStyle::Monospace, 1);
     service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
 }
