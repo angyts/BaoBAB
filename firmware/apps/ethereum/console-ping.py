@@ -102,10 +102,12 @@ previous_sign = source.replace(anchor, sign_patch + patch + anchor).encode()
 sign_patch = sign_patch.replace("hex.len() != 184", "!matches!(hex.len(),184|256)").replace("let mut wire = [0u8; 96];", "let len=hex.len()/2; let mut wire = [0u8; 132];").replace("for i in 0..92", "for i in 0..len").replace("send(18,0,0,0,0)", "send(18,if len==92 {0}else{len},0,0,0)").replace("wire.chunks_exact(12)", "wire[..((len+11)/12)*12].chunks_exact(12)")
 previous_token = source.replace(anchor, sign_patch + patch + anchor).encode()
 sign_patch = sign_patch.replace("184|256","184|256|288").replace("[0u8; 132]","[0u8; 144]")
+previous_approval = source.replace(anchor, sign_patch + patch + anchor).encode()
+sign_patch = sign_patch.replace("184|256|288","184|256|288|376").replace("[0u8; 144]","[0u8; 192]")
 patch = sign_patch + patch
 expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
