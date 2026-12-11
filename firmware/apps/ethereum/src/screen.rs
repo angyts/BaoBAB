@@ -212,3 +212,31 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
      draw_text(&mut frame,&font,8,105,"Hold SELECT: cancel",TextStyle::Monospace,1);
      service.present_interactive(&frame,&mut [0u8;FRAME_BYTES]).is_ok()
  }
+
+
+// Compact public launcher renderer. Placeholder line-art assets are deliberately
+// separate from wallet review; no additional font or graphics dependency.
+pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
+    let Some(service) = owner.as_mut() else { return false; };
+    let mut frame = Framebuffer::default();
+    let font = BlitstrGlyphs;
+    draw_text(&mut frame, &font, 8, 4, "BaoBAB", TextStyle::Friendly, 1);
+    if apps {
+        // Ethereum diamond, drawn with short horizontal runs.
+        for y in 0i32..24 {
+            let w = (y / 2 + 1) as u32;
+            frame.fill_rect(125 - w as i32, 24 + y, 2 * w, 1, Color::Black);
+            frame.fill_rect(125 - w as i32, 73 - y, 2 * w, 1, Color::Black);
+        }
+        frame.fill_rect(113, 48, 24, 2, Color::White);
+        draw_text(&mut frame, &font, 91, 80, "Ethereum", TextStyle::Friendly, 1);
+        draw_text(&mut frame, &font, 8, 105, "SELECT: open", TextStyle::Monospace, 1);
+    } else {
+        // Temporary tree silhouette; replace with owner-supplied bitmap.
+        frame.fill_rect(177, 39, 14, 59, Color::Black);
+        frame.fill_rect(158, 30, 52, 16, Color::Black);
+        frame.fill_rect(166, 23, 36, 8, Color::Black);
+        draw_text(&mut frame, &font, 8, 105, "Hold UL + UR: apps", TextStyle::Monospace, 1);
+    }
+    service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
+}
