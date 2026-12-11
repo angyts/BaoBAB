@@ -2,7 +2,7 @@ import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
 import {guardianExamples} from './guardian-fixtures.js';
-import {createPublicClient,http,formatUnits} from 'viem';
+import {createPublicClient,http,formatUnits,parseUnits,maxUint256} from 'viem';
 import {createRegistry} from './contract-registry.js';
 import {loadContracts,saveContract,removeContract} from './contract-storage.js';
 import {discoverToken} from './token-discovery.js';
@@ -33,6 +33,7 @@ createApp({
     const recipient = ref('');
     const amount = ref('');
     const asset=ref('');
+    const operation=ref('transfer');
     const draft = ref(null);
     const reviewStep = ref(0);
     const contactError = ref('');
@@ -122,7 +123,15 @@ createApp({
       try {
         const token=asset.value?createRegistry({user:customContracts.value}).lookup(networks[network.value].chainId,asset.value):null;
         if(asset.value&&!token)throw new Error('Selected token unavailable');
-        draft.value=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),amount.value.trim(),token);
+        if(operation.value==='transfer'){
+          draft.value=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),amount.value.trim(),token);
+        }else{
+          if(!token)throw new Error('Select an ERC20 token');
+          const unlimited=operation.value==='unlimited', revoke=operation.value==='revoke';
+          const base=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),unlimited||revoke?'1':amount.value.trim(),token);
+          const units=unlimited?maxUint256:revoke?0n:parseUnits(base.amount,token.decimals);
+          draft.value=Object.freeze({...base,approval:Object.freeze({amount:units}),speech:unlimited?'Warning. Unlimited spending permission for token '+token.symbol+'. Current and future balances may be spent by '+base.address+'. Two physical confirmations required.':revoke?'Revoke spending permission for '+token.symbol+' from '+base.address:'Allow '+base.address+' to spend up to '+base.amount+' '+token.symbol+'. This is not a transfer.'});
+        }
         reviewStep.value=1; replayReview();
       } catch(e) { contactError.value=e.message; }
     }
@@ -171,7 +180,7 @@ createApp({
     function deleteContract(item){try{if(asset.value.toLowerCase()===item.address.toLowerCase()){asset.value='';clearReview();}customContracts.value=removeContract(item.chainId,item.address);invalidateContract();}catch(e){contractError.value=e.message;}}
     let requestEpoch = 0;
     function invalidateBalance() { invalidateContract(); requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
-    function changeNetwork() { asset.value=''; clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    function changeNetwork() { operation.value='transfer'; asset.value=''; clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
     function resetRpc() { clearReview(); rpc.value = networks[network.value].rpc; invalidateBalance(); }
     async function refreshBalance() {
       invalidateBalance();
@@ -399,7 +408,7 @@ createApp({
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
-      contacts, contactName, contactAddress, recipient, amount, asset, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
+      contacts, contactName, contactAddress, recipient, amount, asset, operation, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
@@ -455,9 +464,10 @@ createApp({
           <div class="actions"><button class="secondary" @click="recipient=item.address;clearReview()">Use recipient</button><button class="secondary" @click="removeContact(item)">Remove</button></div>
         </div>
         <h2>Prepare transfer (experimental)</h2>
-        <label>Recipient <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
-        <label>Asset <select v-model="asset" @change="clearReview" :disabled="busy"><option value="">ETH</option><option v-for="item in registryEntries().filter(c=>c.kind==='erc20')" :key="item.address" :value="item.address">{{item.symbol}} · {{item.source}} · {{item.address}}</option></select></label>
-        <label>Amount <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
+        <label>{{operation==='transfer'?'Recipient':'Spender'}} <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
+        <label>Asset <select v-model="asset" @change="operation='transfer';clearReview()" :disabled="busy"><option value="">ETH</option><option v-for="item in registryEntries().filter(c=>c.kind==='erc20')" :key="item.address" :value="item.address">{{item.symbol}} · {{item.source}} · {{item.address}}</option></select></label>
+        <label>Operation <select v-model="operation" @change="clearReview" :disabled="busy"><option value="transfer">Transfer</option><option v-if="asset" value="exact">Approve exact amount</option><option v-if="asset" value="unlimited">Approve unlimited</option><option v-if="asset" value="revoke">Revoke allowance</option></select></label><p v-if="operation==='unlimited'" role="alert">Unlimited approval can expose current and future token balances. Two separate hardware holds required.</p>
+        <label v-if="operation!=='unlimited' && operation!=='revoke'">Amount <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
         <label>Nonce (optional override)<input v-model="nonceOverride" @input="clearReview" inputmode="numeric" placeholder="Automatic (pending nonce)"></label><p class="muted small">Manual nonce may replace a pending transaction or delay execution. Leave blank for automatic selection.</p><button @click="prepareReview">Review transfer</button>
         <p v-if="contactError" role="alert">{{contactError}}</p>
         <div v-if="draft" style="margin-top:16px">
