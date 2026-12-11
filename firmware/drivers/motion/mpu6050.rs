@@ -51,3 +51,21 @@ pub fn movement_with_progress(timer: &Ticktimer, mut progress: impl FnMut(u8, bo
     log::info!("[WELCOME-MOTION] gravity_range_seen={} accel_axes={:03b} gyro_axes={:03b}", gravity_seen, accel_axes, gyro_axes);
     Ok(gravity_seen && accel_axes == 7 && gyro_axes == 7)
 }
+
+
+/// Experimental register-status probe for the existing unwired INT pin.
+/// Read only: does not assume motion detection has been configured.
+pub fn motion_status_probe() -> Result<(u8, u8, u8), ()> {
+    let mut bus = I2c::new();
+    let mut read = |reg| -> Result<u8, ()> {
+        let mut value = [0u8; 1];
+        if matches!(bus.i2c_read(ADDRESS, reg, &mut value, false), Ok(I2cResult::Ack(1))) {
+            Ok(value[0])
+        } else { Err(()) }
+    };
+    if read(0x75)? != 0x68 { return Err(()); }
+    let power = read(0x6b)?;
+    let enabled = read(0x38)?;
+    let status = read(0x3a)?;
+    Ok((power, enabled, status))
+}
