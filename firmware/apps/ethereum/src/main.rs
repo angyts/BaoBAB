@@ -128,18 +128,18 @@ fn main() -> ! {
                     if visible_since > last_activity { last_activity = visible_since; }
                     if now.saturating_sub(idle_report) >= 1000 {
                         idle_report = now;
-                        log::info!("[IDLE] welcome={} elapsed_ms={} timeout_s={} raw={:?} sleeping={} job={} failed={}", foreground == Foreground::Welcome, now.saturating_sub(last_activity), idle_seconds, raw, sleeping, motion_job.is_some(), motion_failed);
+                        log::debug!("[IDLE] welcome={} elapsed_ms={} timeout_s={} raw={:?} sleeping={} job={} failed={}", foreground == Foreground::Welcome, now.saturating_sub(last_activity), idle_seconds, raw, sleeping, motion_job.is_some(), motion_failed);
                     }
                     {
                         if raw != previous_raw {
-                            log::info!("[IDLE] raw transition {:?} -> {:?}", previous_raw, raw);
+                            log::debug!("[IDLE] raw transition {:?} -> {:?}", previous_raw, raw);
                             previous_raw = raw;
                         }
                         // At most one outstanding sample. No persistent I2C worker.
                         let mut motion = false;
                         if motion_job.as_ref().map_or(false, |job| job.is_finished()) {
                             match motion_job.take().unwrap().join() {
-                                Ok(Some(v)) => { motion = pickup.sample(v); log::info!("[MOTION] sample={:?} pickup={}", v, motion); }
+                                Ok(Some(v)) => { motion = pickup.sample(v); log::debug!("[MOTION] sample={:?} pickup={}", v, motion); }
                                 _ => { motion_failed = true; log::warn!("[MOTION] unavailable; button fallback"); }
                             }
                             if motion { log::info!("[MOTION] pickup candidate"); }
@@ -148,7 +148,7 @@ fn main() -> ! {
                             && !motion_failed && motion_job.is_none() && raw == Some(0) {
                             if !motion_reported { log::info!("[MOTION] monitoring started idle_ms={}", now.saturating_sub(last_activity)); motion_reported = true; }
                             next_motion = now.saturating_add(if sleeping { 1000 } else { 500 });
-                            log::info!("[MOTION] sample requested");
+                            log::debug!("[MOTION] sample requested");
                             motion_job = Some(std::thread::spawn(|| {
                                 let timer = ticktimer::Ticktimer::new().ok()?;
                                 let v = motion_driver::sample(&timer).ok()?;
