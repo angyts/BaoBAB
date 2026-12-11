@@ -216,6 +216,28 @@ pub fn wallet_clean(owner: &mut Option<Screen>) -> bool {
 
 // Compact public launcher renderer. Placeholder line-art assets are deliberately
 // separate from wallet review; no additional font or graphics dependency.
+pub fn welcome_frame(owner: &mut Option<Screen>, anim: &crate::WelcomeAnimation, fruit: bool, caption: &str) -> bool {
+    let Some(service) = owner.as_mut() else { return false; };
+    let mut frame = Framebuffer::default();
+    let font = BlitstrGlyphs;
+    draw_text(&mut frame, &font, 8, 4, "BaoBAB", TextStyle::Friendly, 1);
+    draw_sprite(&mut frame, 145, 7, sprites::TREE);
+    let pose_y = match anim.pose {
+        crate::ElephantPose::Jump => 18,
+        crate::ElephantPose::Sit => 38,
+        crate::ElephantPose::Wave => 26,
+        crate::ElephantPose::Sleep => 38,
+        _ => if anim.pose == crate::ElephantPose::WalkB { 27 } else { 30 },
+    };
+    let wobble = if anim.pose == crate::ElephantPose::WalkB { 2 } else { 0 };
+    draw_sprite(&mut frame, anim.x, pose_y + wobble, sprites::ELEPHANT);
+    if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
+    draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
+    let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]);
+    log::info!("[PUBLIC-DISPLAY] welcome pose={:?} result={:?}", anim.pose, result);
+    result.is_ok()
+}
+
 pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
     launcher_scene(owner, apps, 16, 30, true, "Hold UL + UR: apps")
 }
