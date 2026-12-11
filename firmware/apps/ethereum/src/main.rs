@@ -272,6 +272,19 @@ fn main() -> ! {
                             input.clear_foreground_input();
                             continue;
                         }
+                        // Short tactile tick for accepted ordinary navigation, never raw scans.
+                        // Avoid SELECT in apps/wallet (may enter a synchronous trusted workflow)
+                        // and upper buttons on welcome (may form the authorization chord).
+                        if neutral && haptic_enabled && haptic_job.is_none() && motion_job.is_none()
+                            && raw == Some(0)
+                            && matches!(button, Button::Left | Button::Right | Button::Up | Button::Down) {
+                            haptic_job = Some(std::thread::spawn(|| {
+                                let mut trace = String::new();
+                                let result = haptic_driver::Haptic::new().pulse(127, 60, &mut trace);
+                                if let Err(ref error) = result { log::warn!("[HAPTIC] navigation failed: {:?}", error); }
+                                result.is_ok()
+                            }));
+                        }
                         if neutral && foreground == Foreground::Welcome {
                             animation.user_activity(now);
                             let mut next_fruit = fruit;
@@ -302,7 +315,7 @@ fn main() -> ! {
                             neutral = false;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
-                        } else if neutral && foreground == Foreground::Apps && button == Button::Select && haptic_job.is_none() {
+                        } else if neutral && foreground == Foreground::Apps && button == Button::Select && haptic_job.is_none() && motion_job.is_none() {
                             selected = 0;
                             if screen::ethereum_menu(&mut display, selected) {
                                 foreground.open_wallet();
