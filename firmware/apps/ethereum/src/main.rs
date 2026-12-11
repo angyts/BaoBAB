@@ -77,6 +77,8 @@ fn main() -> ! {
     let mut neutral = false;
     #[cfg(feature = "debug-tools")]
     let mut chord_since = None::<u64>;
+    #[cfg(feature = "debug-tools")]
+    let mut selected = 0usize;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -103,16 +105,31 @@ fn main() -> ! {
                     if let Some(button) = input.foreground_button(visible_since) {
                         use button_matrix::Button;
                         if neutral && foreground == Foreground::Apps && button == Button::Select {
-                            if screen::recovery_page(&mut display, &["Ethereum", "SEPOLIA TESTNET", "Companion ready", "UL: exit"]) {
+                            selected = 0;
+                            if screen::ethereum_menu(&mut display, selected) {
                                 foreground.open_wallet();
                             }
                             neutral = false;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
-                        } else if foreground == Foreground::Wallet && button == Button::UpperLeft {
-                            foreground.exit_wallet();
-                            tx_wire.fill(0); tx_len = 0; tx_offset = 0;
-                            let _ = screen::launcher_page(&mut display, true);
+                        } else if neutral && foreground == Foreground::Wallet {
+                            let next = match button {
+                                Button::Left | Button::Right => selected ^ 1,
+                                Button::Up | Button::Down => selected ^ 2,
+                                Button::UpperLeft => (selected + 3) % 4,
+                                Button::UpperRight => (selected + 1) % 4,
+                                _ => selected,
+                            };
+                            if next != selected {
+                                if screen::ethereum_menu(&mut display, next) {
+                                    selected = next;
+                                }
+                            } else if button == Button::Select && selected == 3 {
+                                foreground.exit_wallet();
+                                tx_wire.fill(0); tx_len = 0; tx_offset = 0;
+                                let _ = screen::launcher_page(&mut display, true);
+                            }
+                            // Other tile actions are wired in the shared-operation batch.
                             neutral = false;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
