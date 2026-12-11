@@ -33,6 +33,16 @@ createApp({
       debugLog.value=(debugLog.value+new Date().toISOString()+' '+event+' '+detail+'\n').slice(-24000);
     }
     const connected = ref(false);
+    const appActive = ref(false);
+    let appPoll, appPending = false, appDeadline = 0;
+    function stopAppPoll(){ clearInterval(appPoll); appPending=false; appActive.value=false; }
+    async function pollApp(){
+      if(!connected.value || busy.value || ['preparing','awaiting'].includes(txState.value)) return;
+      if(appPending && Date.now()<appDeadline) return;
+      if(appPending) appActive.value=false;
+      appPending=true; appDeadline=Date.now()+4000;
+      try { await sendLine('eth app status'); } catch { appPending=false; appActive.value=false; }
+    }
     const network = ref('sepolia');
     const rpc = ref(networks.sepolia.rpc);
     const address = ref('');
@@ -63,7 +73,7 @@ createApp({
       txState.value='idle'; txMessage.value=''; txHash.value='';
     }
     async function requestSigning() {
-      if (!connected.value || !address.value || reviewStep.value!==3 || txState.value!=='idle') return;
+      if (!connected.value || !appActive.value || appPending || !address.value || reviewStep.value!==3 || txState.value!=='idle') return;
       clearTimeout(reviewTimer);
       const epoch=++txEpoch;
       debug('sign.prepare', 'chain='+networks[network.value].chainId);
@@ -72,6 +82,7 @@ createApp({
         if(draft.value?.swap && Date.now()>draft.value.expires)throw new Error('Swap quote expired; refresh quote');
         const p=await prepareTransfer(networks[network.value],rpc.value,address.value,draft.value,nonceOverride.value);
         if(epoch!==txEpoch || !connected.value) return;
+        if(!appActive.value) throw new Error('Please open Ethereum on BaoBAB');
         prepared=p; txNonce.value=String(p.tx.nonce); txState.value='awaiting';
         debug('sign.request', 'wire='+p.wire+' nonce='+p.tx.nonce+' gas='+p.tx.gas+' value='+p.tx.value+' maxFee='+p.tx.maxFeePerGas);
         txMessage.value='Review all fields on BaoBAB, then hold UL + UR.';
@@ -242,6 +253,7 @@ createApp({
       } finally { if (epoch === requestEpoch) balanceBusy.value = false; }
     }
     async function readAddress() {
+      if(!appActive.value || appPending || busy.value) return;
       address.value = ''; invalidateBalance();
       await sendLine('eth wallet address');
     }
@@ -323,6 +335,8 @@ createApp({
     }
 
     async function handleLine(line) {
+      const app = /BAOBAB\/1 APP (INACTIVE|ETHEREUM)\s*$/.exec(line);
+      if(app){ appPending=false; appActive.value=app[1]==='ETHEREUM'; return; }
       const match=line.match(/BAOBAB\/1 TX_SIGNED (0x[0-9a-fA-F]+)(?:\s|$)/);
       if(match) { await acceptSigned(match[1]); return; }
       if(txState.value==='awaiting' && /BAOBAB\/1 TX_FAILED|ERR transaction|ERR invalid transaction request|ERR invalid hex/.test(line)) { debug('sign.rejected',line); expireReview('Device rejected or expired. Refresh transaction.'); }
@@ -373,6 +387,8 @@ createApp({
       reader = port.readable.getReader();
       address.value = ''; invalidateBalance();
       connected.value = true;
+      stopAppPoll();
+      appPoll=setInterval(()=>void pollApp(),2500);
       audioState.value = 'idle';
       append('\n[serial] connected\n');
       reading = (async () => {
@@ -394,7 +410,7 @@ createApp({
         } catch (error) {
           append('\n[serial] ' + error + '\n');
         } finally {
-          connected.value = false;
+          connected.value = false; stopAppPoll();
           if(['preparing','awaiting'].includes(txState.value)) clearReview();
           activeAudioId = null;
           audioState.value = 'idle';
@@ -414,7 +430,7 @@ createApp({
     }
 
     async function disconnect() {
-      connected.value = false;
+      connected.value = false; stopAppPoll();
       activeAudioId = null;
       audioState.value = 'idle';
       await reader?.cancel();
@@ -446,6 +462,7 @@ createApp({
     }
 
     onBeforeUnmount(() => {
+      stopAppPoll();
       reader?.cancel().catch(() => {});
       audioContext?.close().catch(() => {});
     });
@@ -454,7 +471,7 @@ createApp({
       swapAmount,swapBps,swapQuote,swapAllowance,swapError,swapBusy,refreshSwap,stageSwap,formatUnits,
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
       guardianCases, guardianSelected, honeyResult, honeyBusy, honeyError, runHoneyProbe, HONEYPOT_FIXTURE,
-      connected, log, command, busy, audioState, audioPrompt, audioResult,
+      connected, appActive, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, asset, operation, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
@@ -470,6 +487,7 @@ createApp({
       <section class="panel connection">
         <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
         <div class="actions"><button @click="connect" :disabled="connected||!browserSupported">Connect device</button><button class="secondary" @click="disconnect" :disabled="!connected">Disconnect</button></div>
+        <p role="status">{{!connected ? "Please connect your BaoBAB device." : !appActive ? "Please open the Ethereum app on your BaoBAB." : "Ethereum app active."}}</p>
         <p class="muted small">Protocol: {{protocolVersion}} · Audio is unlocked by the Connect gesture.</p>
       </section>
       <section class="panel">
@@ -477,7 +495,7 @@ createApp({
         <label>Network <select v-model="network" @change="changeNetwork"><option v-for="(item,key) in networks" :key="key" :value="key">{{item.name}}</option></select></label>
         <p class="muted small">Chain ID: {{networks[network].chainId}} · Network selection applies to browser balance only.</p>
         <label>RPC URL <input v-model="rpc" @input="invalidateBalance();clearReview()" type="url" autocomplete="off" spellcheck="false"></label>
-        <div class="actions"><button class="secondary" @click="resetRpc">Reset default RPC</button><button @click="readAddress" :disabled="!connected">Read device address</button></div>
+        <div class="actions"><button class="secondary" @click="resetRpc">Reset default RPC</button><button @click="readAddress" :disabled="!connected||!appActive">Read device address</button></div>
         <p class="muted">Public wallet address</p><p style="overflow-wrap:anywhere">{{address || 'Read address from BaoBAB'}}</p>
         <h2>{{balance === '' ? '—' : balance}} ETH</h2>
         <button @click="refreshBalance" :disabled="!address||balanceBusy">{{balanceBusy?'Loading…':'Refresh balance'}}</button>
@@ -514,10 +532,10 @@ createApp({
           <p>Expected: {{formatUnits(swapQuote.quotes[0].amountOut,18)}} WETH</p>
           <p>Minimum: {{formatUnits(swapQuote.quotes[0].minimumOut,18)}} WETH</p>
           <p>Pool fee: {{swapQuote.quotes[0].fee/10000}}% · Allowance: {{formatUnits(swapAllowance,6)}} USDC</p>
-          <button @click="stageSwap('exact')" :disabled="busy||!connected">Review exact approval</button>
-          <button @click="stageSwap('unlimited')" :disabled="busy||!connected">Review unlimited approval</button>
-          <button class="secondary" @click="stageSwap('revoke')" :disabled="busy||!connected||swapAllowance===0n">Revoke router allowance</button>
-          <button @click="stageSwap('swap')" :disabled="busy||!connected||swapAllowance<swapQuote.amountIn">Review swap</button>
+          <button @click="stageSwap('exact')" :disabled="busy||!connected||!appActive">Review exact approval</button>
+          <button @click="stageSwap('unlimited')" :disabled="busy||!connected||!appActive">Review unlimited approval</button>
+          <button class="secondary" @click="stageSwap('revoke')" :disabled="busy||!connected||!appActive||swapAllowance===0n">Revoke router allowance</button>
+          <button @click="stageSwap('swap')" :disabled="busy||!connected||!appActive||swapAllowance<swapQuote.amountIn">Review swap</button>
           <p>Continue in the transaction review below. Refresh quote after approval confirmation. Quotes expire after 60 seconds.</p>
         </div>
       </section>
