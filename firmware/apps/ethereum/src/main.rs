@@ -518,9 +518,14 @@ fn main() -> ! {
                         if chunk[len..].iter().any(|&b| b!=0) { tx_offset=0; tx_len=0; 73 }
                         else { tx_wire[tx_offset..tx_offset+len].copy_from_slice(&chunk[..len]); tx_offset+=len; 72 }
                     },
-                    20 if tx_len!=0 && tx_offset==tx_len && [scalar.arg1,scalar.arg2,scalar.arg3,scalar.arg4]==[0;4] => {
+                    20 if tx_len!=0 && tx_offset==tx_len && [scalar.arg2,scalar.arg3,scalar.arg4]==[1,0,0] => {
                         tx_offset=0;
-                        let tx=transaction::Transfer::decode_wire(&tx_wire[..tx_len]);
+                        let tx=if wire_crc32(&tx_wire[..tx_len]) == scalar.arg1 as u32 {
+                            transaction::Transfer::decode_wire(&tx_wire[..tx_len])
+                        } else {
+                            log::warn!("[TRANSPORT] CRC mismatch; rejected before review");
+                            None
+                        };
                         tx_len=0;
                         tx_wire.fill(0);
                         let result=(|| -> Option<Vec<u8>> {
@@ -1036,4 +1041,19 @@ impl WelcomeAnimation {
         }
         false
     }
+}
+
+fn wire_crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 { crc = (crc >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(crc & 1)); }
+    }
+    !crc
+}
+#[cfg(test)]
+#[test]
+fn wire_crc32_standard_vector() {
+    assert_eq!(wire_crc32(b"123456789"), 0xcbf43926);
+    assert_ne!(wire_crc32(b"123456788"), 0xcbf43926);
 }
