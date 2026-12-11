@@ -516,6 +516,7 @@ createApp({
           <p>Pool fee: {{swapQuote.quotes[0].fee/10000}}% · Allowance: {{formatUnits(swapAllowance,6)}} USDC</p>
           <button @click="stageSwap('exact')" :disabled="busy||!connected">Review exact approval</button>
           <button @click="stageSwap('unlimited')" :disabled="busy||!connected">Review unlimited approval</button>
+          <button class="secondary" @click="stageSwap('revoke')" :disabled="busy||!connected||swapAllowance===0n">Revoke router allowance</button>
           <button @click="stageSwap('swap')" :disabled="busy||!connected||swapAllowance<swapQuote.amountIn">Review swap</button>
           <p>Continue in the transaction review below. Refresh quote after approval confirmation. Quotes expire after 60 seconds.</p>
         </div>
