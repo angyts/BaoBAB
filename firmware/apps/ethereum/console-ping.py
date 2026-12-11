@@ -106,8 +106,14 @@ previous_approval = source.replace(anchor, sign_patch + patch + anchor).encode()
 sign_patch = sign_patch.replace("184|256|288","184|256|288|376").replace("[0u8; 144]","[0u8; 192]")
 patch = sign_patch + patch
 expected = source.replace(anchor, patch + anchor).encode()
+previous_foreground = expected
+patch = patch.replace('"eth wallet receive" | "eth receive") {', '"eth wallet receive" | "eth receive" | "eth app status") {')
+patch = patch.replace('"eth wallet receive" | "eth receive" => 17, _ => 0', '"eth wallet receive" | "eth receive" => 17, "eth app status" => 21, _ => 0')
+patch = patch.replace('Ok(xous::Result::Scalar1(70)) if storage == 17', 'Ok(xous::Result::Scalar1(80)) if storage == 21 => "BAOBAB/1 APP INACTIVE".into(),\n                    Ok(xous::Result::Scalar1(81)) if storage == 21 => "BAOBAB/1 APP ETHEREUM".into(),\n                    Ok(xous::Result::Scalar1(70)) if storage == 17')
+assert '"eth app status" => 21' in patch
+expected = source.replace(anchor, patch + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, expected):
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, previous_foreground, expected):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
