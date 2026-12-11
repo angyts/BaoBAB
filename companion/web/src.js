@@ -1,6 +1,10 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
 import { parseCompanionLine, formatAudioResult } from './protocol.js';
 import './style.css';
+import {createPublicClient,http,formatUnits} from 'viem';
+import {createRegistry} from './contract-registry.js';
+import {loadContracts,saveContract,removeContract} from './contract-storage.js';
+import {discoverToken} from './token-discovery.js';
 import { prepareTransfer, verifySigned, broadcastTransfer } from './transfer.js';
 import { contactKey, contact, review, speakReview } from './contacts.js';
 import { networks, parseAddress, getBalance } from './ethereum.js';
@@ -136,8 +140,31 @@ createApp({
       if (reviewStep.value===1 && !draft.value.name) { reviewStep.value=2; return; }
       if (reviewStep.value===1 || reviewStep.value===2) { reviewStep.value=3; clearTimeout(reviewTimer); reviewTimer=setTimeout(()=>{if(txState.value==='idle')expireReview('Review expired. Refresh transaction.');},120000); }
     }
+    const customContracts=ref([]), contractAddress=ref(''), contractResult=ref(null), contractError=ref(''), contractBusy=ref(false);
+    let contractEpoch=0;
+    try {customContracts.value=loadContracts();} catch(e){contractError.value=e.message;}
+    function registryEntries(){return createRegistry({user:customContracts.value}).list(networks[network.value].chainId);}
+    function invalidateContract(){contractEpoch++;contractResult.value=null;contractBusy.value=false;contractError.value='';}
+    async function inspectToken(target=contractAddress.value){
+      invalidateContract();
+      const epoch=contractEpoch;
+      contractBusy.value=true;
+      try{
+        const url=new URL(rpc.value);
+        if(url.username||url.password||!(url.protocol==='https:'||(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))))throw new Error('Invalid RPC URL');
+        const chainId=networks[network.value].chainId;
+        const client=createPublicClient({transport:http(url.href,{timeout:15000,retryCount:0})});
+        const result=await discoverToken(client,chainId,target.trim(),address.value);
+        if(epoch!==contractEpoch)return;
+        const known=createRegistry({user:customContracts.value}).lookup(chainId,result.metadata.address);
+        contractResult.value={...result,known,displayBalance:formatUnits(result.balance,known?.decimals??result.metadata.decimals),metadataMismatch:!!known&&known.decimals!==result.metadata.decimals};
+      }catch(e){if(epoch===contractEpoch)contractError.value=e.shortMessage||e.message;}
+      finally{if(epoch===contractEpoch)contractBusy.value=false;}
+    }
+    function saveDiscovered(){try{if(contractResult.value&&!contractResult.value.known){customContracts.value=saveContract(contractResult.value.metadata);invalidateContract();}}catch(e){contractError.value=e.message;}}
+    function deleteContract(item){try{customContracts.value=removeContract(item.chainId,item.address);invalidateContract();}catch(e){contractError.value=e.message;}}
     let requestEpoch = 0;
-    function invalidateBalance() { requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
+    function invalidateBalance() { invalidateContract(); requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
     function changeNetwork() { clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
     function resetRpc() { clearReview(); rpc.value = networks[network.value].rpc; invalidateBalance(); }
     async function refreshBalance() {
@@ -361,6 +388,7 @@ createApp({
     });
 
     return {
+      contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
@@ -390,6 +418,26 @@ createApp({
         <button @click="refreshBalance" :disabled="!address||balanceBusy">{{balanceBusy?'Loading…':'Refresh balance'}}</button>
         <p v-if="walletError" role="alert">{{walletError}}</p>
         <p class="muted small">RPC provider receives your public address. Verify receiving address on device. No signing or seed export.</p>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">CONTRACT ADDRESS BOOK</p><h2>Contracts and token balances</h2>
+        <p class="muted">Identity sources are not safety guarantees. Token signing is not enabled yet.</p>
+        <div v-for="item in registryEntries()" :key="item.address">
+          <strong>{{item.name}} · {{item.symbol}}</strong> <span>{{item.source}}</span>
+          <p style="overflow-wrap:anywhere">{{item.address}}</p>
+          <button @click="inspectToken(item.address)" :disabled="!address||contractBusy">Read token balance</button>
+          <button v-if="item.source==='user'" class="secondary" @click="deleteContract(item)">Remove</button>
+        </div>
+        <form @submit.prevent="inspectToken()"><input v-model="contractAddress" @input="invalidateContract" placeholder="Custom token contract 0x..." required><button :disabled="!address||contractBusy">Discover token</button></form>
+        <p v-if="contractError" role="alert">{{contractError}}</p>
+        <div v-if="contractResult">
+          <strong>{{contractResult.known?.name || contractResult.metadata.name}}</strong>
+          <p>{{contractResult.displayBalance}} {{contractResult.known?.symbol || contractResult.metadata.symbol}}</p>
+          <p>Identity: {{contractResult.known?.source || 'Unverified on-chain metadata'}}</p>
+          <p v-if="contractResult.metadataMismatch" role="alert">Warning: reported decimals differ from saved registry.</p>
+          <p style="overflow-wrap:anywhere">{{contractResult.metadata.address}}</p>
+          <button v-if="!contractResult.known" @click="saveDiscovered">Save custom contract</button>
+        </div>
       </section>
       <section class="panel">
         <p class="eyebrow">LOCAL ADDRESS BOOK</p><h2>Contacts</h2>
