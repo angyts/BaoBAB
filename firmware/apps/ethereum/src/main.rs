@@ -91,6 +91,9 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut fruit = true;
     #[cfg(feature = "debug-tools")]
+    let mut animation = WelcomeAnimation::new(elephant_x);
+
+    #[cfg(feature = "debug-tools")]
     let mut last_activity = timer.elapsed_ms();
     #[cfg(feature = "debug-tools")]
     let mut sleeping = false;
@@ -167,43 +170,42 @@ fn main() -> ! {
                         }
                     }
                     if raw == Some(0) { neutral = true; }
+                    if foreground == Foreground::Welcome && now.saturating_sub(last_activity) > 1500 {
+                        if animation.tick(now) {
+                            elephant_x = animation.x;
+                            let _ = screen::welcome_frame(&mut display, &animation, fruit, "just wandering...");
+                        }
+                    }
                     if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
                         let start = *chord_since.get_or_insert(now);
                         if now.saturating_sub(start) >= 1000 && motion_job.is_none() {
                             neutral = false;
                             chord_since = None;
                             input.clear_foreground_input();
-                            if screen::launcher_page(&mut display, true) {
-                                foreground.open_apps();
-                            }
+                            if screen::launcher_page(&mut display, true) { foreground.open_apps(); }
                             visible_since = timer.elapsed_ms();
                         }
                     } else { chord_since = None; }
                     if let Some(button) = input.foreground_button(visible_since) {
                         use button_matrix::Button;
                         if neutral && foreground == Foreground::Welcome {
-                            let mut x = elephant_x;
-                            let mut y = 30;
+                            animation.user_activity(now);
                             let mut next_fruit = fruit;
                             let caption = match button {
-                                Button::Left => { x = (x - 12).max(0); "stomp left!" }
-                                Button::Right => { x = (x + 12).min(145); "stomp right!" }
-                                Button::Up => { y = 20; "hello sky!" }
-                                Button::Down => { y = 32; "little sit" }
-                                Button::Select => { next_fruit = !fruit; if fruit { "yum!" } else { "fruit grew back!" } }
-                                Button::UpperLeft => { y = 25; "flap flap!" }
-                                Button::UpperRight => { y = 26; "toot!" }
-                                _ => {
-                                    // Remaining two physical contacts have distinct
-                                    // feedback without storing additional poses.
-                                    if button as u16 == 0x80 { x = (x - 4).max(0); "wiggle!" }
-                                    else { y = 16; "hop!" }
-                                }
+                                Button::Left => { animation.walk(-1); "stomp stomp!" }
+                                Button::Right => { animation.walk(1); "stomp stomp!" }
+                                Button::Up => { animation.jump(); "wheee!" }
+                                Button::Down => { animation.sit(); "little sit" }
+                                Button::Select => { next_fruit = !fruit; if fruit { "nom nom!" } else { "it grew back!" } }
+                                Button::UpperLeft => { animation.wave(); "hello!" }
+                                Button::UpperRight => { animation.wave(); "toot!" }
+                                _ => { animation.wave(); "hey there!" }
                             };
-                            if screen::launcher_scene(&mut display, false, x, y, next_fruit, caption) {
-                                elephant_x = x;
+                            if screen::welcome_frame(&mut display, &animation, next_fruit, caption) {
+                                elephant_x = animation.x;
                                 fruit = next_fruit;
                             }
+                            last_activity = now;
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Apps && button == Button::UpperLeft {
@@ -894,4 +896,36 @@ fn pickup_detector_rejects_single_excursion_and_detects_sustained_change() {
 fn idle_settings_page(display: &mut Option<screen::Screen>, seconds: u64) -> bool {
     let value = format!("Sleep after {} seconds", seconds);
     screen::recovery_page(display, &["Settings / inactivity", &value, "UL/UR change", "SELECT done"])
+}
+
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ElephantPose { Idle, WalkA, WalkB, Jump, Sit, Wave, Sleep }
+struct WelcomeAnimation { x:i32, direction:i32, pose:ElephantPose, frame:u8, next_frame:u64, pose_until:u64, next_roam:u64 }
+impl WelcomeAnimation {
+    const fn new(x:i32)->Self { Self{x,direction:1,pose:ElephantPose::Idle,frame:0,next_frame:0,pose_until:0,next_roam:0} }
+    fn user_activity(&mut self, now:u64) { self.pose=ElephantPose::Idle; self.pose_until=0; self.next_roam=now+7000; }
+    fn walk(&mut self, direction:i32) { self.direction=direction; self.x=(self.x+direction*8).clamp(0,152); self.pose=if self.frame&1==0 {ElephantPose::WalkA} else {ElephantPose::WalkB}; self.frame=self.frame.wrapping_add(1); }
+    fn jump(&mut self) { self.pose=ElephantPose::Jump; self.pose_until=0; }
+    fn sit(&mut self) { self.pose=ElephantPose::Sit; }
+    fn wave(&mut self) { self.pose=ElephantPose::Wave; }
+    fn tick(&mut self, now:u64)->bool {
+        if now<self.next_frame { return false; }
+        self.next_frame=now+240;
+        if self.pose_until>0 && now>=self.pose_until { self.pose=ElephantPose::Idle; self.pose_until=0; }
+        if self.pose==ElephantPose::Idle && now>=self.next_roam {
+            self.direction=if self.x>132 {-1} else if self.x<8 {1} else if self.frame&1==0 {1} else {-1};
+            self.x=(self.x+self.direction*4).clamp(0,152);
+            self.pose=if self.frame&3==0 {ElephantPose::Wave} else {ElephantPose::WalkA};
+            self.frame=self.frame.wrapping_add(1);
+            self.pose_until=now+480;
+            self.next_roam=now+1800;
+            return true;
+        }
+        if matches!(self.pose,ElephantPose::WalkA|ElephantPose::WalkB) {
+            self.pose=if self.pose==ElephantPose::WalkA {ElephantPose::WalkB} else {ElephantPose::WalkA};
+            return true;
+        }
+        false
+    }
 }
