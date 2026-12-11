@@ -94,18 +94,50 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
     let stages = [
-        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "UL: yes Hold SEL cancel"]),
-        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "UL: yes Hold SEL cancel"]),
-        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "UL: erase Hold SEL cancel"]),
+        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "Hold SELECT: yes", "UL: cancel"]),
+        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "Hold SELECT: yes", "UL: cancel"]),
+        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "Hold UL + UR: erase", "Hold SELECT: cancel"]),
     ];
-    for (stage, lines) in stages {
-        if !screen::wallet_page(display, &lines) { return false; }
-        // Experimental visual-only confirmation; feedback is still a placeholder.
+    for (i, (stage, lines)) in stages.into_iter().enumerate() {
+        if !screen::recovery_page(display, &lines) { return false; }
         let _ = speak_warning(stage);
         let _ = vibrate_warning(stage);
-        if gesture(matrix, timer) != Some(Button::UpperLeft) { return false; }
+        let final_stage = i == 2;
+        let expected = if final_stage { Button::UpperLeft as u16 | Button::UpperRight as u16 } else { Button::Select as u16 };
+        let cancel = if final_stage { Button::Select as u16 } else { Button::UpperLeft as u16 };
+        let duration = if final_stage { 1000 } else { 2000 };
+        if !reset_hold(matrix, timer, expected, cancel, duration) { return false; }
     }
     true
+}
+
+// Fresh, exact raw hold after a neutral interval on each displayed stage.
+fn reset_hold(input: &RecoveryInput, timer: &ticktimer::Ticktimer, expected: u16, cancel: u16, duration: u64) -> bool {
+    let visible = timer.elapsed_ms();
+    input.clear();
+    let mut armed = false;
+    let mut result = false;
+    while timer.elapsed_ms().saturating_sub(visible) < 120_000 {
+        if input.stop.load(std::sync::atomic::Ordering::Acquire) { break; }
+        let Ok(state) = input.signing_sample.lock() else { break; };
+        let (sample, raw, since) = *state;
+        drop(state);
+        let now = timer.elapsed_ms();
+        if sample <= visible || now.saturating_sub(sample) > 100 {
+            armed = false;
+        } else if raw == 0 {
+            if sample.saturating_sub(since.max(visible)) >= 40 { armed = true; }
+        } else if armed && raw == cancel && since > visible {
+            if sample.saturating_sub(since) >= if cancel == Button::Select as u16 { 2000 } else { 40 } { break; }
+        } else if armed && raw == expected && since > visible {
+            if sample.saturating_sub(since) >= duration { result = true; break; }
+        } else if raw & !expected != 0 {
+            armed = false;
+        }
+        if timer.sleep_ms(10).is_err() { break; }
+    }
+    input.clear();
+    result
 }
 
 // Dedicated CPU input worker, independent of blocking display refresh.
