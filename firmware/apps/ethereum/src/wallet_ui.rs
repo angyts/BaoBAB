@@ -577,9 +577,11 @@ mod keyboard_tests {
      let chain=format!("Chain ID: {}",tx.chain_id);
      let network=match tx.chain_id {1=>"Ethereum Mainnet",11155111=>"Ethereum Sepolia",_=>"Custom EVM network"};
      let unit=if matches!(tx.chain_id,1|11155111) {"ETH"} else {"native units"};
-     let amount=eth(tx.value);
+     let known=tx.chain_id==11155111 && tx.to==crate::transaction::SEPOLIA_USDC;
+     let amount=match &tx.token {Some(t) if known=>format!("{}.{:06} USDC",t.amount/1_000_000,t.amount%1_000_000),Some(t)=>format!("{} raw units",t.amount),None=>eth(tx.value)};
+     let last_page=if tx.token.is_some(){3}else{2};
      let fee=eth(fee);
-     let address=wallet_crypto::checksum_address(&tx.to);
+     let address=wallet_crypto::checksum_address(&tx.token.as_ref().map(|t|t.recipient).unwrap_or(tx.to));
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
      let nonce=format!("Nonce: {}",tx.nonce);
      let mut page=0usize;
@@ -588,6 +590,12 @@ mod keyboard_tests {
          let visible=timer.elapsed_ms();
          if page==2 {
              if !screen::signing_address(display,address) {return false;}
+         } else if page==3 {
+             let contract=wallet_crypto::checksum_address(&tx.to);
+             let Ok(contract)=core::str::from_utf8(&contract) else{return false;};
+             let mut lines=vec!["Token contract",if known {"Issuer-listed USDC"}else{"UNVERIFIED TOKEN"}];
+             for chunk in contract.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}
+             if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}
          } else {
              let (title,value)=if page==0 {("Send",amount.as_str())} else {("Maximum network fee",fee.as_str())};
              let mut lines=vec![title,network,chain.as_str()];
@@ -595,7 +603,7 @@ mod keyboard_tests {
                  let Ok(line)=core::str::from_utf8(chunk) else {return false;};
                  lines.push(line);
              }
-             lines.push(unit);
+             if page==1 || tx.token.is_none(){lines.push(unit);}
              if page==1 { lines.push(nonce.as_str()); }
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold") {return false;}
          }
@@ -607,7 +615,7 @@ mod keyboard_tests {
                  Some((Button::Select,began,false)) if began>visible => return false,
                  Some((button,began,false)) if began>=visible => match button {
                      Button::Right|Button::UpperRight => {
-                         if page==2 {return authorize_signing(input,timer,display);}
+                         if page==last_page {return authorize_signing(input,timer,display);}
                          page+=1;break;
                      },
                      Button::Left|Button::UpperLeft => {
