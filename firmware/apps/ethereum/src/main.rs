@@ -21,6 +21,9 @@ mod entropy;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 #[path = "../../../drivers/motion/mpu6050.rs"]
 mod motion_driver;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[path = "../../../drivers/haptic/drv2605l.rs"]
+mod haptic_driver;
 #[cfg(feature = "debug-tools")]
 mod crypto_test;
 mod wallet_crypto;
@@ -115,6 +118,8 @@ fn main() -> ! {
     let mut idle_report = 0u64;
     #[cfg(feature = "debug-tools")]
     let mut previous_raw = None;
+    #[cfg(feature = "debug-tools")]
+    let mut haptic_probed = false;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -125,6 +130,21 @@ fn main() -> ! {
                 if let Some(input) = matrix.as_ref() {
                     let now = timer.elapsed_ms();
                     let raw = input.scan_raw();
+                    // One read-only qualification snapshot before motion sampling.
+                    // No motor drive, no register writes, no authorization dependency.
+                    if !haptic_probed && motion_job.is_none() && foreground == Foreground::Welcome && raw == Some(0) {
+                        haptic_probed = true;
+                        match haptic_driver::Haptic::new().configuration() {
+                            Ok([status,mode,go,library,rated,clamp,feedback,control]) =>
+                                log::info!("[HAPTIC] status={:02x} mode={:02x} go={:02x} library={:02x} rated={:02x} clamp={:02x} feedback={:02x} control3={:02x}",status,mode,go,library,rated,clamp,feedback,control),
+                            Err(e) => log::warn!("[HAPTIC] configuration unavailable: {:?}",e),
+                        }
+                    }
+                    let pending = reset_feedback::take_pending();
+                    if pending != 0 {
+                        log::debug!("[HAPTIC] feedback priority={} playback disabled", pending);
+                    }
+
                     if visible_since > last_activity { last_activity = visible_since; }
                     if now.saturating_sub(idle_report) >= 1000 {
                         idle_report = now;
