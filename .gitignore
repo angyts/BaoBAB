@@ -38,3 +38,8 @@ apps/welcome-device/candidate-process-inventory.txt
 apps/welcome-device/candidate-SHA256SUMS.txt
 apps/welcome-device/candidate-archive/*
 firmware/apps/welcome-device/candidate-archive/*
+# Foundry generated files
+/contracts/out/
+/contracts/cache/
+/contracts/broadcast/
+/contracts/.env
