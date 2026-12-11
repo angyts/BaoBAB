@@ -241,7 +241,7 @@ pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, e
         if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
         draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     }
-    service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
+    { let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]); log::info!("[PUBLIC-DISPLAY] {:?}", result); result.is_ok() }
 }
 
 #[path = "sprites.rs"]
@@ -306,5 +306,5 @@ pub fn ethereum_menu(owner: &mut Option<Screen>, selected: usize) -> bool {
         }
         draw_text(&mut frame,&font,x+53,y+20,label,TextStyle::Friendly,1);
     }
-    service.present(&frame, &mut [0u8; FRAME_BYTES]).is_ok()
+    { let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]); log::info!("[PUBLIC-DISPLAY] {:?}", result); result.is_ok() }
 }
