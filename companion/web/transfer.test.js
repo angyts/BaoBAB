@@ -56,3 +56,23 @@ test('token signature binds exact calldata',async()=>{
    await assert.rejects(verifySigned(prepared,await account.signTransaction({...tokenTx,data:altered})));
  }
 });
+
+test('approval wire preserves full uint256 allowance',()=>{
+ const data='0x095ea7b3'+'0'.repeat(24)+'22'.repeat(20)+'ff'.repeat(32);
+ const wire=encodeWire({...tx,value:0n,data});
+ assert.equal(wire.length,288);
+ assert.equal(wire.slice(184),'22'.repeat(20)+'ff'.repeat(32));
+});
+test('bounded swap wire and signature verification',async()=>{
+ const {swapCall}=await import('./uniswap.js');
+ const q={tokenIn:'0x'+'11'.repeat(20),tokenOut:'0x'+'22'.repeat(20),amountIn:1000000n,quotes:[{fee:100,amountOut:2000n,minimumOut:1980n}]};
+ const call=swapCall(q,account.address);
+ const swapTx={...tx,...call,gas:150000n};
+ const wire=encodeWire(swapTx);
+ assert.equal(wire.length,376);
+ assert.equal(wire.slice(184,224),'11'.repeat(20));
+ assert.equal(wire.slice(304,312),'00000064');
+ const raw=await account.signTransaction(swapTx);
+ assert.equal(await verifySigned({tx:swapTx,from:account.address},raw),keccak256(raw));
+ await assert.rejects(verifySigned({tx:swapTx,from:account.address},await account.signTransaction({...swapTx,data:swapCall({...q,amountIn:1000001n},account.address).data})));
+});
