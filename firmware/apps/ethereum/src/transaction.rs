@@ -13,9 +13,13 @@ pub struct Transfer {
     pub to: [u8;20],
     pub value: u128,
     pub token: Option<TokenTransfer>,
+    pub approval: Option<Approval>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenTransfer { pub recipient: [u8;20], pub amount: u128 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Approval { pub spender: [u8;20], pub amount: [u8;32] }
+impl Approval { pub fn unlimited(&self)->bool {self.amount==[255;32]} }
 pub const SEPOLIA_USDC: [u8;20] = [0x1c,0x7d,0x4b,0x19,0x6c,0xb0,0xc7,0xb0,0x1d,0x74,0x3f,0xbc,0x61,0x16,0xa9,0x02,0x37,0x9c,0x72,0x38];
 fn bytes(out: &mut Vec<u8>, data: &[u8]) {
     if data.len()==1 && data[0]<128 { out.push(data[0]); }
@@ -35,8 +39,11 @@ fn envelope(body: &[u8]) -> Vec<u8> {
 impl Transfer {
     pub fn maximum_fee(&self)->Option<u128> {
         if self.chain_id==0 || self.to==[0;20] || self.gas_limit<21000 || self.priority_fee>self.max_fee || self.max_fee==0 { return None; }
+        if let Some(a)=&self.approval {
+            if self.token.is_some() || self.value!=0 || a.spender==[0;20] {return None;}
+        }
         match &self.token {
-            None if self.value==0 => return None,
+            None if self.value==0 && self.approval.is_none() => return None,
             // Token identity is a review policy, not an encoder allowlist.
             Some(t) if self.value!=0 || t.amount==0 || t.recipient==[0;20] => return None,
             _ => {}
@@ -50,7 +57,13 @@ impl Transfer {
         let mut b=Vec::with_capacity(128);
         for n in [self.chain_id as u128,self.nonce as u128,self.priority_fee,self.max_fee,self.gas_limit as u128] { number(&mut b,n); }
         bytes(&mut b,&self.to); number(&mut b,self.value);
-        if let Some(t)=&self.token {
+        if let Some(a)=&self.approval {
+            let mut data=[0u8;68];
+            data[..4].copy_from_slice(&[0x09,0x5e,0xa7,0xb3]);
+            data[16..36].copy_from_slice(&a.spender);
+            data[36..68].copy_from_slice(&a.amount);
+            bytes(&mut b,&data);
+        } else if let Some(t)=&self.token {
             let mut data=[0u8;68];
             data[..4].copy_from_slice(&[0xa9,0x05,0x9c,0xbb]);
             data[16..36].copy_from_slice(&t.recipient);
@@ -83,7 +96,7 @@ impl Transfer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fixture()->Transfer { Transfer{chain_id:11155111,nonce:0,priority_fee:1,max_fee:2,gas_limit:21000,to:[0x11;20],value:1,token:None} }
+    fn fixture()->Transfer { Transfer{chain_id:11155111,nonce:0,priority_fee:1,max_fee:2,gas_limit:21000,to:[0x11;20],value:1,token:None,approval:None} }
     #[test] fn unsigned_vector() {
         let mut expected=vec![2,0xe2,0x83,0xaa,0x36,0xa7,0x80,1,2,0x82,0x52,0x08,0x94];
         expected.extend_from_slice(&[0x11;20]); expected.extend_from_slice(&[1,0x80,0xc0]);
@@ -163,9 +176,10 @@ mod tests {
  // Fixed-width transport fields, big endian. No host-provided hash or calldata.
  pub const WIRE_LEN: usize = 92;
  pub const TOKEN_WIRE_LEN: usize = 128;
+ pub const APPROVAL_WIRE_LEN: usize = 144;
  impl Transfer {
      pub fn decode_wire(b: &[u8]) -> Option<Self> {
-         if !matches!(b.len(),WIRE_LEN|TOKEN_WIRE_LEN) { return None; }
+         if !matches!(b.len(),WIRE_LEN|TOKEN_WIRE_LEN|APPROVAL_WIRE_LEN) { return None; }
          let t=Self {
              chain_id:u64::from_be_bytes(b[0..8].try_into().ok()?),
              nonce:u64::from_be_bytes(b[8..16].try_into().ok()?),
@@ -174,6 +188,7 @@ mod tests {
              gas_limit:u64::from_be_bytes(b[48..56].try_into().ok()?),
              to:b[56..76].try_into().ok()?,
              value:u128::from_be_bytes(b[76..92].try_into().ok()?),
+             approval:if b.len()==APPROVAL_WIRE_LEN {Some(Approval{spender:b[92..112].try_into().ok()?,amount:b[112..144].try_into().ok()?})}else{None},
              token:if b.len()==TOKEN_WIRE_LEN {Some(TokenTransfer{recipient:b[92..112].try_into().ok()?,amount:u128::from_be_bytes(b[112..128].try_into().ok()?)})}else{None},
          };
          t.maximum_fee()?; Some(t)
