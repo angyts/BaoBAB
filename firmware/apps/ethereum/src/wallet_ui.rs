@@ -580,8 +580,8 @@ mod keyboard_tests {
      let known=tx.chain_id==11155111 && tx.to==crate::transaction::SEPOLIA_USDC;
      let approval=tx.approval.as_ref();
      let unlimited=approval.map(|a|a.unlimited()).unwrap_or(false);
-     let amount=if let Some(a)=approval { if unlimited {"UNLIMITED".into()} else { let mut s=String::from("0x"); use core::fmt::Write; for b in a.amount {let _=write!(s,"{:02x}",b);} s } } else {match &tx.token {Some(t) if known=>format!("{}.{:06} USDC",t.amount/1_000_000,t.amount%1_000_000),Some(t)=>format!("{} raw units",t.amount),None=>eth(tx.value)}};
-     let last_page=if approval.is_some(){4}else if tx.token.is_some(){3}else{2};
+     let amount=if let Some(a)=approval { if unlimited {"UNLIMITED".into()} else if known && a.amount[..16]==[0;16] {let n=u128::from_be_bytes(a.amount[16..].try_into().unwrap());format!("{}.{:06} USDC",n/1_000_000,n%1_000_000)} else { let mut s=String::from("0x"); use core::fmt::Write; for b in a.amount {let _=write!(s,"{:02x}",b);} s } } else {match &tx.token {Some(t) if known=>format!("{}.{:06} USDC",t.amount/1_000_000,t.amount%1_000_000),Some(t)=>format!("{} raw units",t.amount),None=>eth(tx.value)}};
+     let last_page=if tx.swap.is_some(){6}else if approval.is_some(){4}else if tx.token.is_some(){3}else{2};
      let fee=eth(fee);
      let address=wallet_crypto::checksum_address(&approval.map(|a|a.spender).or_else(||tx.token.as_ref().map(|t|t.recipient)).unwrap_or(tx.to));
      let Ok(address)=core::str::from_utf8(&address) else { return false; };
@@ -590,7 +590,32 @@ mod keyboard_tests {
      input.clear();
      loop {
          let visible=timer.elapsed_ms();
-         if page==2 {
+         if let Some(s)=&tx.swap {
+             let weth:[u8;20]=[0xff,0xf9,0x97,0x67,0x82,0xd4,0x6c,0xc0,0x56,0x30,0xd1,0xf6,0xeb,0xab,0x18,0xb2,0x32,0x4d,0x6b,0x14];
+             let token_amount=|token:[u8;20],n:u128|->String {
+                 if token==crate::transaction::SEPOLIA_USDC {format!("{}.{:06} USDC",n/1_000_000,n%1_000_000)}
+                 else if token==weth {format!("{} WETH",eth(n))}
+                 else {format!("{} raw units",n)}
+             };
+             let mut owned=Vec::<String>::new();
+             match page {
+                 0=>{owned.push("Swap input".into());owned.push(network.into());owned.push(chain.clone());owned.push(token_amount(s.token_in,s.amount_in));},
+                 1=>{owned.push("Minimum received".into());owned.push(token_amount(s.token_out,s.minimum_out));owned.push(format!("Pool fee: {} ppm",s.fee));},
+                 2|3|4|5=>{
+                     let (label,target)=match page {2=>("Input token",s.token_in),3=>("Output token",s.token_out),4=>("Recipient",s.recipient),_=>("Uniswap V3 router",tx.to)};
+                     owned.push(label.into());
+                     if page==2||page==3 {owned.push(if target==crate::transaction::SEPOLIA_USDC {"Issuer-listed USDC"}else if target==weth {"Known WETH"}else{"UNVERIFIED TOKEN"}.into());}
+                     let addr=wallet_crypto::checksum_address(&target);
+                     let Ok(addr)=core::str::from_utf8(&addr)else{return false;};
+                     owned.push(addr.into());
+                 },
+                 6=>{owned.push("Maximum network fee".into());owned.push(format!("{} ETH",fee));owned.push(nonce.clone());},
+                 _=>return false,
+             }
+             let mut lines=Vec::new();
+             for line in &owned {for chunk in line.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}}
+             if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}
+         } else if page==2 {
              if approval.is_some(){let mut lines=vec!["Spender address"];for chunk in address.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}}else if !screen::signing_address(display,address) {return false;}
          } else if page==4 {
              let lines=if unlimited {vec!["UNLIMITED APPROVAL","Current and future tokens","May be spent by spender","Two holds required"]}else{vec!["Spending permission","Not a token transfer","Verify spender and amount"]};
@@ -602,7 +627,7 @@ mod keyboard_tests {
              for chunk in contract.as_bytes().chunks(21){let Ok(s)=core::str::from_utf8(chunk)else{return false;};lines.push(s);}
              if !screen::signing_page(display,&lines,"UL prev UR next / SEL hold"){return false;}
          } else {
-             let (title,value)=if page==0 {(if approval.is_some() {"Approve (raw hex)"}else{"Send"},amount.as_str())} else {("Maximum network fee",fee.as_str())};
+             let (title,value)=if page==0 {(if approval.is_some() {"Approve allowance"}else{"Send"},amount.as_str())} else {("Maximum network fee",fee.as_str())};
              let mut lines=vec![title,network,chain.as_str()];
              for chunk in value.as_bytes().chunks(22) {
                  let Ok(line)=core::str::from_utf8(chunk) else {return false;};
