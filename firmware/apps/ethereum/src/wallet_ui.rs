@@ -749,7 +749,6 @@ pub fn authorize_repeated(input:&RecoveryInput,timer:&ticktimer::Ticktimer,displ
 // Only called during synchronous trusted review, never inside hold timing.
 // Main loop excludes outstanding peripheral jobs before entering review.
 fn risk_feedback(count: usize) {
-    if !matches!(option_env!("BAOBAB_EXPERIMENTAL_HAPTIC"), Some("1")) { return; }
     let mut trace = String::new();
     let mut driver = crate::haptic_driver::Haptic::new();
     for i in 0..count.min(3) {
