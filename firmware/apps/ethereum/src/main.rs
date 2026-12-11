@@ -307,8 +307,9 @@ fn main() -> ! {
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Apps && button == Button::UpperRight && haptic_job.is_none() && motion_job.is_none() {
-                            let _ = screen::recovery_page(&mut display, &["Sound test PB13", "Pin readback + tones", "Listen to speaker"]);
-                            audio_probe(&timer);
+                            let _ = screen::recovery_page(&mut display, &["Sound test PB13", "Repeating frequency sweep", "SELECT to stop"]);
+                            input.clear_foreground_input();
+                            audio_probe(&timer, input);
                             let _ = screen::launcher_page(&mut display, true);
                             neutral = false;
                             visible_since = timer.elapsed_ms();
@@ -1067,7 +1068,7 @@ fn wire_crc32_standard_vector() {
 }
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-fn audio_probe(timer: &ticktimer::Ticktimer) {
+fn audio_probe(timer: &ticktimer::Ticktimer, input: &wallet_ui::RecoveryInput) {
     use bao1x_api::{IoSetup, IoGpio, IoxHal, IoxPort, IoxDir, IoxFunction, IoxEnable, IoxDriveStrength, IoxValue};
     let io = IoxHal::new();
     log::info!("[AUDIO] explicit launcher test PB13 GPIO; UART2 RX repurposed");
@@ -1102,7 +1103,7 @@ fn audio_probe(timer: &ticktimer::Ticktimer) {
     io.set_gpio_pin_value(IoxPort::PB,13,IoxValue::Low);
     io.set_gpio_pin_dir(IoxPort::PB,13,IoxDir::Input);
     log::info!("[AUDIO] cleanup=input; audible result requires owner");
-    bio_audio_probe(timer);
+    bio_audio_probe(timer, input);
 }
 
 #[cfg(all(target_os="xous", feature="debug-tools"))]
@@ -1129,7 +1130,7 @@ bao1x_api::bio_code!(audio_square_kernel, AUDIO_SQUARE_START, AUDIO_SQUARE_END,
 );
 
 #[cfg(all(target_os="xous", feature="debug-tools"))]
-fn bio_audio_probe(timer:&ticktimer::Ticktimer) {
+fn bio_audio_probe(timer:&ticktimer::Ticktimer, input:&wallet_ui::RecoveryInput) {
     use bao1x_api::bio::{BioApi, BioCore, ClockMode, CoreConfig, IoConfig, IoConfigMode};
     use bao1x_api::bio_resources::{BioResources, ResourceSpec};
     use bao1x_api::{IoSetup,IoxHal,IoxPort,IoxDir,IoxFunction,IoxEnable,IoxDriveStrength};
@@ -1148,7 +1149,11 @@ fn bio_audio_probe(timer:&ticktimer::Ticktimer) {
     let Some(grant)=grant else {log::warn!("[AUDIO-BIO] no free resource");return;};
     let core=grant.cores[0];
     log::info!("[AUDIO-BIO] claimed {:?} mask={:#x}",core,mask);
-    for hz in [1_000_000,2_000_000,4_000_000,8_000_000] {
+    let started=timer.elapsed_ms();
+    let mut armed=false;
+    let mut stop=false;
+    'sweep: loop {
+    for hz in [500_000,1_000_000,1_500_000,2_000_000,3_000_000,4_000_000,6_000_000,8_000_000,12_000_000] {
         match bio.init_core(core,audio_square_kernel(),CoreConfig{clock_mode:ClockMode::TargetFreqInt(hz)}) {
             Ok(actual)=>log::info!("[AUDIO-BIO] quantum requested={} actual={:?}",hz,actual),
             Err(e)=>{log::warn!("[AUDIO-BIO] init failed {:?}",e);return;}
@@ -1158,13 +1163,25 @@ fn bio_audio_probe(timer:&ticktimer::Ticktimer) {
             let _=bio.de_init_core(core);return;
         }
         bio.set_core_run_state(&grant,true);
-        let _=timer.sleep_ms(500);
+        let tone_start=timer.elapsed_ms();
+        while timer.elapsed_ms().saturating_sub(tone_start)<4000 {
+            match input.scan_raw() {
+                Some(0)=>armed=true,
+                Some(mask) if armed && mask == button_matrix::Button::Select as u16 => {stop=true;break;}
+                _=>{}
+            }
+            if timer.elapsed_ms().saturating_sub(started)>=180_000 {stop=true;break;}
+            if timer.sleep_ms(20).is_err(){stop=true;break;}
+        }
         bio.set_core_run_state(&grant,false);
         if bio.de_init_core(core).is_err(){log::warn!("[AUDIO-BIO] stop failed; quarantined");return;}
         if bio.setup_io_config(IoConfig{mode:IoConfigMode::ClearOnly,mapped:!mask,..IoConfig::default()}).is_err(){log::warn!("[AUDIO-BIO] unmap failed; quarantined");return;}
         io.setup_pin(IoxPort::PB,13,Some(IoxDir::Input),Some(IoxFunction::Gpio),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxEnable::Disable),Some(IoxDriveStrength::Drive2mA));
         log::info!("[AUDIO-BIO] tone complete quantum={} cleanup OK",hz);
+        if stop {break 'sweep;}
         let _=timer.sleep_ms(250);
     }
+    }
     let _=bio.release_resources(grant.grant_id);
+    log::info!("[AUDIO-BIO] sweep stopped elapsed_ms={}",timer.elapsed_ms().saturating_sub(started));
 }
