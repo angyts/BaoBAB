@@ -64,6 +64,18 @@ fn main() -> ! {
     #[cfg(feature = "debug-tools")]
     let mut tx_offset = 0usize;
     loop {
+        // Poll IPC in the interactive build so the same owner can service
+        // physical navigation between requests. Wallet review remains synchronous.
+        #[cfg(feature = "debug-tools")]
+        let msg = match xous::try_receive_message(sid).expect("Ethereum IPC receive") {
+            Some(msg) => msg,
+            None => {
+                // Foreground input dispatch will be attached here in the next batch.
+                let _ = timer.sleep_ms(10);
+                continue;
+            }
+        };
+        #[cfg(not(feature = "debug-tools"))]
         let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
         // with a sender token and message body. Scalar messages carry an opcode
