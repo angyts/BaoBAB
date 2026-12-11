@@ -29,6 +29,7 @@ createApp({
     const contactAddress = ref('');
     const recipient = ref('');
     const amount = ref('');
+    const asset=ref('');
     const draft = ref(null);
     const reviewStep = ref(0);
     const contactError = ref('');
@@ -116,7 +117,9 @@ createApp({
     function prepareReview() {
       clearReview(); contactError.value='';
       try {
-        draft.value=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),amount.value.trim());
+        const token=asset.value?createRegistry({user:customContracts.value}).lookup(networks[network.value].chainId,asset.value):null;
+        if(asset.value&&!token)throw new Error('Selected token unavailable');
+        draft.value=review(contacts.value,networks[network.value].chainId,recipient.value.trim(),amount.value.trim(),token);
         reviewStep.value=1; replayReview();
       } catch(e) { contactError.value=e.message; }
     }
@@ -162,10 +165,10 @@ createApp({
       finally{if(epoch===contractEpoch)contractBusy.value=false;}
     }
     function saveDiscovered(){try{if(contractResult.value&&!contractResult.value.known){customContracts.value=saveContract(contractResult.value.metadata);invalidateContract();}}catch(e){contractError.value=e.message;}}
-    function deleteContract(item){try{customContracts.value=removeContract(item.chainId,item.address);invalidateContract();}catch(e){contractError.value=e.message;}}
+    function deleteContract(item){try{if(asset.value.toLowerCase()===item.address.toLowerCase()){asset.value='';clearReview();}customContracts.value=removeContract(item.chainId,item.address);invalidateContract();}catch(e){contractError.value=e.message;}}
     let requestEpoch = 0;
     function invalidateBalance() { invalidateContract(); requestEpoch++; balance.value = ''; walletError.value = ''; balanceBusy.value = false; }
-    function changeNetwork() { clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
+    function changeNetwork() { asset.value=''; clearReview(); recipient.value=''; rpc.value = networks[network.value].rpc; invalidateBalance(); }
     function resetRpc() { clearReview(); rpc.value = networks[network.value].rpc; invalidateBalance(); }
     async function refreshBalance() {
       invalidateBalance();
@@ -392,7 +395,7 @@ createApp({
       connected, log, command, busy, audioState, audioPrompt, audioResult,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
-      contacts, contactName, contactAddress, recipient, amount, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
+      contacts, contactName, contactAddress, recipient, amount, asset, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
@@ -421,7 +424,7 @@ createApp({
       </section>
       <section class="panel">
         <p class="eyebrow">CONTRACT ADDRESS BOOK</p><h2>Contracts and token balances</h2>
-        <p class="muted">Identity sources are not safety guarantees. Token signing is not enabled yet.</p>
+        <p class="muted">Identity sources are not safety guarantees. Token signing requires the updated firmware. Use testnet funds only.</p>
         <div v-for="item in registryEntries()" :key="item.address">
           <strong>{{item.name}} · {{item.symbol}}</strong> <span>{{item.source}}</span>
           <p style="overflow-wrap:anywhere">{{item.address}}</p>
@@ -449,12 +452,13 @@ createApp({
         </div>
         <h2>Prepare transfer (experimental)</h2>
         <label>Recipient <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
-        <label>Amount ETH <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
+        <label>Asset <select v-model="asset" @change="clearReview" :disabled="busy"><option value="">ETH</option><option v-for="item in registryEntries().filter(c=>c.kind==='erc20')" :key="item.address" :value="item.address">{{item.symbol}} · {{item.source}} · {{item.address}}</option></select></label>
+        <label>Amount <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
         <label>Nonce (optional override)<input v-model="nonceOverride" @input="clearReview" inputmode="numeric" placeholder="Automatic (pending nonce)"></label><p class="muted small">Manual nonce may replace a pending transaction or delay execution. Leave blank for automatic selection.</p><button @click="prepareReview">Review transfer</button>
         <p v-if="contactError" role="alert">{{contactError}}</p>
         <div v-if="draft" style="margin-top:16px">
           <strong>{{draft.name ? 'Saved contact: '+draft.name : 'WARNING: Unknown recipient'}}</strong>
-          <p>{{draft.speech}}</p><p style="overflow-wrap:anywhere">{{draft.address}}</p>
+          <p>{{draft.speech}}</p><p v-if="draft.token" style="overflow-wrap:anywhere">Token contract: {{draft.token.address}} · {{draft.token.source}}</p><p style="overflow-wrap:anywhere">{{draft.address}}</p>
           <p class="muted">{{speechStatus}}</p>
           <button class="secondary" @click="replayReview">Replay audio</button>
           <button class="secondary" @click="readRecipientOut">Read address out</button>
