@@ -79,6 +79,8 @@ fn main() -> ! {
     let mut chord_since = None::<u64>;
     #[cfg(feature = "debug-tools")]
     let mut selected = 0usize;
+    #[cfg(feature = "debug-tools")]
+    let mut receiving = false;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -113,6 +115,12 @@ fn main() -> ! {
                             visible_since = timer.elapsed_ms();
                             input.clear_foreground_input();
                         } else if neutral && foreground == Foreground::Wallet {
+                            if receiving {
+                                if screen::ethereum_menu(&mut display, selected) { receiving = false; }
+                                visible_since = timer.elapsed_ms();
+                                input.clear_foreground_input();
+                                continue;
+                            }
                             let next = match button {
                                 Button::Left | Button::Right => selected ^ 1,
                                 Button::Up | Button::Down => selected ^ 2,
@@ -124,6 +132,9 @@ fn main() -> ! {
                                 if screen::ethereum_menu(&mut display, next) {
                                     selected = next;
                                 }
+                            } else if button == Button::Select && selected == 1 {
+                                let _ = receive_wallet(&names, &mut display);
+                                receiving = true;
                             } else if button == Button::Select && selected == 3 {
                                 foreground.exit_wallet();
                                 tx_wire.fill(0); tx_len = 0; tx_offset = 0;
@@ -291,18 +302,7 @@ fn main() -> ! {
             }
             #[cfg(feature = "debug-tools")]
             if scalar.id == 17 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
-                let result = (|| -> Option<usize> {
-                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
-                    let root = store.load().ok()?;
-                    let words = wallet_crypto::mnemonic(&root).ok()?;
-                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
-                    drop(words); drop(root);
-                    let address = core::str::from_utf8(&address).ok()?;
-                    if !screen::receive(&mut display,address) { return None; }
-                    log::info!("[RECEIVE] Sepolia address: {}",address);
-                    Some(70)
-                })().unwrap_or(71);
-                if result != 70 { let _ = screen::recovery_page(&mut display,&["Receive unavailable","Check wallet status"]); }
+                let result = receive_wallet(&names, &mut display);
                 let _ = xous::return_scalar(msg.sender,result);
                 continue;
             }
@@ -605,4 +605,22 @@ impl Foreground {
         if *self == Self::Wallet { *self = Self::Apps; }
     }
     fn signing_allowed(self) -> bool { self == Self::Wallet }
+}
+
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Screen>) -> usize {
+                let result = (|| -> Option<usize> {
+                    let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
+                    let root = store.load().ok()?;
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    drop(words); drop(root);
+                    let address = core::str::from_utf8(&address).ok()?;
+                    if !screen::receive(display,address) { return None; }
+                    log::info!("[RECEIVE] Sepolia address: {}",address);
+                    Some(70)
+                })().unwrap_or(71);
+                if result != 70 { let _ = screen::recovery_page(display,&["Receive unavailable","Check wallet status"]); }
+
+    result
 }
