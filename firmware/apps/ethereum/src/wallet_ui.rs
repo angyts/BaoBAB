@@ -247,6 +247,20 @@ impl RecoveryInput {
         let raw=self.raw.load(Ordering::Acquire);
         if raw>1023 { None } else { Some(raw as u16) }
     }
+    // Nonblocking foreground consumer. Only fresh, completed single-key
+    // gestures are accepted; never consume signing authorization here.
+    pub fn foreground_button(&self, visible_since: u64) -> Option<Button> {
+        use std::sync::atomic::Ordering;
+        if self.stop.load(Ordering::Acquire) { return None; }
+        let mut queue = self.queue.lock().ok()?;
+        while let Some((button, began, strict)) = queue.pop_front() {
+            if strict && began > visible_since { return Some(button); }
+        }
+        None
+    }
+
+    pub fn clear_foreground_input(&self) { self.clear(); }
+
     fn next(&self,timer:&ticktimer::Ticktimer, visible_since:u64, navigation:bool)->Option<Button> {
         use std::sync::atomic::Ordering;
         loop {
