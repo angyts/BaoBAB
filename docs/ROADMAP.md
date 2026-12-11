@@ -1,5 +1,9 @@
 # Roadmap — Baochip hackathon 2026
 
+## Tile menu visual direction
+
+Use large near-square monochrome tiles with approximately 48x48 one-bit icons and readable labels on the 250x122 landscape panel. Three tiles per page where practical; two for wallet submenus. Thick irregular selection outline, small page indicators, UL/left and UR/right navigation, SELECT to enter. Ethereum home: Wallet, Receive, Connect, Settings, Exit. Wallet submenu: Create/Restore when absent; My wallet/Wipe when present. Disabled operations must be visibly unavailable. Keep destructive and signing screens explicit and serious. Use simple replaceable bitmap assets, deliberately rough human-drawn lines and imperfect shapes; avoid polished AI-like illustration, gradients and decorative detail. Owner will replace or edit artwork later. Reuse a single tile renderer and update changed regions within existing refresh policy. This is a design requirement, not implemented firmware.
+
 ## Device interaction specification — owner direction, 12 December
 
 Welcome is an interactive hand-drawn elephant/tree playground and informal nine-button test. Proposed actions: up trunk, down sit, left/right walk, SELECT fruit, UL ears, UR trumpet, LL tail, LR jump. Preserve original PSD aesthetic. UL+UR continuous one-second hold opens apps only from Welcome; suppress individual actions for recognized chord and require neutral release before next screen accepts input. No signing gesture carryover.
