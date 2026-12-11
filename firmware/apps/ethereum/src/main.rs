@@ -18,6 +18,9 @@ mod bio_matrix;
 mod screen;
 #[cfg(target_os = "xous")]
 mod entropy;
+#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[path = "../../../drivers/motion/mpu6050.rs"]
+mod motion_driver;
 #[cfg(feature = "debug-tools")]
 mod crypto_test;
 mod wallet_crypto;
@@ -91,6 +94,14 @@ fn main() -> ! {
     let mut last_activity = timer.elapsed_ms();
     #[cfg(feature = "debug-tools")]
     let mut sleeping = false;
+    #[cfg(feature = "debug-tools")]
+    let mut motion_job = None::<std::thread::JoinHandle<Option<[i16; 3]>>>;
+    #[cfg(feature = "debug-tools")]
+    let mut pickup = PickupDetector::new();
+    #[cfg(feature = "debug-tools")]
+    let mut next_motion = 0u64;
+    #[cfg(feature = "debug-tools")]
+    let mut motion_failed = false;
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
@@ -102,11 +113,26 @@ fn main() -> ! {
                     let now = timer.elapsed_ms();
                     let raw = input.scan_raw();
                     if foreground == Foreground::Welcome {
-                        // Motion integration placeholder: replace false with a qualified
-                        // bounded MPU6050 activity event, never an authorization event.
-                        let motion = false;
+                        // At most one outstanding sample. No persistent I2C worker.
+                        let mut motion = false;
+                        if motion_job.as_ref().map_or(false, |job| job.is_finished()) {
+                            match motion_job.take().unwrap().join() {
+                                Ok(Some(v)) => { motion = pickup.sample(v); }
+                                _ => { motion_failed = true; log::warn!("[MOTION] unavailable; button fallback"); }
+                            }
+                            if motion { log::info!("[MOTION] pickup candidate"); }
+                        }
+                        if now.saturating_sub(last_activity) >= 60_000 && now >= next_motion
+                            && !motion_failed && motion_job.is_none() && raw == Some(0) {
+                            next_motion = now.saturating_add(if sleeping { 1000 } else { 500 });
+                            motion_job = Some(std::thread::spawn(|| {
+                                let timer = ticktimer::Ticktimer::new().ok()?;
+                                let v = motion_driver::sample(&timer).ok()?;
+                                Some([v[0], v[1], v[2]])
+                            }));
+                        }
                         let activity = motion || raw.map_or(false, |mask| mask != 0 && mask & !0x1ff == 0);
-                        if activity { last_activity = now; }
+                        if activity { last_activity = now; pickup = PickupDetector::new(); }
                         if sleeping {
                             if activity {
                                 sleeping = false;
@@ -125,6 +151,7 @@ fn main() -> ! {
                                 if let Err(error) = service.sleep_idle() { log::warn!("Welcome sleep: {:?}", error); }
                             }
                             sleeping = true;
+                            log::info!("[WELCOME] idle sleep requested");
                             neutral = false;
                             chord_since = None;
                             input.clear_foreground_input();
@@ -134,7 +161,7 @@ fn main() -> ! {
                     if raw == Some(0) { neutral = true; }
                     if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
                         let start = *chord_since.get_or_insert(now);
-                        if now.saturating_sub(start) >= 1000 {
+                        if now.saturating_sub(start) >= 1000 && motion_job.is_none() {
                             neutral = false;
                             chord_since = None;
                             input.clear_foreground_input();
