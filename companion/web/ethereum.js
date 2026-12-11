@@ -1,6 +1,7 @@
 // Standard Ethereum JSON-RPC (EIP-1474); read-only, no signing or secrets.
 export const networks = Object.freeze({
   mainnet: { name: 'Ethereum Mainnet', chainId: 1, rpc: 'https://ethereum-rpc.publicnode.com' },
+  anvil: { name: 'Local Anvil (test only)', chainId: 31337, rpc: 'http://127.0.0.1:8545' },
   sepolia: { name: 'Sepolia', chainId: 11155111, rpc: 'https://ethereum-sepolia-rpc.publicnode.com' }
 });
 export function parseAddress(line) {
