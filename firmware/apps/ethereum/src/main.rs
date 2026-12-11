@@ -783,3 +783,46 @@ fn wallet_submenu_page(display: &mut Option<screen::Screen>, exists: bool, choic
     };
     screen::recovery_page(display, &["Wallet / Sepolia", labels[0], labels[1], "UL back / SELECT open"])
 }
+
+// Portable pickup detector; raw accelerometer deltas avoid floating point.
+// Threshold is provisional for the MPU6050 default +/-2g configuration.
+// First sample establishes a baseline; two consecutive excursions are needed.
+#[allow(dead_code)]
+struct PickupDetector {
+    baseline: Option<[i16; 3]>,
+    excursions: u8,
+}
+#[allow(dead_code)]
+impl PickupDetector {
+    const fn new() -> Self { Self { baseline: None, excursions: 0 } }
+    fn sample(&mut self, value: [i16; 3]) -> bool {
+        let Some(base) = self.baseline else {
+            self.baseline = Some(value);
+            return false;
+        };
+        let delta = (0..3).map(|i| (i32::from(value[i])-i32::from(base[i])).abs()).max().unwrap_or(0);
+        if delta >= 2048 {
+            self.excursions = self.excursions.saturating_add(1);
+            if self.excursions >= 2 {
+                self.baseline = Some(value);
+                self.excursions = 0;
+                return true;
+            }
+        } else {
+            self.excursions = 0;
+            if delta < 512 { self.baseline = Some(value); }
+        }
+        false
+    }
+}
+#[cfg(test)]
+#[test]
+fn pickup_detector_rejects_single_excursion_and_detects_sustained_change() {
+    let mut d = PickupDetector::new();
+    assert!(!d.sample([0,0,16384]));
+    assert!(!d.sample([3000,0,16384]));
+    assert!(!d.sample([0,0,16384]));
+    assert!(!d.sample([3000,0,16000]));
+    assert!(d.sample([3100,0,16000]));
+    assert!(!d.sample([3100,0,16000]));
+}
