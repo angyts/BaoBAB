@@ -1,4 +1,10 @@
 
+## Phase 5 — obsolete firmware retirement
+
+`42510c0` removes 31 files: Welcome and Welcome-device packages, standalone system-device service, historical console overlay and old Welcome CI. Root workspace/lock remove Welcome; new firmware host-test workflow covers retained core/API and Ethereum. Shared core and API retained, current signer and artwork untouched. Previous source/tests recoverable from parent `743559ef346fe6629b7128b68b4ab4e5bea998fe`; useful legacy tests have not yet been ported or archived separately. No tests executed by assistant; target CI replacement and historical documentation references pending. Next inspect remaining drivers/scripts and preserve useful research before further deletion.
+
+---
+
 ## Phase 5 — initial repository cleanup
 
 Owner explicitly skipped Phase 4 because artwork already redone. `c9b29ea` removes unused crop exporter introduced in `2a2c341`; artwork and renderer untouched. Inventory confirms Ethereum directly depends on services/system (baobab-system-core); retain it and trace API dependencies. Welcome, welcome-device, system-device and old overlay are removal candidates pending CI/script references and preservation of useful tests/research. No tests executed. Browser audit output still outstanding.
