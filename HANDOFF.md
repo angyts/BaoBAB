@@ -1,3 +1,19 @@
+## 2026-12-12 SGT — Post-audit remediation execution
+
+First Phase 1 source change committed: `88abaf2b6c5ab32721d711ae906cf3b7b0dd4c21` removes `EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED` from `firmware/apps/ethereum/src/wallet_storage.rs`. Storage writes, provisioning, KWP transforms and logical reset are no longer silently disabled by `debug-tools`; existing slot-index bounds, record validation, wrapped-data checksum, KWP round-trip verification, commit readback and reset readback remain. This is the owner-approved experimental testnet storage path, not a production security qualification. No build or tests were run through the GitHub connector.
+
+### Phase 1 source trace — important architecture finding
+
+- Ethereum package currently declares `default = ["debug-tools"]` in `firmware/apps/ethereum/Cargo.toml`. Both `build.sh` and `build-clean.sh` default `BAOBAB_DEBUG_TOOLS` to `1`; clean build has separate candidate paths but normal is not default.
+- `firmware/apps/ethereum/src/main.rs` gates not just diagnostics but the entire integrated physical wallet UI, wallet creation/restore/reset/receive, transaction upload/review/signing, foreground launcher/menu and input/display ownership behind `debug-tools`. The non-debug branch blocks in a different IPC loop and has no equivalent physical transaction path. Removing the feature or flipping the default now would produce a nonfunctional or incomplete wallet. Do not make that superficial change.
+- The same file's debug-gated code mixes product UI and engineering diagnostics in one large state machine. The next safe step is to extract the product path (physical input, wallet lifecycle, receive display, transaction review/signing, foreground state) from diagnostic probes and test commands; then make the normal firmware compile that path while diagnostics remain separately gated.
+- `firmware/apps/ethereum/console-ping.py` is an accumulated historical sequence of string replacements for upstream `cmds.rs`; it adds ping, button/display/menu tests, TRNG/crypto/storage tests, wallet lifecycle commands, receive and transaction upload/status commands. It also maintains a long list of accepted prior generated source variants. Replace this with a small auditable console implementation/overlay; do not simply delete wallet protocol commands needed by the approved allowlist.
+- The audit's allowlist includes `eth app status`, `eth wallet status`, `eth wallet address` and `eth sign ...`; wallet lifecycle/configuration must remain physical-only. The current patch contains USB-side create/restore/reset/receive handlers and `eth ping`, which must be removed from normal firmware. The stock console's remaining upstream command inventory still needs direct source inspection before deciding what to strip.
+- No physical hardware was accessed. No target compile, host test, JS test or build was run in this session. No changes to Xous pin, USB patch or hardware drivers.
+
+Next action: split the Ethereum main-loop product path from diagnostics in small compilable commits, preserving all transaction/approval freshness invariants, then replace the console patch and make normal builds default. Do not flash until the owner performs the specified build/artifact/UAT checks.
+
+---
 # Current handoff — 2026-12-09
 
 ## December 12, 2026 SGT — Ethereum contract MVP and device integration handoff
