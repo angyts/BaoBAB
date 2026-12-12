@@ -248,7 +248,14 @@ pub fn launcher_page(owner: &mut Option<Screen>, apps: bool) -> bool {
     launcher_scene(owner, apps, 16, 30, true, "Hold UL + UR: apps")
 }
 
-pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, elephant_y: i32, fruit: bool, caption: &str) -> bool {
+pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, _elephant_y: i32, fruit: bool, caption: &str) -> bool {
+    if !apps {
+        let mut animation = crate::WelcomeAnimation::new(elephant_x.clamp(0, 70));
+        if caption == "zzz..." {
+            animation.pose = crate::ElephantPose::Sleep;
+        }
+        return welcome_frame(owner, &animation, fruit, caption);
+    }
     let Some(service) = owner.as_mut() else { return false; };
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
@@ -263,12 +270,8 @@ pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, e
         frame.fill_rect(113, 48, 24, 2, Color::White);
         draw_text(&mut frame, &font, 91, 80, "Ethereum", TextStyle::Friendly, 1);
         draw_text(&mut frame, &font, 8, 105, "SELECT: open", TextStyle::Monospace, 1);
-    } else {
-        draw_sprite(&mut frame, 158, 14, sprites::TREE);
-        draw_sprite(&mut frame, elephant_x, (elephant_y + 12).min(46), sprites::ELEPHANT);
-        if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
-        draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     }
+
     { let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]); if result.is_err() { log::warn!("[PUBLIC-DISPLAY] {:?}", result); } else { log::debug!("[PUBLIC-DISPLAY] {:?}", result); } result.is_ok() }
 }
 
