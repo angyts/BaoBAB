@@ -1,4 +1,10 @@
 
+## Phase 2 — wallet identity and entropy lifetime checkpoint
+
+`9fa2786` derives public address before physical review in a short zeroizing scope, reloads entropy after approval, compares derived identity and signs only on match. Creation retains generated public address, drops wallet object after save, and compares reloaded address before success. Existing transaction review and authorization untouched. No files deleted or tests executed. Target compilation and signing/creation regression, including mismatch rejection, pending. Next: standardize input semantics and inspect duplicate scanners.
+
+---
+
 ## Phase 2 — recovery allocation checkpoint
 
 `9faa6ae` preallocates four zeroizing recovery display rows, 24 bytes each (two numbered English BIP39 words at 12 bytes each). Existing cleanup and approval logic unchanged. No files deleted or tests executed for this change. Next: shorten signing entropy lifetime while preserving wallet identity binding; review creation readback against generated address. Phase 1 aggregate owner regression recorded in `4f5aecf` / `ee5da10`; engineering rebuild not separately confirmed.
