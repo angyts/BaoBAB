@@ -1,16 +1,16 @@
 import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
-import { parseCompanionLine, formatAudioResult } from './protocol.js';
-import './style.css';
-import {quotePools,readSwapAllowance,swapCall,V3_SEPOLIA} from './uniswap.js';
-import {probeHoneypot,HONEYPOT_FIXTURE} from './honeypot.js';
-import {guardianExamples} from './guardian-fixtures.js';
+import { parseCompanionLine, formatAudioResult } from '../features/device/protocol.js';
+import '../assets/style.css';
+import {quotePools,readSwapAllowance,swapCall,V3_SEPOLIA} from '../features/ethereum/uniswap.js';
+import {probeHoneypot,HONEYPOT_FIXTURE} from '../features/ethereum/honeypot.js';
+import {guardianExamples} from '../features/ethereum/guardian-fixtures.js';
 import {createPublicClient,http,formatUnits,parseUnits,maxUint256} from 'viem';
-import {createRegistry} from './contract-registry.js';
-import {loadContracts,saveContract,removeContract} from './contract-storage.js';
-import {discoverToken} from './token-discovery.js';
-import { prepareTransfer, verifySigned, broadcastTransfer } from './transfer.js';
-import { contactKey, contact, review, speakReview } from './contacts.js';
-import { networks, parseAddress, getBalance } from './ethereum.js';
+import {createRegistry} from '../features/ethereum/contract-registry.js';
+import {loadContracts,saveContract,removeContract} from '../features/ethereum/contract-storage.js';
+import {discoverToken} from '../features/ethereum/token-discovery.js';
+import { prepareTransfer, verifySigned, broadcastTransfer } from '../features/ethereum/transfer.js';
+import { contactKey, contact, review, speakReview } from '../features/contacts/contacts.js';
+import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 createApp({
   setup() {
