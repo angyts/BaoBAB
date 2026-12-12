@@ -6,13 +6,21 @@ XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-ce9a96e}"
 TARGET=riscv32imac-unknown-xous-elf
 EXPECTED=ce9a96e16c18aaff69a3a17635c177c3e4026df6
 DEBUG_TOOLS="${BAOBAB_DEBUG_TOOLS:-0}"
+MODE=--auto
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --debug) DEBUG_TOOLS=1 ;;
+        --clean|--full|--console) MODE=--full ;;
+        --auto) MODE=--auto ;;
+        *) echo "Usage: build.sh [--clean] [--debug]" >&2; exit 1 ;;
+    esac
+    shift
+done
 case "$DEBUG_TOOLS" in
   1) FEATURES=(--features debug-tools); OUT="$APP_DIR/target/signer-candidate";;
   0) FEATURES=(--no-default-features); OUT="$APP_DIR/target/signer-release-candidate";;
   *) echo "BAOBAB_DEBUG_TOOLS must be 0 or 1" >&2; exit 1;;
 esac
-MODE="${1:---auto}"
-case "$MODE" in --auto|--full|--console) ;; *) echo "Usage: build.sh [--full|--console]" >&2; exit 1;; esac
 ELF="$APP_DIR/target/$TARGET/release/baobab-ethereum"
 mkdir -p "$OUT"
 rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
@@ -119,11 +127,11 @@ PY
 
 (
  cd "$STOCK_DIR"
- cargo run --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$CONSOLE_ELF" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
+ cargo run --locked --package xous-tools --bin xous-create-detached-app --features bao1x -- "$STAGE/app-presign.img" --inif "$CONSOLE_ELF" --inif "$ELF" --detached-offset 0x260000 | tee "$STAGE/inventory.txt"
  grep -F "PID 1: dabao-console" "$STAGE/inventory.txt"
  grep -F "PID 2: baobab-ethereum" "$STAGE/inventory.txt"
  test "$(grep -c 'PID [0-9]*:' "$STAGE/inventory.txt")" -eq 2
- cargo run --package xous-tools --bin xous-sign-image -- --kernel-image "$STAGE/app-presign.img" --kernel-key devkey/dev.key --kernel-output "$STAGE/apps.img" --min-xous-ver v0.9.8-791 --sig-length 768 --with-jump --bao1x --function-code app
+ cargo run --locked --package xous-tools --bin xous-sign-image -- --kernel-image "$STAGE/app-presign.img" --kernel-key devkey/dev.key --kernel-output "$STAGE/apps.img" --min-xous-ver v0.9.8-791 --sig-length 768 --with-jump --bao1x --function-code app
 )
 test -f "$STAGE/apps.uf2"
 validate_app_image "$STAGE/apps.uf2"
@@ -137,7 +145,16 @@ grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
 printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: verified platform cache with pinned pre-#1021 USB driver; verify hashes and installed compatibility before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
-echo "Debug tools: $DEBUG_TOOLS" >> "$STAGE/BUILD-INFO.txt"
+{
+    echo "Debug tools: $DEBUG_TOOLS"
+    echo "Platform cache key: $KEY"
+    echo "BaoBAB working tree status:"
+    git -C "$ROOT" status --porcelain
+    rustc -vV
+    cargo -V
+    rustup show active-toolchain
+    shasum -a 256 "$APP_DIR/Cargo.lock" "$STOCK_DIR/Cargo.lock" "$APP_DIR/console-normal.rs" "$APP_DIR/console-ping.py" "$USB_PATCH"
+} >> "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
 echo "Candidate: $OUT/apps.uf2"
