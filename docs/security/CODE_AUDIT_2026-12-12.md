@@ -227,3 +227,7 @@ Owner explicitly skipped Phase 4 because artwork already redone. `c9b29ea` remov
 ## Phase 5 — obsolete firmware retirement
 
 `42510c0` removes 31 files: Welcome and Welcome-device packages, standalone system-device service, historical console overlay and old Welcome CI. Root workspace/lock remove Welcome; new firmware host-test workflow covers retained core/API and Ethereum. Shared core and API retained, current signer and artwork untouched. Previous source/tests recoverable from parent `743559ef346fe6629b7128b68b4ab4e5bea998fe`; useful legacy tests have not yet been ported or archived separately. No tests executed by assistant; target CI replacement and historical documentation references pending. Next inspect remaining drivers/scripts and preserve useful research before further deletion.
+
+## Phase 5 — shared display regression
+
+Owner workspace test reported 78 passed, 1 failed in system core. `c7b11cd` corrects stale experimental FC test expectation: unchanged frame performs no I/O at budget; changed frame forces full refresh and resets counter. Production code unchanged. Rerun workspace tests pending; no tests executed by assistant.
