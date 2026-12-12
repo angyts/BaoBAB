@@ -1,4 +1,10 @@
 
+## Phase 3 — device connection component
+
+Owner reports prior speech extraction working without issues. `180cac3` extracts DeviceConnection.vue with explicit props and connect/disconnect events; transport and transaction logic unchanged. No files deleted or tests executed for latest change. Verify SFC component rendering and connection events. Next wallet balance panel extraction. Firmware unchanged.
+
+---
+
 ## Phase 3 — speech extraction completion
 
 Owner reports previous audio/protocol batch working without issues. `450d841` centralizes recipient readout and speech cancellation in features/audio/speech.js, preserving local voice selection and readout rate; adds visual fallback on readout failure. No files deleted or tests executed for latest commit. Firmware unchanged. Next extract feature UI components and review CSP/dependencies.
