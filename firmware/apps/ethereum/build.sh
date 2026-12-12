@@ -27,6 +27,8 @@ rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
 test "$(git -C "$XOUS_CORE_DIR" rev-parse HEAD)" = "$EXPECTED"
 USB_PATCH="$ROOT/firmware/patches/xous-usb-baseline/apply.py"
 
+# Reject stale generated artwork before compiling the launcher.
+python3 -m unittest discover -s "$ROOT/artwork" -v
 (cd "$APP_DIR" && cargo build --locked --release --target "$TARGET" "${FEATURES[@]}")
 test -f "$ELF"
 # Build matching kernel/loader in the dedicated signer worktree.
@@ -158,6 +160,8 @@ cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
 (cd "$STAGE" && shasum -a 256 apps.uf2 xous.uf2 loader.uf2 > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
 printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKernel/loader: verified platform cache with pinned pre-#1021 USB driver; verify hashes and installed compatibility before flash.\n' "$(git -C "$ROOT" rev-parse HEAD)" "$EXPECTED" > "$STAGE/BUILD-INFO.txt"
 {
+    echo "Welcome artwork source and generated sprite hashes:"
+    shasum -a 256 "$ROOT/artwork/welcome-sprites.json" "$APP_DIR/src/sprites.rs"
     echo "Debug tools: $DEBUG_TOOLS"
     echo "Platform cache key: $KEY"
     echo "BaoBAB working tree status:"
