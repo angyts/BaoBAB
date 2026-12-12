@@ -1,0 +1,74 @@
+# BaoBAB code audit — 12 December 2026 (SGT)
+
+Status: initial source walkthrough and owner decisions; remediation not started. Experimental testnet prototype only, no real funds. This is not an exhaustive security audit or certification. Prior physical observations are owner-reported or historical evidence, not new tests. No source changes or builds performed during walkthrough.
+
+## Audit register
+
+| ID | Finding / decision | Status |
+|---|---|---|
+| AUD-001 | Licence completed per owner; reconcile README and verify actual licence/notices | Owner reports complete |
+| AUD-002 | Candidate flashed; final regression alongside video | Pending UAT |
+| AUD-003 | CRC32 retained for accidental corruption, not authentication; test invalid, incomplete and subsequent valid requests | Source reviewed, UAT pending |
+| AUD-004 | Independent device decoding, review and signing of same immutable transaction; verify all entry points | Accepted architecture |
+| AUD-004A | Multi-chain support intentional; Sepolia is tested/demo network, not general firmware restriction; swaps currently restricted | Documentation cleanup |
+| AUD-004B | Full addresses and clipping checks; owner reports robust physical display | Accepted, extreme values/refresh regression pending |
+| AUD-004C | Contract execution cannot be guaranteed by decoding | Accepted limitation |
+| AUD-005 | Remove native audio code, stubs, obsolete diagnostics and exclusive resource claims; preserve browser audio, haptics and research | Approved cleanup |
+| AUD-006A-C | BIP39/BIP32, wrapped 32-byte entropy, three-slot record with metadata last and readback | Retain |
+| AUD-006D | Open app slots and shared AES-KWP service lack demonstrated caller isolation; pinned KWP ignores domain | Prototype accepted; production blocker |
+| AUD-006E | Retain zeroize; preallocate recovery strings (24 bytes per line); shorten decrypted root lifetime with wallet identity binding; investigate IPC buffers and library internals | Minor hardening; exhaustive remanence deferred |
+| AUD-006F | Xous TRNG adapter fails closed; previous five benchmarks passed, 160 KiB, 20 fingerprints; not entropy certification | Retain; optional multi-board cold-boot tests with public diagnostic samples only |
+| AUD-006G | Triple physical confirmation, metadata-first logical zero overwrite and readback; not forensic erase | Retain; interrupted reset recovery future |
+| AUD-006H | Normal wallet functionality incorrectly gated by debug-tools; remove EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED and inappropriate cfg gates | Required cleanup |
+| AUD-007 | Retain RustCrypto software signing; verify exact RFC6979/low-S dependency behavior, RLP boundaries and independent vectors | Accepted for prototype; SCE/PKE and side-channel qualification deferred |
+| AUD-007E | Restricted transaction model intentional; generic contracts, NFT transfers/approvals future | Accepted scope |
+| AUD-008 | Fresh raw-state physical holds, neutral rearm, double approval, stale sample rejection | Preserve; BIO FIFO freshness, all IPC entry points, ghosting and disconnect behavior outstanding |
+| AUD-008G | Joystick navigation/selection; tactile buttons for functions; UL+UR security chord; one scanner, owner and shared API | Approved refactor |
+| AUD-009 | Remove unnecessary stock and custom console commands, including ping; normal firmware restricted protocol only | Approved |
+| AUD-010A | Feature-first Vue architecture, precompiled components, minimal dependencies | Approved |
+| AUD-010B/C | Remove legacy birdsong diagnostics, raw console and engineering logs from normal UI; retain user-facing speech/audio | Cleanup |
+| AUD-010D/E | Independent signed transaction verification and exact integer arithmetic | Retain |
+| AUD-010F | 8 bytes/40 ms USB pacing workaround | Investigate; do not remove without regression |
+| AUD-010G | Automatic broadcast after verification currently implemented | UX decision not explicitly confirmed; preserve current behavior pending decision |
+| AUD-010H | Real RPC simulation plus educational honeypot fixture, not generic detection; advisory only | Accepted; future external APIs and AI source analysis |
+| AUD-010I | Chain/address identity, issuer/curated/user provenance, independent firmware registry | Retain; future reviewed registry generation |
+| AUD-010J | localStorage for contacts and custom tokens only, untrusted; pin dependencies, audit transitive dependencies, CSP and dedicated origin | Cleanup; branding BaoBabConn |
+| AUD-011 | Remove feedback placeholders and misleading logs; preserve qualified haptics, packed bitmap sprites; modularise launcher | Cleanup |
+| AUD-011G | Use existing separated elephant artwork; preserve rough hand-drawn aesthetic; improve composition and expressive poses | Approved; inspect actual asset before implementation |
+| AUD-012 | Consolidate build scripts, normal default, locked builds, build provenance, repository cleanup and final regression | Approved direction |
+| AUD-013 | Prototype architecture accepted; production security not qualified | Initial walkthrough complete |
+
+## Normal USB allowlist
+
+Only `?`, `version`, `eth app status`, `eth wallet status`, `eth wallet address`, `eth sign ...`. Remove ping, stock shell commands, hardware manipulation and diagnostics, USB wallet create/restore/reset/receive entry points. Lifecycle and configuration are physical-device actions. Remove unused handlers from compiled normal firmware, not merely help text. Verify upstream console inventory and compiled behavior. Engineering tools separate, explicitly compiled, no runtime switch. Preserve bounded CRC transport and physical activation/approval. Future authenticated IPC caller/session ownership.
+
+## Ordered remediation
+
+- [ ] Phase 1: normal firmware default (Cargo default = [], debug-tools optional); classify every cfg gate; remove experimental storage flag without weakening storage checks; restricted console overlay replacing incremental Python replacements; remove obsolete native audio; consolidate build.sh/build-clean.sh into normal, --clean, --debug options; locked dependency resolution. Preserve pinned Xous ce9a96e16c18aaff69a3a17635c177c3e4026df6 and required pre-#1021 USB patch. Build/test before further changes.
+- [ ] Phase 2: preallocate sensitive strings; move unwrap closer to signing only with wallet identity bound to review; consolidate input worker/API and common hold validation, preserve fresh neutral, exact chord, timestamps, debounce, ambiguity, cancellation, independent holds and qualified peripheral ownership; remove feedback stubs and correct logs. Separate launcher logically, not necessarily new process before deadline.
+- [ ] Phase 3: BaoBabConn feature-first src/app, shared, features/device, ethereum, contacts, audio, assets, main.js. App wiring only; features own components/composables/lib/stores/pages as needed; device owns serial/protocol/CRC; shared domain-agnostic. No empty directories or gratuitous dependencies. Vue SFCs, retain JS/Vite/viem; Pinia/router only when justified. Remove diagnostic UI; rename npm package baobabconn, title/header BaoBabConn; pin reviewed versions and use npm ci; CSP compatible with precompiled templates; investigate pacing.
+- [ ] Phase 4: inspect separated elephant artwork, export packed individual sprites with attachment coordinates and limited e-paper-friendly poses; preserve original artwork; no graphics engine. Preserve display refresh/cleanup policy.
+- [ ] Phase 5: trace dependencies before removing historical code; preserve reusable drivers and research in hardware-tests/history; reconcile README, licence, build instructions, security claims and network scope; CI inventory, dependency audits, clean build comparison and final UAT.
+
+Use small reviewable commits. No automatic flashing. Preserve rollback and qualified hardware behavior. If deadline tight, prioritise normal firmware, restricted USB and regression over cosmetic changes.
+
+## Release checks
+
+- [ ] Normal and engineering target builds; Rust and JS tests; npm/cargo vulnerability reports reviewed; lockfiles and exact toolchain recorded.
+- [ ] Verify command allowlist and absence of diagnostics; all signing entry points; RLP boundary tests; BIO sample freshness.
+- [ ] Verify UF2 magic, RRAM bounds, process inventory, matching kernel/loader ABI, hashes, source cleanliness, flags and build provenance; compare equivalent clean builds. Development signing key is not production authenticity.
+- [ ] Physical cold boot, launcher, wallet create/restore/receive/wipe, native ETH/ERC20, exact/unlimited approvals, revoke, swap, cancellation, continuous hold rejection, CRC failure/recovery, full display and haptics, motion sleep/wake, USB disconnect behavior.
+- [ ] Final video and submission documentation. Do not report unexecuted tests as passed.
+
+## Production gates and roadmap
+
+Per-app Keystore and IPC authorization, hardware root of trust, authenticated boot and firmware updates, private production signing keys, anti-rollback, debug restrictions, application trust classes, memory/peripheral isolation, recovery policy, TRNG health and min-entropy qualification, forensic erase, side-channel/fault resistance and IPC zeroisation. Malicious firmware compromises the device trust boundary. No real funds until qualified. Multi-board TRNG tests are sanity checks only. Future generic EVM/NFT operations, optional security providers (RPC, local fork, external simulation APIs, verified source, static analysis and AI); all host reports advisory, never automatic authorization. No arbitrary untrusted apps until isolation is established.
+
+## Source references
+
+- [Wallet storage](../../firmware/apps/ethereum/src/wallet_storage.rs), [crypto](../../firmware/apps/ethereum/src/wallet_crypto.rs), [transaction](../../firmware/apps/ethereum/src/transaction.rs), [UI/input](../../firmware/apps/ethereum/src/wallet_ui.rs), [main](../../firmware/apps/ethereum/src/main.rs), [entropy](../../firmware/apps/ethereum/src/entropy.rs).
+- [Pinned Xous KWP implementation](https://github.com/betrusted-io/xous-core/blob/ce9a96e16c18aaff69a3a17635c177c3e4026df6/services/keystore/src/platform/baosec/store.rs#L317-L378).
+- [Storage design](../design/XOUS_UPGRADE_AND_WALLET_STORAGE_SPEC.md), [security model](../SECURITY.md), [hardware research](https://github.com/angyts/baobab-hardware-tests).
+- [Client](../../companion/web/src.js), [transfer](../../companion/web/transfer.js), [registry](../../companion/web/contract-registry.js), [honeypot](../../companion/web/honeypot.js), [exporter](../../artwork/export_sprites.py).
+
+Next action: Phase 1, inspect current source and build gates, implement in bounded steps. This document records decisions, not completed remediation.
