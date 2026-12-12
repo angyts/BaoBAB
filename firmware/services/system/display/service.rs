@@ -366,7 +366,13 @@ mod tests {
             assert_eq!(service.present_experimental_fc(&frame, &mut scratch), Ok(PresentOutcome::PartialRefresh));
         }
         assert!(service.present_experimental_fc(&frame, &mut scratch).is_err());
+        let count = service.controller().transport().events.len();
+        assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::Unchanged));
+        assert_eq!(service.controller().transport().events.len(), count);
+        assert_eq!(service.controller().partial_updates_since_full(), 100);
+        frame.set_pixel(100, 20, Color::Black);
         assert_eq!(service.present(&frame, &mut scratch), Ok(PresentOutcome::FullRefresh));
+        assert_eq!(service.controller().partial_updates_since_full(), 0);
     }
 
     #[test]
