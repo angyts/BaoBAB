@@ -1,4 +1,5 @@
 <script>
+import DeviceConnection from '../features/device/DeviceConnection.vue';
 import { speakReview, speakRecipient, cancelSpeech } from '../features/audio/speech.js';
 import { createSerialTransport } from '../features/device/serial.js';
 import { ref, onBeforeUnmount } from 'vue';
@@ -16,6 +17,7 @@ import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {
+  components: { DeviceConnection },
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -327,12 +329,7 @@ function wireCrc32(hex) {
 <template>
 <main class="shell">
       <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBabConn</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
-      <section class="panel connection">
-        <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
-        <div class="actions"><button @click="connect" :disabled="connected||!browserSupported">Connect device</button><button class="secondary" @click="disconnect" :disabled="!connected">Disconnect</button></div>
-        <p role="status">{{!connected ? "Please connect your BaoBAB device." : !appActive ? "Please open the Ethereum app on your BaoBAB." : "Ethereum app active."}}</p>
-        <p v-if="connectionError" role="alert">{{connectionError}}</p><p class="muted small">Protocol: {{protocolVersion}}</p>
-      </section>
+      <DeviceConnection :connected="connected" :app-active="appActive" :browser-supported="browserSupported" :connection-error="connectionError" :protocol-version="protocolVersion" @connect="connect" @disconnect="disconnect" />
       <section class="panel">
         <p class="eyebrow">ETHEREUM · READ ONLY</p><h2>Wallet</h2>
         <label>Network <select v-model="network" @change="changeNetwork"><option v-for="(item,key) in networks" :key="key" :value="key">{{item.name}}</option></select></label>
