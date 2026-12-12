@@ -999,7 +999,7 @@ struct WelcomeAnimation { x:i32, direction:i32, pose:ElephantPose, frame:u8, nex
 impl WelcomeAnimation {
     const fn new(x:i32)->Self { Self{x,direction:1,pose:ElephantPose::Idle,frame:0,next_frame:0,pose_until:0,next_roam:0} }
     fn user_activity(&mut self, now:u64) { self.pose=ElephantPose::Idle; self.pose_until=0; self.next_roam=now+7000; }
-    fn walk(&mut self, direction:i32) { self.direction=direction; self.x=(self.x+direction*8).clamp(0,152); self.pose=if self.frame&1==0 {ElephantPose::WalkA} else {ElephantPose::WalkB}; self.frame=self.frame.wrapping_add(1); }
+    fn walk(&mut self, direction:i32) { self.direction=direction; self.x=(self.x+direction*8).clamp(0,70); self.pose=if self.frame&1==0 {ElephantPose::WalkA} else {ElephantPose::WalkB}; self.frame=self.frame.wrapping_add(1); }
     fn jump(&mut self) { self.pose=ElephantPose::Jump; self.pose_until=0; }
     fn sit(&mut self) { self.pose=ElephantPose::Sit; }
     fn wave(&mut self) { self.pose=ElephantPose::Wave; }
