@@ -80,7 +80,7 @@ impl Slots for XousKeystore {
     }
     fn write(&mut self, index: usize, data: &Slot) -> Result<(), StorageError> {
         use keystore_api::{rkyv_enum::AppKey, APPKEY_GUARD, Opcode};
-        if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED || index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
+        if index >= SLOT_COUNT { return Err(StorageError::AccessDenied); }
         storage_trace!("[WALLET-STORAGE] write slot={} len=32", FIRST_SLOT + index);
         let mut buf = xous_ipc::Buffer::into_buf(AppKey::Write {
             guard: APPKEY_GUARD, index: FIRST_SLOT + index, data: *data
@@ -277,12 +277,10 @@ mod tests {
     }
 }
 
-// Experimental testnet provisioning only. Release builds remain disabled.
-// No runtime USB flag can bypass this.
-// Owner-approved experimental testnet assumption; not confidentiality qualification.
-pub const EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED: bool = cfg!(feature = "debug-tools");
+// Owner-approved experimental testnet storage. Availability is independent of
+// diagnostic build features; this does not qualify Keystore caller isolation
+// or make the prototype suitable for real funds.
 pub fn provision_wrapped(store: &mut impl Slots, wrapped: &[u8; 40]) -> Result<(), StorageError> {
-    if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Err(StorageError::QualificationRequired); }
     commit_record(store, wrapped)
 }
 
@@ -291,7 +289,6 @@ impl XousKeystore {
     fn transform(&self, input: &[u8], output: &mut [u8], unwrap: bool) -> Result<(), StorageError> {
         use keystore_api::{KeyWrapper, KeyWrapOp, MAX_WRAP_DATA, Opcode, rkyv_enum::KeywrapError};
         use zeroize::Zeroize;
-        if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Err(StorageError::QualificationRequired); }
         storage_trace!("[WALLET-KWP] begin unwrap={} input_len={} expected_output={}", unwrap, input.len(), output.len());
         let mut req = KeyWrapper { data: [0;MAX_WRAP_DATA+8], len: input.len() as u32,
             domain: DOMAIN.into(), op: if unwrap { KeyWrapOp::Unwrap } else { KeyWrapOp::Wrap },
@@ -334,7 +331,6 @@ impl XousKeystore {
 /// three fresh physical approvals and recheck the record before calling.
 #[cfg(target_os = "xous")]
 pub(crate) fn logical_reset(store: &mut XousKeystore, expected: &[u8;40]) -> Result<(), StorageError> {
-    if !EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Err(StorageError::QualificationRequired); }
     if &load_wrapped(store)? != expected { return Err(StorageError::ReadbackMismatch); }
     // Invalidate commit first; a power cut leaves an interrupted record.
     for index in [2, 0, 1] {
