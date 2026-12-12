@@ -179,3 +179,7 @@ Phase 2 target compiler errors corrected in `adbd9e8`; owner reports flashed suc
 ## Phase 3 — browser diagnostic removal
 
 Owner reports prior SFC build/test worked without issues (aggregate report). `d888e6a` removes raw command UI, serial log export and birdsong UI/oscillator/request handling from App.vue; preserves speech and signing pacing. Connection errors surfaced in UI. Development-only debug panel and legacy protocol helpers remain pending review. No files deleted or tests executed for latest change. Firmware unchanged. Next extract device and speech features, remove obsolete protocol helpers and harden CSP.
+
+## Phase 3 — serial transport extraction
+
+Owner reports previous diagnostic removal working without issues. `8eef6a4` extracts Web Serial lifecycle, framing and paced writes into src/features/device/serial.js; application retains transaction policy and line interpretation. Existing 8-byte/40-ms pacing preserved. No files deleted or tests executed for this commit. Browser connection/reconnection and signing regression pending. Firmware unchanged.
