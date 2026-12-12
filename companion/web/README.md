@@ -1,53 +1,29 @@
-# BaoBaB browser companion
+# BaoBabConn
 
-A static Vue 3 + Vite application for connecting to BaoBaB over USB serial. No Python service, local daemon, user account, database or backend is required.
+Static Vue 3 / Vite companion for BaoBAB over Web Serial. No daemon, account or backend required.
 
-## Requirements
+## Local setup
 
-- Node.js 20 or newer and npm, for local development only.
-- Desktop Chrome or Edge for Web Serial.
-- The BaoBaB device connected over its USB CDC serial interface.
-
-## One-command local setup and launch
-
-From the repository root:
+Use Node.js 20 or newer and desktop Chrome or Edge.
 
 ```sh
 cd companion/web
-bash dev.sh
+npm ci
+npm test
+npm run dev
 ```
 
-The script checks Node/npm, installs or updates dependencies, runs the protocol tests and starts Vite on localhost. Open the URL printed by Vite (normally `http://127.0.0.1:5173`) in desktop Chrome or Edge.
+Open the localhost URL printed by Vite. Close other serial terminals, click Connect device and physically open Ethereum on BaoBAB. Read the public address and use disposable Sepolia testnet funds only.
 
-Useful commands:
+## Production build
 
 ```sh
-bash dev.sh install  # install dependencies (uses lockfile when present)
-bash dev.sh update   # update dependencies within package.json version ranges\nbash dev.sh test     # install dependencies and run tests
-bash dev.sh build    # install/update, test and create production dist/
-bash dev.sh          # install/update, test and start local development server
+npm run build
+npm run preview -- --host 127.0.0.1
 ```
 
-The first `npm install` creates `package-lock.json` locally. Review and commit that generated lockfile. Thereafter the script and CI use `npm ci` for reproducible installs; use `bash dev.sh update` when you deliberately want to refresh dependencies within the declared version ranges.
+The static output is `dist/`. Web Serial requires localhost or HTTPS. Production hosting should provide CSP frame-ancestors 'none', Referrer-Policy: no-referrer and X-Content-Type-Options: nosniff headers. The built HTML includes a script-restricting CSP; custom HTTPS RPC and loopback HTTP remain supported.
 
-## Connecting the device
+Transaction speech uses local browser voices. Host simulation and speech are advisory; verify the actual transaction on the device. No raw console or native audio test is exposed.
 
-Click **Connect device**, choose the BaoBaB USB serial port and grant permission. Close `tio` or any other serial terminal first: only one application can own the USB serial port at a time. The Connect gesture also unlocks Web Audio for the session.
-
-Web Serial requires a secure context: localhost during development or HTTPS in production.
-
-## Client-side birdsong
-
-Start the test from Hardware tests -> Audio -> Select, or use `app test audio` in the device console. The browser receives the device request, plays an original synthesized bird-call sequence using Web Audio and asks the user to confirm whether it was audible. The result is returned through `app audio-result <id> PASS|FAIL|INCONCLUSIVE`.
-
-This tests the computer's speakers only. It does not qualify BaoBaB's native speaker, amplifier or codec. See [PROTOCOL.md](PROTOCOL.md).
-
-## Production build and Cloudflare R2
-
-```sh
-bash dev.sh build
-```
-
-The static output is `dist/`. GitHub Actions builds and tests this directory and can upload it to Cloudflare R2 when the required repository secrets are configured. See [DEPLOYMENT.md](DEPLOYMENT.md).
-
-The browser companion is deployed independently of firmware. Updating Vue does not require compiling or flashing BaoBaB.
+Use `npm audit` to review dependencies before changing pinned versions. Browser updates do not require firmware flashing.

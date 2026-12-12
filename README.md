@@ -6,7 +6,7 @@ BaoBAB is an experimental, simulation-first defensive Ethereum signing device bu
 
 **Status:** Integrated device and browser companion; real Sepolia signing and swaps physically demonstrated. Final release regression pending.  
 **Hackathon target:** December 15, 2026.  
-**Initial signing network:** Sepolia only, disposable testnet keys. **Do not use with real funds.**
+**Tested signing network:** Sepolia, disposable testnet keys. Multi-chain signing is intentional. **Do not use with real funds.**
 
 ## Prelude
 
@@ -32,7 +32,7 @@ flowchart TD
         UI["Companion UI"]
         RPC["Ethereum RPC / ENS"]
         SIM["RPC simulation and risk rules"]
-        AUDIO["Web Audio"]
+        AUDIO["Local browser speech"]
         UI --- RPC
         UI --- SIM
         UI --- AUDIO
@@ -45,7 +45,6 @@ flowchart TD
         T["Trusted display, input and crypto"]
         D["Board drivers: GPIO, BIO, buttons, motion"]
         HAL["Xous HAL, IPC, names, ticktimer and logging"]
-        USB --- W
         USB --- S
         W --- D
         S --- T
@@ -64,7 +63,7 @@ Simulation reports, ENS names, contract labels and host-generated audio are **un
 
 - Browser-based transaction preparation, RPC simulation and deterministic risk reports.
 - Clear review of native ETH transfers and supported ERC-20 `transfer` / `approve` calls.
-- Sepolia-only signing with disposable keys and explicit physical approval.
+- Sepolia-tested signing with disposable keys and explicit physical approval.
 - E-paper status and risk warnings, physical controls, haptics and spoken messages.
 - Reproducible Baochip-specific technical demonstration.
 
@@ -78,16 +77,15 @@ Simulation reports, ENS names, contract labels and host-generated audio are **un
 | Waveshare 2.13-inch monochrome e-paper, blue china V1.5 adapter | Transaction review and device UI |
 | Five-way joystick and four tactile buttons | Nine physical input actions |
 | DRV2605L and 1027 coin motor | Haptic warnings |
-| MAX98357A / PAM8302A and miniature speaker | Native audio research deferred; browser audio used |
 | MPU6050 | Accelerometer and gyroscope |
 | Perfboard, headers and wiring | Prototype assembly |
 
-The integrated BIO display and button scanner have been physically exercised, including partial refresh. Native audio remains unresolved and is excluded from the active submission firmware. See the [hardware BOM](docs/hardware/BOM.md) and [wiring plan](docs/hardware/WIRING_PLAN.md).
+The integrated BIO display and button scanner have been physically exercised, including partial refresh. Native audio is excluded from the active submission firmware. See the [hardware BOM](docs/hardware/BOM.md) and [wiring plan](docs/hardware/WIRING_PLAN.md).
 
 ## Software
 
 - **Device:** Rust, Xous and pinned Baochip firmware tooling.
-- **Companion:** Vue 3, Vite, Web Serial and Web Audio; desktop Chrome or Edge.
+- **Companion:** BaoBabConn — Vue 3, Vite, Web Serial and local speech synthesis; desktop Chrome or Edge.
 - **Ethereum:** viem, EIP-1559, ERC-20 transfers and approvals, Sepolia Uniswap V3 swaps, BIP39 recovery and wrapped secret storage.
 
 No AI API is required for V1.
@@ -100,6 +98,10 @@ No AI API is required for V1.
 - [Uniswap V3 swap](https://sepolia.etherscan.io/tx/0x63c93bddc5e1dedcd396c4823265989c782c820fb1d893b27afa9fa2863e33f7)
 
 Owner-reported physical tests include explicit app activation, signing rejection outside Ethereum, motion sleep/wake and all ten risk-haptic UAT cases. CRC32 transport integrity is implemented but final regression remains pending. Unsupported calldata remains rejected. Browser speech is advisory.
+
+## Build and run
+
+See [firmware build instructions](firmware/README.md) and [BaoBabConn setup](companion/web/README.md). Use disposable testnet keys only.
 
 ## Development
 
