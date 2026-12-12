@@ -1,4 +1,10 @@
 
+## Phase 4 — original artwork extraction
+
+Owner reports production browser regression working; npm audit output not supplied, vulnerability review remains pending. Inspected actual 1536x1024 elephant breakdown PNG. `2a2c341` adds Pillow-based artwork-only crop exporter for eleven original part cells, thresholding to transparent black ink. Crop coordinates chosen visually and not executed or verified; generated PNGs and packed sprite integration pending. No firmware changes or files deleted. Next run exporter, inspect crops and compose fixed-coordinate poses.
+
+---
+
 ## Phase 3 — production CSP
 
 Owner reports prior contract/swap/simulation panel extraction working without issues. `47ec6f1` adds production HTML CSP and preview security headers; no unsafe-eval or inline scripts, HTTPS RPC and loopback HTTP retained, inline CSS temporarily allowed. Production hosting must supply frame-ancestors and other HTTP headers independently. No files deleted or tests executed. Run npm ci, npm test, npm run build, npm audit and production preview UAT. Dependency vulnerability review pending actual audit output. Firmware unchanged.
