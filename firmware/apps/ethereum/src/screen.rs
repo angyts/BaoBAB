@@ -232,7 +232,11 @@ pub fn welcome_frame(owner: &mut Option<Screen>, anim: &crate::WelcomeAnimation,
     let wobble = if anim.pose == crate::ElephantPose::WalkB { 2 } else { 0 };
     let seated = matches!(anim.pose, crate::ElephantPose::Sit | crate::ElephantPose::Sleep);
     let sprite = if seated { sprites::SEATED_ELEPHANT } else { sprites::ELEPHANT };
-    draw_sprite_facing(&mut frame, anim.x, if seated { 46 } else { pose_y + wobble + 12 }, sprite, anim.direction < 0);
+    if anim.pose == crate::ElephantPose::Jump {
+        draw_looking_up(&mut frame, anim.x, 46, anim.direction < 0);
+    } else {
+        draw_sprite_facing(&mut frame, anim.x, if seated { 46 } else { pose_y + wobble + 12 }, sprite, anim.direction < 0);
+    }
     if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
     draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]);
@@ -283,6 +287,22 @@ fn draw_sprite_facing(frame: &mut Framebuffer, x: i32, y: i32, sprite: (usize, u
             if bytes[row * (width / 8) + col / 8] & (0x80 >> (col % 8)) != 0 {
                 frame.fill_rect(x + (if mirror { width - 1 - col } else { col }) as i32, y + row as i32, 1, 1, Color::Black);
             }
+        }
+    }
+}
+
+// A small fixed-point tilt around the lower body; no floating point or allocation.
+// Keep the feet near the ground and raise the forward end.
+fn draw_looking_up(frame: &mut Framebuffer, x: i32, y: i32, mirror: bool) {
+    let (width, height, bytes) = sprites::ELEPHANT;
+    for row in 0..height {
+        for col in 0..width {
+            if bytes[row * (width / 8) + col / 8] & (0x80 >> (col % 8)) == 0 { continue; }
+            let c = col as i32;
+            let r = row as i32;
+            let tilt = c / 6;
+            let dx = if mirror { width as i32 - 1 - c } else { c };
+            frame.fill_rect(x + dx, y + r - tilt, 1, 1, Color::Black);
         }
     }
 }
