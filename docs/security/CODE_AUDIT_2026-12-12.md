@@ -115,3 +115,7 @@ Owner reports normal firmware working after build and physical UAT request. Indi
 ## Feedback cleanup checkpoint
 
 `74a0205` removes inert reset speech/vibration calls without changing three-stage approval or final risk haptics. `982d4ca` deletes unused native speech and feedback stubs and misleading playback logs; preserves nonblocking haptic mailbox. No files deleted, no new tests executed. Browser audio untouched. Native audio inventory and build consolidation remain pending.
+
+## Phase 1 — build consolidation checkpoint
+
+`7deabc3` adds --clean and --debug to canonical signer build, retains historical flags, locks direct packaging cargo run calls, records toolchain, lockfile and overlay hashes, cache key and working-tree status. `a18f156` replaces duplicated build-clean.sh with a four-line wrapper. --clean forces platform rebuild, not cargo clean. Upstream xtask internal dependency locking remains unverified. No tests or target compilation performed for these commits. Preserve owner-confirmed working firmware; next simplify console installer and audit remaining native audio references.
