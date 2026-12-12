@@ -300,8 +300,8 @@ fn main() -> ! {
                                 let options = [10u64, 20, 60, 180, 300];
                                 let index = options.iter().position(|&v| v == idle_seconds).unwrap_or(3);
                                 match button {
-                                    Button::Left | Button::UpperLeft => idle_seconds = options[(index+4)%5],
-                                    Button::Right | Button::UpperRight => idle_seconds = options[(index+1)%5],
+                                    Button::Left => idle_seconds = options[(index+4)%5],
+                                    Button::Right => idle_seconds = options[(index+1)%5],
                                     Button::Select => {
                                         settings_open = false;
                                         let _ = screen::ethereum_menu(&mut display, selected);
@@ -323,7 +323,7 @@ fn main() -> ! {
                             }
                             if let Some((exists, choice)) = wallet_submenu {
                                 match button {
-                                    Button::Left | Button::Right | Button::Up | Button::Down | Button::UpperRight => {
+                                    Button::Left | Button::Right | Button::Up | Button::Down => {
                                         let next = choice ^ 1;
                                         if wallet_submenu_page(&mut display, exists, next) {
                                             wallet_submenu = Some((exists, next));
@@ -353,8 +353,6 @@ fn main() -> ! {
                             let next = match button {
                                 Button::Left | Button::Right => selected ^ 1,
                                 Button::Up | Button::Down => selected ^ 2,
-                                Button::UpperLeft => (selected + 3) % 4,
-                                Button::UpperRight => (selected + 1) % 4,
                                 _ => selected,
                             };
                             if next != selected {
