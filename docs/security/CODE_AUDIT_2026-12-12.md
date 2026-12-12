@@ -199,3 +199,7 @@ Owner reports prior speech extraction working without issues. `180cac3` extracts
 ## Phase 3 — wallet balance component
 
 Owner reports previous device component working without issues. `96efdc1` extracts WalletBalance.vue with props and events; parent retains network/RPC changes and review invalidation. No files deleted, dependencies added or tests executed for latest commit. Verify network switching, RPC editing, address retrieval and balance refresh. Firmware unchanged. Next contacts and transaction panels.
+
+## Phase 3 — contacts component
+
+Owner reports wallet balance component working without issues. `a6282fb` extracts ContactsPanel.vue, separates contacts and transaction panels, retains chain filtering, storage keys and parent review invalidation. No files deleted or tests executed for latest change. Verify contact add/remove/select and network switching. Firmware unchanged. Next transaction and simulation panels, CSP and dependency review.
