@@ -1,4 +1,5 @@
 <script>
+import WalletBalance from '../features/ethereum/WalletBalance.vue';
 import DeviceConnection from '../features/device/DeviceConnection.vue';
 import { speakReview, speakRecipient, cancelSpeech } from '../features/audio/speech.js';
 import { createSerialTransport } from '../features/device/serial.js';
@@ -17,7 +18,7 @@ import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {
-  components: { DeviceConnection },
+  components: { DeviceConnection, WalletBalance },
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -330,18 +331,7 @@ function wireCrc32(hex) {
 <main class="shell">
       <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBabConn</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
       <DeviceConnection :connected="connected" :app-active="appActive" :browser-supported="browserSupported" :connection-error="connectionError" :protocol-version="protocolVersion" @connect="connect" @disconnect="disconnect" />
-      <section class="panel">
-        <p class="eyebrow">ETHEREUM · READ ONLY</p><h2>Wallet</h2>
-        <label>Network <select v-model="network" @change="changeNetwork"><option v-for="(item,key) in networks" :key="key" :value="key">{{item.name}}</option></select></label>
-        <p class="muted small">Chain ID: {{networks[network].chainId}} · Network selection applies to browser balance only.</p>
-        <label>RPC URL <input v-model="rpc" @input="invalidateBalance();clearReview()" type="url" autocomplete="off" spellcheck="false"></label>
-        <div class="actions"><button class="secondary" @click="resetRpc">Reset default RPC</button><button @click="readAddress" :disabled="!connected||!appActive">Read device address</button></div>
-        <p class="muted">Public wallet address</p><p style="overflow-wrap:anywhere">{{address || 'Read address from BaoBAB'}}</p>
-        <h2>{{balance === '' ? '—' : balance}} ETH</h2>
-        <button @click="refreshBalance" :disabled="!address||balanceBusy">{{balanceBusy?'Loading…':'Refresh balance'}}</button>
-        <p v-if="walletError" role="alert">{{walletError}}</p>
-        <p class="muted small">RPC provider receives your public address. Verify receiving address on device. No signing or seed export.</p>
-      </section>
+      <WalletBalance :networks="networks" :network="network" :rpc="rpc" :connected="connected" :app-active="appActive" :address="address" :balance="balance" :balance-busy="balanceBusy" :wallet-error="walletError" @network-change="network = $event; changeNetwork()" @rpc-change="rpc = $event; invalidateBalance(); clearReview()" @reset-rpc="resetRpc" @read-address="readAddress" @refresh-balance="refreshBalance" />
       <section class="panel">
         <p class="eyebrow">CONTRACT ADDRESS BOOK</p><h2>Contracts and token balances</h2>
         <p class="muted">Identity sources are not safety guarantees. Token signing requires the updated firmware. Use testnet funds only.</p>
