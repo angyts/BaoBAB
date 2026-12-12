@@ -5,7 +5,7 @@ ROOT="$(cd "$APP_DIR/../../.." && pwd)"
 XOUS_CORE_DIR="${XOUS_CORE_DIR:-$ROOT/../xous-core-ce9a96e}"
 TARGET=riscv32imac-unknown-xous-elf
 EXPECTED=ce9a96e16c18aaff69a3a17635c177c3e4026df6
-DEBUG_TOOLS="${BAOBAB_DEBUG_TOOLS:-1}"
+DEBUG_TOOLS="${BAOBAB_DEBUG_TOOLS:-0}"
 case "$DEBUG_TOOLS" in
   1) FEATURES=(--features debug-tools); OUT="$APP_DIR/target/signer-candidate";;
   0) FEATURES=(--no-default-features); OUT="$APP_DIR/target/signer-release-candidate";;
@@ -17,7 +17,7 @@ rm -f "$OUT/apps.uf2" "$OUT/SHA256SUMS.txt" "$OUT/BUILD-INFO.txt"
 test "$(git -C "$XOUS_CORE_DIR" rev-parse HEAD)" = "$EXPECTED"
 USB_PATCH="$ROOT/firmware/patches/xous-usb-baseline/apply.py"
 
-(cd "$APP_DIR" && cargo build --release --target "$TARGET" "${FEATURES[@]}")
+(cd "$APP_DIR" && cargo build --locked --release --target "$TARGET" "${FEATURES[@]}")
 test -f "$ELF"
 # Build matching kernel/loader in the dedicated signer worktree.
 RELEASE="$XOUS_CORE_DIR/target/$TARGET/release"
