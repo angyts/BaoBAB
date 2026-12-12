@@ -1,3 +1,9 @@
+
+## Phase 1 regression checkpoint
+
+Owner reported 20/20 host tests passed, then target syntax failure in reset array corrected by `1d20454`. Owner subsequently reports successful build, flash and working firmware. Aggregate owner report only; engineering profile rebuild and individual regression transcripts not confirmed. Proceed to Phase 2 while retaining rollback artifacts.
+
+---
 ## Welcome artwork update — 2026-12-12
 
 The Ethereum launcher welcome screen uses packed monochrome elephant, seated elephant, tree, fruit and handwritten title assets. Left/right mirror and move eight pixels within x=0..70; Up uses a fixed-point bitmap tilt (not independently articulated head movement); Down selects the seated sprite. Idle wandering is disabled. Existing Select fruit interaction and UL+UR application launch gesture are retained. Display driver and refresh policy are unchanged.
