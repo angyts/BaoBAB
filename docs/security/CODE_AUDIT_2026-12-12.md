@@ -211,3 +211,7 @@ Owner reports contacts component working without issues. `f5ebaf4` extracts Tran
 ## Phase 3 — contract and simulation panel extraction
 
 Owner reports previous transaction panel working without issues. `e589d78` extracts ContractsPanel, SwapPanel, GuardianPanel and HoneypotPanel with props/events. Existing domain algorithms retained; numeric input event behavior and component bindings need regression verification. No files deleted, dependencies added or tests executed for latest commit. Firmware unchanged. Next CSP, vulnerability review and final browser regression.
+
+## Phase 3 — production CSP
+
+Owner reports prior contract/swap/simulation panel extraction working without issues. `47ec6f1` adds production HTML CSP and preview security headers; no unsafe-eval or inline scripts, HTTPS RPC and loopback HTTP retained, inline CSS temporarily allowed. Production hosting must supply frame-ancestors and other HTTP headers independently. No files deleted or tests executed. Run npm ci, npm test, npm run build, npm audit and production preview UAT. Dependency vulnerability review pending actual audit output. Firmware unchanged.
