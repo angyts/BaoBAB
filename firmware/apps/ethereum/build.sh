@@ -54,7 +54,7 @@ platform_key() {
         rustc -vV
         cargo -V
         rustup show active-toolchain
-        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$APP_DIR/console-normal.rs" "$APP_DIR/build.sh" Cargo.lock devkey/dev.key
+        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$APP_DIR/console-normal.rs" "$APP_DIR/console-debug.rs" "$APP_DIR/build.sh" Cargo.lock devkey/dev.key
         printf '%s\n' "$DEBUG_TOOLS" "${RUSTFLAGS:-}" "${CARGO_ENCODED_RUSTFLAGS:-}" "${CARGO_TARGET_RISCV32IMAC_UNKNOWN_XOUS_ELF_RUSTFLAGS:-}"
     ) | shasum -a 256 | awk '{print $1}'
 }
@@ -160,7 +160,7 @@ printf 'BaoBAB: %s\nXous: %s\nDetached apps: dabao-console, baobab-ethereum\nKer
     rustc -vV
     cargo -V
     rustup show active-toolchain
-    shasum -a 256 "$APP_DIR/Cargo.lock" "$STOCK_DIR/Cargo.lock" "$APP_DIR/console-normal.rs" "$APP_DIR/console-ping.py" "$USB_PATCH"
+    shasum -a 256 "$APP_DIR/Cargo.lock" "$STOCK_DIR/Cargo.lock" "$APP_DIR/console-normal.rs" "$APP_DIR/console-debug.rs" "$APP_DIR/console-ping.py" "$USB_PATCH"
 } >> "$STAGE/BUILD-INFO.txt"
 for f in xous.uf2 loader.uf2 inventory.txt SHA256SUMS.txt BUILD-INFO.txt; do cp "$STAGE/$f" "$OUT/$f"; done
 mv "$STAGE/apps.uf2" "$OUT/apps.uf2"
