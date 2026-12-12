@@ -175,3 +175,7 @@ Phase 2 target compiler errors corrected in `adbd9e8`; owner reports flashed suc
 ## Phase 3 — root SFC checkpoint
 
 `d627fd9` replaces legacy-app.js with App.vue and a runtime-only Vue entry point; adds minimal Vite transform using existing vue/compiler-sfc for conventional script/template components. No new dependencies. Custom transform is intentionally limited and untested; prefer standard Vue plugin if broader SFC support becomes necessary. Existing USB and transaction logic retained. No tests executed. Next: npm ci, npm test, npm run build; then remove legacy diagnostics and extract feature composables. Firmware unchanged.
+
+## Phase 3 — browser diagnostic removal
+
+Owner reports prior SFC build/test worked without issues (aggregate report). `d888e6a` removes raw command UI, serial log export and birdsong UI/oscillator/request handling from App.vue; preserves speech and signing pacing. Connection errors surfaced in UI. Development-only debug panel and legacy protocol helpers remain pending review. No files deleted or tests executed for latest change. Firmware unchanged. Next extract device and speech features, remove obsolete protocol helpers and harden CSP.
