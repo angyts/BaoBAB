@@ -52,8 +52,8 @@ pub fn create(
         let mut visits = 0usize;
         // Bound navigation so a held or repeated key cannot exhaust resources.
         for _ in 0..12 {
-            let mut lines = [Zeroizing::new(String::new()), Zeroizing::new(String::new()),
-                Zeroizing::new(String::new()), Zeroizing::new(String::new())];
+            // Two numbered English BIP39 words per row, 12 bytes each.
+            let mut lines: [Zeroizing<String>; 4] = core::array::from_fn(|_| Zeroizing::new(String::with_capacity(24)));
             for (i, word) in words.words().skip(page * 8).take(8).enumerate() {
                 use core::fmt::Write;
                 write!(&mut *lines[i % 4], "{:02} {:<8} ", page * 8 + i + 1, word).ok()?;
