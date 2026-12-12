@@ -10,6 +10,8 @@ publish = false
 [features]
 default = []
 debug-tools = []
+# Shared display driver startup tracing; never enabled by default.
+debug-boot = []
 
 [dependencies]
 qrcodegen = "=1.8.0"
