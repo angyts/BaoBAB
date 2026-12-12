@@ -1,3 +1,22 @@
+# Release candidate checklist — 12 December 2026
+
+Current execution checklist; historical checkpoints below are evidence, not current instructions. Submission deadline December 15, 9pm ET.
+
+- [ ] Preserve known-good UF2 bundle, hashes and installed kernel/loader compatibility.
+- [ ] Run cargo test --locked --workspace and Ethereum host tests.
+- [ ] Build normal firmware; verify process inventory, RRAM bounds and SHA256SUMS.
+- [ ] Run npm ci, npm test, npm run build and npm audit in companion/web.
+- [ ] Review vulnerability output before dependency changes.
+- [ ] Verify production preview and physical testnet signing, cancellation, repeated approval, sleep/wake and wallet identity.
+- [ ] Record exact release commit and owner UAT results.
+- [ ] Review public repository access, license, build instructions and 2–3 minute physical demonstration video.
+- [ ] Remove obsolete remote branches after checking their names and preserving any unique work; connected tools do not expose ref deletion.
+- [ ] Submit hackathon entry.
+
+No production security claim or real funds. Major feature changes frozen unless needed to resolve a defect. Remaining resource and documentation review, engineering profile regression and production security requirements remain open.
+
+---
+
 # Road to hackathon — BaoBAB Ethereum signer
 
 ## Crypto backend research gate — 9 December
