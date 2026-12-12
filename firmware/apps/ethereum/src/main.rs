@@ -837,7 +837,6 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
                 let started = timer.elapsed_ms();
                 log::info!("[WALLET] operation={} begin", op);
                 let result = (|| -> Option<usize> {
-                    if !wallet_storage::EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED { return Some(60); }
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
                     if op == 12 {
                         let state = wallet_storage::inspect(&mut store);
