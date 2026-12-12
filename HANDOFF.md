@@ -453,3 +453,7 @@ Owner confirmed Ethereum build at BaoBAB 0479776 completed, USB workaround verif
 ## Phase 5 — shared display regression
 
 Owner workspace test reported 78 passed, 1 failed in system core. `c7b11cd` corrects stale experimental FC test expectation: unchanged frame performs no I/O at budget; changed frame forces full refresh and resets counter. Production code unchanged. Rerun workspace tests pending; no tests executed by assistant.
+
+## Phase 5 — dead-code cleanup checkpoint
+
+Owner confirms corrected shared workspace tests pass. `9a6392d` removes unused GPIO display adapter module import and redundant elephant position assignments; updates stale main.rs description. Diagnostic GPIO driver retained pending hardware-tests archival. No files deleted or tests executed for latest change. Target build pending. Shared core still references softspi, framebuffer and controller; do not delete those drivers blindly. Next audit active README/build references and remaining diagnostic-only modules.
