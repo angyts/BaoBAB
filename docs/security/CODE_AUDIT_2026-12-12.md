@@ -104,3 +104,7 @@ Commits `d6bc80c`, `d99ef99`, `3151240`: remove remaining retired storage flag r
 ## Phase 1 — restricted console source checkpoint
 
 `9e25b55` separates public address query from physical wallet UI; `9b894fb` adds console-normal.rs with approved allowlist and existing CRC/chunk protocol. Inspected pinned upstream cmds.rs and ver.rs. New dispatcher is not yet integrated into build; verify upstream integration interface, browser address parsing and target compilation. Legacy patch remains active. No tests or flashing performed. Next: guarded overlay installer, normal defaults, build verification. Do not flash intermediate source.
+
+## Phase 1 — normal build integration checkpoint
+
+Commits `fee5717`, `1e41ce0`, `03a49f4`, `706338f`: guarded installer accepts exact normal overlay and installs it for profile 0; Cargo and both signer scripts default to normal; signer cargo build uses --locked; incremental platform cache includes normal console source. Legacy replacement chain remains for engineering profile and migration; full upstream lock enforcement and build consolidation pending. No compilation or physical testing executed. Owner should run host tests and normal target build, without flashing; inspect compiler output, inventory and hashes. Explicit engineering profile BAOBAB_DEBUG_TOOLS=1. Pinned Xous and USB workaround unchanged.
