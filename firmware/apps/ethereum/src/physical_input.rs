@@ -5,11 +5,11 @@ use crate::button_matrix::{Button, ButtonMatrix};
 // Only directional gestures may be buffered across a display update.
 pub struct PhysicalInput {
     raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    pub(crate) signing_sample: std::sync::Arc<std::sync::Mutex<(u64,u16,u64)>>,
-    pub(crate) queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64,bool)>>>,
-    pub(crate) stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    signing_sample: std::sync::Arc<std::sync::Mutex<(u64,u16,u64)>>,
+    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64,bool)>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
-    pub(crate) last_event_ms: std::cell::Cell<u64>,
+    last_event_ms: std::cell::Cell<u64>,
 }
 impl PhysicalInput {
     pub fn new() -> Self {
@@ -197,6 +197,22 @@ impl PhysicalInput {
             timer.sleep_ms(5).ok()?;
         }
     }
+    pub(crate) fn stopped(&self) -> bool {
+        self.stop.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub(crate) fn pop_event(&self) -> Result<Option<(Button, u64, bool)>, ()> {
+        self.queue.lock().map(|mut queue| queue.pop_front()).map_err(|_| ())
+    }
+
+    pub(crate) fn raw_sample(&self) -> Option<(u64, u16, u64)> {
+        self.signing_sample.lock().ok().map(|sample| *sample)
+    }
+
+    pub(crate) fn last_event_ms(&self) -> u64 {
+        self.last_event_ms.get()
+    }
+
     pub(crate) fn clear(&self) { self.queue.lock().unwrap().clear(); }
     
 }

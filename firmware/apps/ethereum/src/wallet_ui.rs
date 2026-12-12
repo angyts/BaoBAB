@@ -11,8 +11,8 @@ fn gesture(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer) -> Option<Butto
     matrix.clear();
     let deadline = visible.saturating_add(120_000);
     while timer.elapsed_ms() < deadline {
-        if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
-        let event = matrix.queue.lock().ok()?.pop_front();
+        if matrix.stopped() { return None; }
+        let event = matrix.pop_event().ok()?;
         if let Some((button, began, strict)) = event {
             if began <= visible { continue; }
             if !strict && button == Button::Select { return None; }
@@ -112,8 +112,8 @@ pub fn confirm_reset(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer,
             let deadline = visible.saturating_add(120_000);
             let mut accepted = false;
             while timer.elapsed_ms() < deadline {
-                if matrix.stop.load(std::sync::atomic::Ordering::Acquire) { break; }
-                let event = match matrix.queue.lock() { Ok(mut q) => q.pop_front(), Err(_) => break };
+                if matrix.stopped() { break; }
+                let event = match matrix.pop_event() { Ok(event) => event, Err(_) => break };
                 if let Some((button, began, strict)) = event {
                     if began > visible {
                         if button == Button::UpperLeft || (!strict && button == Button::Select) { break; }
@@ -136,10 +136,8 @@ fn reset_hold(input: &PhysicalInput, timer: &ticktimer::Ticktimer, expected: u16
     let mut armed = false;
     let mut result = false;
     while timer.elapsed_ms().saturating_sub(visible) < 120_000 {
-        if input.stop.load(std::sync::atomic::Ordering::Acquire) { break; }
-        let Ok(state) = input.signing_sample.lock() else { break; };
-        let (sample, raw, since) = *state;
-        drop(state);
+        if input.stopped() { break; }
+        let Some((sample, raw, since)) = input.raw_sample() else { break; };
         let now = timer.elapsed_ms();
         if sample <= visible || now.saturating_sub(sample) > 100 {
             armed = false;
@@ -334,7 +332,7 @@ pub fn keyboard_test(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer, displ
         let start = timer.elapsed_ms();
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "Hold SELECT: exit"]) { return false; }
         let finished = timer.elapsed_ms();
-        log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
+        log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms()) });
         match input.keyboard_event(timer,&mut selected,27, keyboard_move) {
             Some(Button::Select) => return true,
             Some(_) => { events += 1; },
@@ -390,8 +388,8 @@ mod keyboard_tests {
          let chord=Button::UpperLeft as u16 | Button::UpperRight as u16;
          if ButtonMatrix::ambiguous(chord) { return None; }
          while timer.elapsed_ms().saturating_sub(visible)<120_000 {
-             if input.stop.load(std::sync::atomic::Ordering::Acquire) { return None; }
-             let (sample,raw,since)=*input.signing_sample.lock().ok()?;
+             if input.stopped() { return None; }
+             let (sample,raw,since)=input.raw_sample()?;
              let now=timer.elapsed_ms();
              input.clear();
              if raw!=last_raw { log::debug!("[SIGN-HOLD] raw={:#05x} expected={:#05x}",raw,chord); last_raw=raw; }
@@ -507,8 +505,8 @@ mod keyboard_tests {
          let visible = timer.elapsed_ms();
          let deadline=visible.saturating_add(120000);
          loop {
-             if timer.elapsed_ms()>=deadline || input.stop.load(std::sync::atomic::Ordering::Acquire) {return false;}
-             let event=input.queue.lock().unwrap().pop_front();
+             if timer.elapsed_ms()>=deadline || input.stopped() {return false;}
+             let event=match input.pop_event() { Ok(event) => event, Err(_) => return false };
              match event {
                  Some((Button::Select,began,false)) if began>visible => return false,
                  Some((button,began,false)) if began>=visible => match button {
