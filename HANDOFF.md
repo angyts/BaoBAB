@@ -1,4 +1,10 @@
 
+## Build verification checkpoint
+
+`762a8cf` adds forbidden normal console ELF string checks and upstream Cargo.lock to platform cache key. These are supplementary checks, not proof of handler absence. No tests executed; no files deleted. Legacy console patch chain remains pending; preserve exact migration guards and known-good engineering profile when replacing it.
+
+---
+
 ## Phase 1 — build consolidation checkpoint
 
 `7deabc3` adds --clean and --debug to canonical signer build, retains historical flags, locks direct packaging cargo run calls, records toolchain, lockfile and overlay hashes, cache key and working-tree status. `a18f156` replaces duplicated build-clean.sh with a four-line wrapper. --clean forces platform rebuild, not cargo clean. Upstream xtask internal dependency locking remains unverified. No tests or target compilation performed for these commits. Preserve owner-confirmed working firmware; next simplify console installer and audit remaining native audio references.
