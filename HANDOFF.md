@@ -1,4 +1,9 @@
 
+## Normal firmware UAT — 12 December
+Owner reports normal firmware working after build and physical UAT request. Individual case transcripts not supplied; record as aggregate owner-reported pass, not independently verified per-case evidence. Preserve working candidate before further changes. Next: native audio and build cleanup.
+
+---
+
 ## Phase 1 — normal build integration checkpoint
 
 Commits `fee5717`, `1e41ce0`, `03a49f4`, `706338f`: guarded installer accepts exact normal overlay and installs it for profile 0; Cargo and both signer scripts default to normal; signer cargo build uses --locked; incremental platform cache includes normal console source. Legacy replacement chain remains for engineering profile and migration; full upstream lock enforcement and build consolidation pending. No compilation or physical testing executed. Owner should run host tests and normal target build, without flashing; inspect compiler output, inventory and hashes. Explicit engineering profile BAOBAB_DEBUG_TOOLS=1. Pinned Xous and USB workaround unchanged.
