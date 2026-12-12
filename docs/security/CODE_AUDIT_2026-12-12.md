@@ -127,3 +127,7 @@ Owner reports normal firmware working after build and physical UAT request. Indi
 ## Console installer simplification checkpoint
 
 `d627a4d` materializes engineering console source by replaying historical replacement expressions; `e8b96a6` replaces chain with guarded source selection; `9c30751` hashes both console sources. Exact upstream blob guard and tracked-change guard retained. Older intermediate generated console variants are no longer accepted; use a fresh pinned signer worktree if guard rejects, never overwrite local changes. Engineering source equivalence not independently verified byte-for-byte with Python; both profiles need compilation. No tests executed or files deleted. Remaining audio inventory, upstream xtask locking and final regression pending.
+
+## Phase 1 — residual audio and dependency checkpoint
+
+`8e6ea72` declares optional debug-boot feature for shared driver traces; default remains empty. `6452dce` rejects upstream Cargo.lock drift during xtask platform build (not equivalent to passing --locked to every internal Cargo invocation). Audio inventory: no dedicated native audio driver or audio dependency in active Ethereum package; remaining birdsong paths in obsolete Welcome/overlay and browser diagnostics deferred to their approved removal phases. Historical research retained. No files deleted or tests executed. Next: consolidated normal and engineering regression builds; preserve current working artifacts outside target first. Do not flash until hashes and installed platform compatibility verified.
