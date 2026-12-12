@@ -1,4 +1,10 @@
 
+## Console installer simplification checkpoint
+
+`d627a4d` materializes engineering console source by replaying historical replacement expressions; `e8b96a6` replaces chain with guarded source selection; `9c30751` hashes both console sources. Exact upstream blob guard and tracked-change guard retained. Older intermediate generated console variants are no longer accepted; use a fresh pinned signer worktree if guard rejects, never overwrite local changes. Engineering source equivalence not independently verified byte-for-byte with Python; both profiles need compilation. No tests executed or files deleted. Remaining audio inventory, upstream xtask locking and final regression pending.
+
+---
+
 ## Build verification checkpoint
 
 `762a8cf` adds forbidden normal console ELF string checks and upstream Cargo.lock to platform cache key. These are supplementary checks, not proof of handler absence. No tests executed; no files deleted. Legacy console patch chain remains pending; preserve exact migration guards and known-good engineering profile when replacing it.
