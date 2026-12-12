@@ -220,8 +220,8 @@ pub fn welcome_frame(owner: &mut Option<Screen>, anim: &crate::WelcomeAnimation,
     let Some(service) = owner.as_mut() else { return false; };
     let mut frame = Framebuffer::default();
     let font = BlitstrGlyphs;
-    draw_text(&mut frame, &font, 8, 4, "BaoBAB", TextStyle::Friendly, 1);
-    draw_sprite(&mut frame, 145, 7, sprites::TREE);
+    draw_sprite(&mut frame, 69, 0, sprites::TITLE);
+    draw_sprite(&mut frame, 158, 14, sprites::TREE);
     let pose_y = match anim.pose {
         crate::ElephantPose::Jump => 18,
         crate::ElephantPose::Sit => 38,
@@ -232,7 +232,7 @@ pub fn welcome_frame(owner: &mut Option<Screen>, anim: &crate::WelcomeAnimation,
     let wobble = if anim.pose == crate::ElephantPose::WalkB { 2 } else { 0 };
     let seated = matches!(anim.pose, crate::ElephantPose::Sit | crate::ElephantPose::Sleep);
     let sprite = if seated { SEATED_ELEPHANT } else { sprites::ELEPHANT };
-    draw_sprite_facing(&mut frame, anim.x, if seated { 46 } else { pose_y + wobble }, sprite, anim.direction < 0);
+    draw_sprite_facing(&mut frame, anim.x, if seated { 46 } else { pose_y + wobble + 12 }, sprite, anim.direction < 0);
     if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
     draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     let result = service.present_interactive(&frame, &mut [0u8; FRAME_BYTES]);
@@ -260,8 +260,8 @@ pub fn launcher_scene(owner: &mut Option<Screen>, apps: bool, elephant_x: i32, e
         draw_text(&mut frame, &font, 91, 80, "Ethereum", TextStyle::Friendly, 1);
         draw_text(&mut frame, &font, 8, 105, "SELECT: open", TextStyle::Monospace, 1);
     } else {
-        draw_sprite(&mut frame, 145, 7, sprites::TREE);
-        draw_sprite(&mut frame, elephant_x, elephant_y, sprites::ELEPHANT);
+        draw_sprite(&mut frame, 158, 14, sprites::TREE);
+        draw_sprite(&mut frame, elephant_x, (elephant_y + 12).min(46), sprites::ELEPHANT);
         if fruit { draw_sprite(&mut frame, 115, 77, sprites::FRUIT); }
         draw_text(&mut frame, &font, 8, 105, caption, TextStyle::Monospace, 1);
     }
