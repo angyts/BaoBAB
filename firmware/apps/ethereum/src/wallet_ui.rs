@@ -92,16 +92,13 @@ pub fn create(
 /// Collect three independent local approvals. This does not erase storage.
 pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
-    use crate::reset_feedback::{ResetStage, speak_warning, vibrate_warning};
     let stages = [
-        (ResetStage::Request, ["Reset wallet? 1/3", "Delete existing wallet?", "SELECT: yes", "UL: cancel"]),
-        (ResetStage::BackupWarning, ["Check backup 2/3", "Have all 24 words?", "SELECT: yes", "UL: cancel"]),
-        (ResetStage::FinalErase, ["FINAL WARNING 3/3", "Loss without backup", "Hold UL + UR: erase", "Hold SELECT: cancel"]),
+        ["Reset wallet? 1/3", "Delete existing wallet?", "SELECT: yes", "UL: cancel"],
+        ["Check backup 2/3", "Have all 24 words?", "SELECT: yes", "UL: cancel"]),
+        ["FINAL WARNING 3/3", "Loss without backup", "Hold UL + UR: erase", "Hold SELECT: cancel"],
     ];
-    for (i, (stage, lines)) in stages.into_iter().enumerate() {
+    for (i, lines) in stages.into_iter().enumerate() {
         if !screen::recovery_page(display, &lines) { return false; }
-        let _ = speak_warning(stage);
-        let _ = vibrate_warning(stage);
         if i == 2 { risk_feedback(3); matrix.clear(); }
         let final_stage = i == 2;
         let expected = if final_stage { Button::UpperLeft as u16 | Button::UpperRight as u16 } else { Button::Select as u16 };
