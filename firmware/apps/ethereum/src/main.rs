@@ -1,13 +1,10 @@
-//! Ethereum IPC and hardware diagnostics. No signing yet.
+//! BaoBAB launcher, Ethereum wallet and restricted device IPC.
 // Conditional compilation: only include this entry point on Xous, like C #ifdef.
 // The other main below is for host builds. The ! return type means never returns.
 #[cfg(target_os = "xous")]
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 
-#[cfg(target_os = "xous")]
-#[path = "../../../drivers/display/gpio_spi.rs"]
-mod gpio_spi;
 #[cfg(target_os = "xous")]
 #[path = "../../../drivers/display/bio_spi.rs"]
 mod bio_spi;
@@ -79,9 +76,8 @@ fn main() -> ! {
     let mut selected = 0usize;
     let mut receiving = false;
     let mut wallet_submenu = None::<(bool, usize)>;
-    let mut elephant_x = 16i32;
     let mut fruit = true;
-    let mut animation = WelcomeAnimation::new(elephant_x);
+    let mut animation = WelcomeAnimation::new(16);
 
     let mut last_activity = timer.elapsed_ms();
     let mut sleeping = false;
@@ -213,7 +209,6 @@ fn main() -> ! {
                     if foreground == Foreground::Welcome && raw == Some(0) && now.saturating_sub(last_activity) > 1500 && now.saturating_sub(last_activity) < idle_seconds * 1000 / 3 {
                         if animation.tick(now) {
                             if screen::welcome_frame(&mut display, &animation, fruit, "just wandering...") {
-                                elephant_x = animation.x;
                             }
                         }
                     }
@@ -276,7 +271,6 @@ fn main() -> ! {
                                 Button::LowerRight => { animation.walk(1); "stomp stomp!" }
                             };
                             if screen::welcome_frame(&mut display, &animation, next_fruit, caption) {
-                                elephant_x = animation.x;
                                 fruit = next_fruit;
                             }
                             last_activity = now;
