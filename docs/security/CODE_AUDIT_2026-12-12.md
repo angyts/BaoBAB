@@ -235,3 +235,7 @@ Owner workspace test reported 78 passed, 1 failed in system core. `c7b11cd` corr
 ## Phase 5 — dead-code cleanup checkpoint
 
 Owner confirms corrected shared workspace tests pass. `9a6392d` removes unused GPIO display adapter module import and redundant elephant position assignments; updates stale main.rs description. Diagnostic GPIO driver retained pending hardware-tests archival. No files deleted or tests executed for latest change. Target build pending. Shared core still references softspi, framebuffer and controller; do not delete those drivers blindly. Next audit active README/build references and remaining diagnostic-only modules.
+
+## Phase 5 — active setup documentation
+
+`89c8f9b` updates root, firmware and BaoBabConn README files to current architecture, removes obsolete audio instructions, clarifies Sepolia-tested multi-chain signing, adds npm preview script. Owner reports previous cleanup working; exact test output not supplied. No files deleted or tests executed in this batch. Historical docs and hardware experiment archival remain pending.
