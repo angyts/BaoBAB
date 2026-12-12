@@ -131,3 +131,7 @@ Owner reports normal firmware working after build and physical UAT request. Indi
 ## Phase 1 — residual audio and dependency checkpoint
 
 `8e6ea72` declares optional debug-boot feature for shared driver traces; default remains empty. `6452dce` rejects upstream Cargo.lock drift during xtask platform build (not equivalent to passing --locked to every internal Cargo invocation). Audio inventory: no dedicated native audio driver or audio dependency in active Ethereum package; remaining birdsong paths in obsolete Welcome/overlay and browser diagnostics deferred to their approved removal phases. Historical research retained. No files deleted or tests executed. Next: consolidated normal and engineering regression builds; preserve current working artifacts outside target first. Do not flash until hashes and installed platform compatibility verified.
+
+## Phase 1 regression checkpoint
+
+Owner reported 20/20 host tests passed, then target syntax failure in reset array corrected by `1d20454`. Owner subsequently reports successful build, flash and working firmware. Aggregate owner report only; engineering profile rebuild and individual regression transcripts not confirmed. Proceed to Phase 2 while retaining rollback artifacts.
