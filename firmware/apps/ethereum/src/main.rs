@@ -822,7 +822,6 @@ fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Sc
                     let words = wallet_crypto::mnemonic(&root).ok()?;
                     let actual = wallet_crypto::address(&words).ok()?;
                     drop(words); drop(root);
-                    if expected_address.is_some_and(|expected| expected != actual) { return None; }
                     let address = wallet_crypto::checksum_address(&actual);
                     let address = core::str::from_utf8(&address).ok()?;
                     if !screen::receive(display,address) { return None; }
@@ -869,8 +868,10 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
                     }
                     let root = match store.load() { Ok(root) => root, Err(e) => { log::warn!("[WALLET] load failed: {:?}", e); return None; } };
                     let words = wallet_crypto::mnemonic(&root).ok()?;
-                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    let actual = wallet_crypto::address(&words).ok()?;
                     drop(words); drop(root);
+                    if expected_address.is_some_and(|expected| expected != actual) { return None; }
+                    let address = wallet_crypto::checksum_address(&actual);
                     let address = core::str::from_utf8(&address).ok()?;
                     log::info!("Wallet verified: {}", address);
                     if !screen::wallet_page(display, &["SEPOLIA wallet", "Verified address:", &address[..14], &address[14..28], &address[28..]]) { return Some(63); }

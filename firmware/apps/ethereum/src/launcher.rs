@@ -1,7 +1,7 @@
 //! Elephant launcher animation state. No wallet or signing dependencies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ElephantPose { Idle, WalkA, WalkB, Jump, Sit, Wave, Sleep }
-pub(crate) struct WelcomeAnimation { pub(crate) x:i32, direction:i32, pub(crate) pose:ElephantPose, frame:u8, next_frame:u64, pose_until:u64, next_roam:u64 }
+pub(crate) struct WelcomeAnimation { pub(crate) x:i32, pub(crate) direction:i32, pub(crate) pose:ElephantPose, frame:u8, next_frame:u64, pose_until:u64, next_roam:u64 }
 impl WelcomeAnimation {
     pub(crate) const fn new(x:i32)->Self { Self{x,direction:1,pose:ElephantPose::Idle,frame:0,next_frame:0,pose_until:0,next_roam:0} }
     pub(crate) fn user_activity(&mut self, now:u64) { self.pose=ElephantPose::Idle; self.pose_until=0; self.next_roam=now+7000; }
