@@ -19,11 +19,3 @@ export function review(list,chainId,address,amount,token=null) {
   const network=chainId===1?'Ethereum Mainnet':'Sepolia testnet';
   return Object.freeze({chainId,address:recipient.address,amount,token:token?Object.freeze({...token}):null,name:known?.name??null, speech:known ? `You are preparing to send ${amount} ${unit} to ${known.name} on ${network}. Verify the address on your device.${warning}` : `You are preparing to send ${amount} ${unit} to someone not in your contact list on ${network}. Are you sure?${warning}`});
 }
-export function speakReview(draft) {
-  const synth=globalThis.speechSynthesis;
-  const voice=synth?.getVoices().find(v=>v.localService && /^en(?:-|$)/i.test(v.lang));
-  if (!voice) return false;
-  synth.cancel();
-  const utterance=new SpeechSynthesisUtterance(draft.speech);
-  utterance.voice=voice; synth.speak(utterance); return true;
-}

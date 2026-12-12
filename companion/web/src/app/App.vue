@@ -1,4 +1,5 @@
 <script>
+import { speakReview } from '../features/audio/speech.js';
 import { createSerialTransport } from '../features/device/serial.js';
 import { ref, onBeforeUnmount } from 'vue';
 import { parseCompanionLine } from '../features/device/protocol.js';
@@ -11,7 +12,7 @@ import {createRegistry} from '../features/ethereum/contract-registry.js';
 import {loadContracts,saveContract,removeContract} from '../features/ethereum/contract-storage.js';
 import {discoverToken} from '../features/ethereum/token-discovery.js';
 import { prepareTransfer, verifySigned, broadcastTransfer } from '../features/ethereum/transfer.js';
-import { contactKey, contact, review, speakReview } from '../features/contacts/contacts.js';
+import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {

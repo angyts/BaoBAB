@@ -1,21 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCompanionLine, formatAudioResult } from './protocol.js';
+import { parseCompanionLine } from './protocol.js';
 
 test('parses version negotiation with a logger prefix', () => {
   assert.deepEqual(parseCompanionLine('INFO:device: BAOBAB/1 HELLO OK 1'), { type: 'hello', version: '1' });
 });
-test('parses birdsong request', () => {
-  assert.deepEqual(parseCompanionLine('INFO:device: BAOBAB/1 EVENT AUDIO_PLAY 42 birdsong'), { type: 'audio-play', id: '42' });
-});
-test('parses expired audio request', () => {
-  assert.deepEqual(parseCompanionLine('WARN:device: BAOBAB/1 EVENT AUDIO_EXPIRED 42'), { type: 'audio-expired', id: '42' });
-});
-test('ignores unrelated serial output', () => {
+test('ignores obsolete audio events and unrelated serial output', () => {
+  assert.equal(parseCompanionLine('BAOBAB/1 EVENT AUDIO_PLAY 42 birdsong'), null);
+  assert.equal(parseCompanionLine('BAOBAB/1 EVENT AUDIO_EXPIRED 42'), null);
   assert.equal(parseCompanionLine('[console] ver xous'), null);
-});
-test('formats allowed results and rejects invalid fields', () => {
-  assert.equal(formatAudioResult('42', 'PASS'), 'app audio-result 42 PASS');
-  assert.throws(() => formatAudioResult('bad id', 'PASS'));
-  assert.throws(() => formatAudioResult('id', 'MAYBE'));
 });
