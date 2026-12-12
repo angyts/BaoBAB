@@ -16,20 +16,24 @@ Supersedes earlier accelerator availability assessments, not wallet security gat
 
 ## Trust boundaries
 
-- **Untrusted host:** Mac client, RPC responses, ENS names, transaction simulations, contract labels, AI (if added), and streamed speech.
-- **Device responsibility:** Independently parse the exact unsigned transaction, enforce Sepolia chain ID and supported-operation allowlist, display verified fields, require physical approval, and sign only the approved payload.
+- **Untrusted host:** BaoBabConn, RPC responses, ENS names, transaction simulations, contract labels, AI (if added), and streamed speech.
+- **Device responsibility:** Independently parse the exact unsigned transaction, validate the transaction chain ID and supported-operation allowlist, display verified fields, require physical approval, and sign only the approved payload.
 - **Signing material:** Disposable testnet-only secret. Do not rely on undocumented or deprecated Baochip key slots. The official Baochip RRAM documentation describes a deprecated crypto key-slot region.
 - **Boot / firmware:** Xous isolation, secure boot, signing services and physical resistance must be audited before any stronger claim.
 
 ## Required invariants
 
-1. Never sign chain ID 1 in hackathon mode.
+1. Multi-chain signing is intentional; Sepolia is the tested network. Use disposable testnet keys and assets only.
 2. Never allow a host-provided explanation or audio clip to override device-derived facts.
 3. Never sign an unknown or malformed payload by default.
 4. Confirmation must be physically initiated after critical fields are shown.
-5. A timeout, reset, crash, cable disconnect or rejection produces no signature.
+5. A rejected or expired approval must not authorize signing. Disconnect is not a guaranteed cancellation of an already accepted device request; use physical cancellation and do not assume a signed transaction can be revoked.
 6. The returned signature must correspond to the exact payload hash shown for approval.
 7. No real wallet seed phrases, private keys or mainnet funds in development.
+
+## Outstanding production requirements
+
+Production keystore access control, authenticated firmware upgrades, secure boot, anti-rollback and production signing keys remain outstanding. AES-KWP wrapped storage is accepted for this experimental prototype only. CRC32 is accidental corruption detection, not authentication. The integrated launcher and signer share a process; this is not isolation of untrusted applications.
 
 ## Limits
 
