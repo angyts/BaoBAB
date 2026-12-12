@@ -183,3 +183,7 @@ Owner reports prior SFC build/test worked without issues (aggregate report). `d8
 ## Phase 3 — serial transport extraction
 
 Owner reports previous diagnostic removal working without issues. `8eef6a4` extracts Web Serial lifecycle, framing and paced writes into src/features/device/serial.js; application retains transaction policy and line interpretation. Existing 8-byte/40-ms pacing preserved. No files deleted or tests executed for this commit. Browser connection/reconnection and signing regression pending. Firmware unchanged.
+
+## Phase 3 — speech and protocol cleanup
+
+Owner reports previous serial extraction working without issues. `ca66acd` moves review speech into features/audio/speech.js and removes obsolete birdsong parsing/result formatting, replacing obsolete tests with rejection coverage. Recipient readout remains in App.vue. No files deleted, dependencies added or tests executed for latest change. Firmware unchanged. Next extract remaining speech and UI components, CSP and vulnerability review.
