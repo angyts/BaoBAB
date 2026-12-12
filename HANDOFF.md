@@ -1,4 +1,10 @@
 
+## Phase 2 — launcher animation extraction
+
+`1366b3c` moves elephant pose and animation state to launcher.rs and corrects inactivity settings navigation hint. Foreground event loop and signing activation policy remain in main.rs. No files deleted or tests executed. Next: consolidated target regression before further control or launcher changes; verify recovery, signing, cancellation and haptics. Remaining control standardization and full launcher separation not complete.
+
+---
+
 ## Phase 2 — keyboard policy separation
 
 `34754d1` moves keyboard event interpretation and cursor movement into wallet_ui.rs; physical_input.rs exposes generic atomic matching-event drain and event timestamp recording. Existing FIFO boundaries and strict-event filtering retained by source inspection; poisoned queue rejects. No files deleted or tests executed. Next: launcher extraction, remaining control hints and consolidated target regression.
