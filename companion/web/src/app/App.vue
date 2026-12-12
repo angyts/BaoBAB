@@ -1,4 +1,5 @@
 <script>
+import TransactionPanel from '../features/ethereum/TransactionPanel.vue';
 import ContactsPanel from '../features/contacts/ContactsPanel.vue';
 import WalletBalance from '../features/ethereum/WalletBalance.vue';
 import DeviceConnection from '../features/device/DeviceConnection.vue';
@@ -19,7 +20,7 @@ import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {
-  components: { DeviceConnection, WalletBalance, ContactsPanel },
+  components: { DeviceConnection, WalletBalance, ContactsPanel, TransactionPanel },
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -184,6 +185,13 @@ export default {
         reviewStep.value=1;replayReview();
       }catch(e){swapError.value=e.message;}
     }
+    function changeTransactionField(field, value) {
+      const fields = { recipient, asset, operation, amount, nonceOverride };
+      if (!Object.hasOwn(fields, field)) return;
+      fields[field].value = value;
+      if (field === 'asset') operation.value = 'transfer';
+      clearReview();
+    }
     function prepareReview() {
       clearReview(); contactError.value='';
       try {
@@ -301,6 +309,7 @@ export default {
     });
 
     return {
+      changeTransactionField,
       swapAmount,swapBps,swapQuote,swapAllowance,swapError,swapBusy,refreshSwap,stageSwap,formatUnits,
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
       guardianCases, guardianSelected, honeyResult, honeyBusy, honeyError, runHoneyProbe, HONEYPOT_FIXTURE,
@@ -371,30 +380,7 @@ function wireCrc32(hex) {
         </div>
       </section>
       <ContactsPanel :contacts="contacts" :chain-id="networks[network].chainId" v-model:contact-name="contactName" v-model:contact-address="contactAddress" @add-contact="addContact" @use-recipient="recipient = $event; clearReview()" @remove-contact="removeContact" />
-      <section class="panel">
-        <h2>Prepare transfer (experimental)</h2>
-        <label>{{operation==='transfer'?'Recipient':'Spender'}} <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
-        <label>Asset <select v-model="asset" @change="operation='transfer';clearReview()" :disabled="busy"><option value="">ETH</option><option v-for="item in registryEntries().filter(c=>c.kind==='erc20')" :key="item.address" :value="item.address">{{item.symbol}} · {{item.source}} · {{item.address}}</option></select></label>
-        <label>Operation <select v-model="operation" @change="clearReview" :disabled="busy"><option value="transfer">Transfer</option><option v-if="asset" value="exact">Approve exact amount</option><option v-if="asset" value="unlimited">Approve unlimited</option><option v-if="asset" value="revoke">Revoke allowance</option></select></label><p v-if="operation==='unlimited'" role="alert">Unlimited approval can expose current and future token balances. Two separate hardware holds required.</p>
-        <label v-if="operation!=='unlimited' && operation!=='revoke'">Amount <input v-model="amount" @input="clearReview" inputmode="decimal" placeholder="1"></label>
-        <label>Nonce (optional override)<input v-model="nonceOverride" @input="clearReview" inputmode="numeric" placeholder="Automatic (pending nonce)"></label><p class="muted small">Manual nonce may replace a pending transaction or delay execution. Leave blank for automatic selection.</p><button @click="prepareReview">Review transfer</button>
-        <p v-if="contactError" role="alert">{{contactError}}</p>
-        <div v-if="draft" style="margin-top:16px">
-          <strong>{{draft.name ? 'Saved contact: '+draft.name : 'WARNING: Unknown recipient'}}</strong>
-          <p>{{draft.speech}}</p><p v-if="draft.token" style="overflow-wrap:anywhere">Token contract: {{draft.token.address}} · {{draft.token.source}}</p><p style="overflow-wrap:anywhere">{{draft.address}}</p>
-          <p class="muted">{{speechStatus}}</p>
-          <button class="secondary" @click="replayReview">Replay audio</button>
-          <button class="secondary" @click="readRecipientOut">Read address out</button>
-          <p v-if="reviewStep===2">Double-check the entire recipient address. Confirm again only if correct.</p>
-          <div class="actions"><button v-if="reviewStep>0 && reviewStep<3" @click="confirmReview">{{reviewStep===2?'Confirm unknown recipient again':'Confirm review'}}</button><button class="secondary" @click="clearReview">Cancel</button></div>
-          <div v-if="txState==='expired'"><p role="alert">{{txMessage}}</p><button @click="prepareReview">Refresh transaction</button></div>
-          <div v-if="reviewStep===3">
-            <button v-if="txState==='idle'" @click="requestSigning" :disabled="!connected||!address">Request hardware signature</button>
-            <button v-if="['retry','uncertain'].includes(txState)" @click="broadcast">Retry broadcast / check status</button>
-            <p v-if="txNonce!==null">Transaction nonce: <strong>{{txNonce}}</strong></p><p role="status">{{txMessage}}</p><p v-if="txHash" style="overflow-wrap:anywhere">{{txHash}}</p>
-          </div>
-        </div>
-      </section>
+      <TransactionPanel :recipient="recipient" :asset="asset" :operation="operation" :amount="amount" :nonce-override="nonceOverride" :busy="busy" :registry-entries="registryEntries()" :contact-error="contactError" :draft="draft" :speech-status="speechStatus" :review-step="reviewStep" :tx-state="txState" :tx-message="txMessage" :connected="connected" :address="address" :tx-nonce="txNonce" :tx-hash="txHash" @change-field="changeTransactionField" @prepareReview="prepareReview" @replayReview="replayReview" @readRecipientOut="readRecipientOut" @confirmReview="confirmReview" @clearReview="clearReview" @requestSigning="requestSigning" @broadcast="broadcast" />
       <section class="panel">
         <p class="eyebrow">TRANSACTION GUARDIAN · EDUCATIONAL FIXTURES</p>
         <h2>Clear signing versus blind signing</h2>
