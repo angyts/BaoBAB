@@ -239,7 +239,7 @@ pub fn restore(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer,
             if unique_page {
                 if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR back Hold SEL cancel"]) { return None; }
             } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back Hold SEL"]) { return None; }
-            match input.keyboard_event(timer,&mut selected,count, keyboard_move)? {
+            match keyboard_event(input,timer,&mut selected,count)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if unique_page || keys[selected] == b'*' => {
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
@@ -275,6 +275,29 @@ pub fn restore(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer,
     let cleaned = screen::wallet_clean(display);
     log::info!("[RESTORE] entry completed={} cleanup success={}", result.is_some(), cleaned);
     if cleaned { result } else { None }
+}
+
+// Keyboard interpretation belongs to the wallet, not the scanner.
+fn keyboard_event(input: &PhysicalInput, timer: &ticktimer::Ticktimer, selected: &mut usize, count: usize) -> Option<Button> {
+    let directional = |button| matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
+    loop {
+        if input.stopped() { return None; }
+        if let Some((button, began, strict)) = input.pop_event().ok()? {
+            if strict { continue; }
+            input.record_event_ms(began);
+            if directional(button) {
+                *selected = keyboard_move(*selected, count, button);
+                input.drain_matching(directional, |button, began, strict| {
+                    if !strict {
+                        *selected = keyboard_move(*selected, count, button);
+                        input.record_event_ms(began);
+                    }
+                })?;
+            }
+            return Some(button);
+        }
+        timer.sleep_ms(5).ok()?;
+    }
 }
 
 fn keyboard_move(selected: usize, count: usize, direction: Button) -> usize {
@@ -333,7 +356,7 @@ pub fn keyboard_test(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer, displ
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "Hold SELECT: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms()) });
-        match input.keyboard_event(timer,&mut selected,27, keyboard_move) {
+        match keyboard_event(input,timer,&mut selected,27) {
             Some(Button::Select) => return true,
             Some(_) => { events += 1; },
             None => return false,

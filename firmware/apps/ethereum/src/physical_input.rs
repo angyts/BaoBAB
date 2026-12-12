@@ -166,37 +166,21 @@ impl PhysicalInput {
             } else { timer.sleep_ms(5).ok()?; }
         }
     }
-    // Consume only consecutive navigation events. Never cross an action boundary.
-    fn coalesce(&self, mut selected:usize, count:usize, keyboard_move: impl Fn(usize, usize, Button) -> usize) -> usize {
-        let mut queue=self.queue.lock().unwrap();
-        while let Some(&(button,began,strict))=queue.front() {
-            if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
+    // Drain consecutive matching events atomically without crossing an action boundary.
+    pub(crate) fn drain_matching(&self, matches: impl Fn(Button) -> bool, mut consume: impl FnMut(Button, u64, bool)) -> Option<()> {
+        let mut queue = self.queue.lock().ok()?;
+        while let Some(&(button, began, strict)) = queue.front() {
+            if !matches(button) { break; }
             queue.pop_front();
-            if strict { continue; }
-            selected=keyboard_move(selected,count,button);
-            self.last_event_ms.set(began);
+            consume(button, began, strict);
         }
-        selected
+        Some(())
     }
-    // Shared keyboard event loop: consume navigation exactly as the benchmark does.
-    // Text-entry actions are FIFO ordered; final approvals use next() separately.
-    pub(crate) fn keyboard_event(&self, timer: &ticktimer::Ticktimer, selected: &mut usize, count: usize, keyboard_move: impl Fn(usize, usize, Button) -> usize) -> Option<Button> {
-        use std::sync::atomic::Ordering;
-        loop {
-            if self.stop.load(Ordering::Acquire) { return None; }
-            let event = self.queue.lock().unwrap().pop_front();
-            if let Some((button, began, strict)) = event {
-                let directional = matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
-                if strict { continue; }
-                self.last_event_ms.set(began);
-                if directional {
-                    *selected = self.coalesce(keyboard_move(*selected,count,button),count,keyboard_move);
-                }
-                return Some(button);
-            }
-            timer.sleep_ms(5).ok()?;
-        }
+
+    pub(crate) fn record_event_ms(&self, began: u64) {
+        self.last_event_ms.set(began);
     }
+
     pub(crate) fn stopped(&self) -> bool {
         self.stop.load(std::sync::atomic::Ordering::Acquire)
     }
