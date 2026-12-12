@@ -409,7 +409,7 @@ fn main() -> ! {
                 motion_reported = false;
             }
             #[cfg(feature = "debug-tools")]
-            if matches!(scalar.id, 12..=15 | 17) && !foreground.signing_allowed() {
+            if matches!(scalar.id, 12 | 14 | 15 | 17) && !foreground.signing_allowed() {
                 let _ = xous::return_scalar(msg.sender, 63);
                 continue;
             }
@@ -431,7 +431,7 @@ fn main() -> ! {
             // "pong" when the numeric reply is 1. This process never sees text.
             // A scalar is a single numeric value, not a string or buffer.
             #[cfg(feature = "debug-tools")]
-            if (12..=13).contains(&scalar.id) && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
+            if scalar.id == 12 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
                 let result = wallet_create_or_info(scalar.id, &names, &mut trng_cid, matrix.as_ref().expect("input initialized"), &timer, &mut display);
                 let _ = xous::return_scalar(msg.sender, result);
                 continue;
@@ -532,6 +532,26 @@ fn main() -> ! {
             // Public foreground status: USB connectivity does not imply wallet activation.
             if scalar.id == 21 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 let _ = xous::return_scalar(msg.sender, if foreground.signing_allowed() { 81 } else { 80 });
+                continue;
+            }
+            // Public address query must not initiate a physical UI workflow.
+            if scalar.id == 13 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
+                let address = (|| -> Option<[u8; 42]> {
+                    let mut store = wallet_storage::XousKeystore::connect(&names).ok()?;
+                    let root = store.load().ok()?;
+                    let words = wallet_crypto::mnemonic(&root).ok()?;
+                    Some(wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?))
+                })();
+                let reply = match address {
+                    Some(address) => {
+                        if let Ok(address) = core::str::from_utf8(&address) {
+                            log::info!("Wallet verified: {}", address);
+                            62
+                        } else { 63 }
+                    }
+                    None => 63,
+                };
+                let _ = xous::return_scalar(msg.sender, reply);
                 continue;
             }
             // Read-only wallet status is available independently of debug tools.
