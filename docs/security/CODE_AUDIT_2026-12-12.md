@@ -135,3 +135,7 @@ Owner reports normal firmware working after build and physical UAT request. Indi
 ## Phase 1 regression checkpoint
 
 Owner reported 20/20 host tests passed, then target syntax failure in reset array corrected by `1d20454`. Owner subsequently reports successful build, flash and working firmware. Aggregate owner report only; engineering profile rebuild and individual regression transcripts not confirmed. Proceed to Phase 2 while retaining rollback artifacts.
+
+## Phase 2 — recovery allocation checkpoint
+
+`9faa6ae` preallocates four zeroizing recovery display rows, 24 bytes each (two numbered English BIP39 words at 12 bytes each). Existing cleanup and approval logic unchanged. No files deleted or tests executed for this change. Next: shorten signing entropy lifetime while preserving wallet identity binding; review creation readback against generated address. Phase 1 aggregate owner regression recorded in `4f5aecf` / `ee5da10`; engineering rebuild not separately confirmed.
