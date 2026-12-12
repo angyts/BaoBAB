@@ -500,8 +500,19 @@ fn main() -> ! {
                             if matrix.is_none() { matrix=Some(wallet_ui::RecoveryInput::new()); }
                             if !display_attempted { display_attempted=true; display=screen::init(); }
                             let mut store=wallet_storage::XousKeystore::connect(&names).ok()?;
-                            let root=store.load().ok()?;
+                            // Bind approval to the wallet identity, not a long-lived plaintext root.
+                            let expected = {
+                                let root = store.load().ok()?;
+                                let words = wallet_crypto::mnemonic(&root).ok()?;
+                                wallet_crypto::address(&words).ok()?
+                            };
                             if !wallet_ui::review_transfer(&tx,matrix.as_ref()?,&timer,&mut display) { return None; }
+                            let root = store.load().ok()?;
+                            let actual = {
+                                let words = wallet_crypto::mnemonic(&root).ok()?;
+                                wallet_crypto::address(&words).ok()?
+                            };
+                            if actual != expected { return None; }
                             tx.sign(&root)
                         })();
                         if let Some(signed)=result {
@@ -805,8 +816,10 @@ fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Sc
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
                     let root = store.load().ok()?;
                     let words = wallet_crypto::mnemonic(&root).ok()?;
-                    let address = wallet_crypto::checksum_address(&wallet_crypto::address(&words).ok()?);
+                    let actual = wallet_crypto::address(&words).ok()?;
                     drop(words); drop(root);
+                    if expected_address.is_some_and(|expected| expected != actual) { return None; }
+                    let address = wallet_crypto::checksum_address(&actual);
                     let address = core::str::from_utf8(&address).ok()?;
                     if !screen::receive(display,address) { return None; }
                     log::info!("[RECEIVE] Sepolia address: {}",address);
@@ -823,6 +836,7 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
                 log::info!("[WALLET] operation={} begin", op);
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
+                    let mut expected_address = None;
                     if op == 12 {
                         let state = wallet_storage::inspect(&mut store);
                         log::info!("[WALLET] pre-create state={:?}", state);
@@ -846,6 +860,8 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
                         reset_feedback::wallet_feedback(reset_feedback::WalletStage::Saving);
                         log::info!("[WALLET] local backup confirmed; saving");
                         if let Err(e) = store.save(&wallet.entropy) { log::warn!("[WALLET] save failed: {:?}", e); return None; }
+                        expected_address = Some(wallet.address);
+                        drop(wallet);
                     }
                     let root = match store.load() { Ok(root) => root, Err(e) => { log::warn!("[WALLET] load failed: {:?}", e); return None; } };
                     let words = wallet_crypto::mnemonic(&root).ok()?;
