@@ -1,4 +1,10 @@
 
+## Phase 2 — input semantics checkpoint
+
+`4d4d1f4` removes tactile navigation aliases from Ethereum tile menu, wallet submenu and idle settings. Joystick directions navigate; centre selects; upper-left submenu back remains contextual. Inspected RecoveryInput: one BIO scanner worker feeds raw samples and strict/keyboard events; diagnostic consumers use cached raw state. Existing CPU matrix module and diagnostic debounce consumers require further dependency review. No changes to approval timing, scanner or queue in this commit. No tests executed or files deleted. Remaining: update UI hints, standardize recovery/review controls, extract scanner API and separate launcher.
+
+---
+
 ## Phase 2 — wallet identity and entropy lifetime checkpoint
 
 `9fa2786` derives public address before physical review in a short zeroizing scope, reloads entropy after approval, compares derived identity and signs only on match. Creation retains generated public address, drops wallet object after save, and compares reloaded address before success. Existing transaction review and authorization untouched. No files deleted or tests executed. Target compilation and signing/creation regression, including mismatch rejection, pending. Next: standardize input semantics and inspect duplicate scanners.
