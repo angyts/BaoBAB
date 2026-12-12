@@ -1,6 +1,6 @@
 <script>
 import { ref, onBeforeUnmount } from 'vue';
-import { parseCompanionLine, formatAudioResult } from '../features/device/protocol.js';
+import { parseCompanionLine } from '../features/device/protocol.js';
 import '../assets/style.css';
 import {quotePools,readSwapAllowance,swapCall,V3_SEPOLIA} from '../features/ethereum/uniswap.js';
 import {probeHoneypot,HONEYPOT_FIXTURE} from '../features/ethereum/honeypot.js';
@@ -258,68 +258,16 @@ export default {
       address.value = ''; invalidateBalance();
       await sendLine('eth wallet address');
     }
-    const log = ref('');
-    const command = ref('');
+    const connectionError = ref('');
     const busy = ref(false);
-    const audioState = ref('idle');
-    const audioPrompt = ref('');
-    const audioResult = ref('');
     const protocolVersion = ref('not negotiated');
     const browserSupported = 'serial' in navigator;
-    let port, reader, writer, reading, audioContext, activeAudioId = null;
+    let port, reader, writer, reading;
     let decoder = new TextDecoder();
     let lineBuffer = '';
 
     function append(value) {
-      log.value = (log.value + value).slice(-100000);
-    }
-
-    async function unlockAudio() {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error('Web Audio is unavailable in this browser');
-      if (!audioContext) audioContext = new AudioContextClass();
-      if (audioContext.state === 'suspended') await audioContext.resume();
-      // A silent, short buffer unlocks audio after the explicit Connect gesture.
-      const buffer = audioContext.createBuffer(1, 1, audioContext.sampleRate);
-      const source = audioContext.createBufferSource();
-      source.buffer = buffer;
-      source.connect(audioContext.destination);
-      source.start();
-    }
-
-    function playBirdsong() {
-      if (!audioContext || audioContext.state !== 'running') throw new Error('Audio is not unlocked; disconnect and reconnect, then allow audio');
-      const now = audioContext.currentTime;
-      const master = audioContext.createGain();
-      master.gain.setValueAtTime(0.0001, now);
-      master.gain.exponentialRampToValueAtTime(0.18, now + 0.04);
-      master.gain.setValueAtTime(0.18, now + 3.3);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
-      master.connect(audioContext.destination);
-
-      // Original synthesized bird-call sequence. No external service or media fetch.
-      const chirps = [
-        [0.12, 1850, 2750, 0.15], [0.42, 2450, 1750, 0.12],
-        [0.82, 2100, 3100, 0.17], [1.18, 2850, 2200, 0.12],
-        [1.72, 1650, 2500, 0.18], [2.08, 2500, 3300, 0.12],
-        [2.52, 2250, 1650, 0.16], [2.92, 1900, 2850, 0.18]
-      ];
-      for (const [offset, startHz, endHz, duration] of chirps) {
-        const osc = audioContext.createOscillator();
-        const env = audioContext.createGain();
-        const start = now + offset;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(startHz, start);
-        osc.frequency.exponentialRampToValueAtTime(endHz, start + duration);
-        env.gain.setValueAtTime(0.0001, start);
-        env.gain.exponentialRampToValueAtTime(0.65, start + 0.012);
-        env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-        osc.connect(env);
-        env.connect(master);
-        osc.start(start);
-        osc.stop(start + duration + 0.02);
-      }
-      return new Promise(resolve => setTimeout(resolve, 3900));
+      if (debugEnabled) debug('serial', value.slice(0, 300));
     }
 
     async function sendLine(line) {
@@ -349,39 +297,11 @@ export default {
       if (event.type === 'hello') {
         protocolVersion.value = event.version;
         append('\n[companion] protocol ' + event.version + ' ready\n');
-      } else if (event.type === 'audio-expired') {
-        if (activeAudioId === event.id) {
-          activeAudioId = null;
-          audioState.value = 'error';
-          audioPrompt.value = 'The device audio request expired. Start the test again.';
-          append('\n[companion] audio request ' + event.id + ' expired\n');
-        }
-      } else if (event.type === 'audio-play') {
-        if (activeAudioId) {
-          append('\n[companion] ignored overlapping audio request\n');
-          return;
-        }
-        activeAudioId = event.id;
-        audioPrompt.value = 'BaoBaB requested the client birdsong test.';
-        audioResult.value = '';
-        audioState.value = 'playing';
-        append('\n[companion] playing synthesized birdsong for request ' + event.id + '\n');
-        try {
-          await playBirdsong();
-          audioState.value = 'confirm';
-        } catch (error) {
-          audioState.value = 'error';
-          audioPrompt.value = String(error);
-          append('\n[audio] ' + error + '\n');
-          if (connected.value) await sendLine(formatAudioResult(event.id, 'INCONCLUSIVE')).catch(() => {});
-          activeAudioId = null;
-        }
       }
     }
 
     async function connect() {
       if (!browserSupported) throw new Error('Web Serial requires desktop Chrome or Edge on localhost/HTTPS');
-      await unlockAudio();
       port = await navigator.serial.requestPort();
       await port.open({ baudRate: 1000000 });
       writer = port.writable.getWriter();
@@ -390,7 +310,6 @@ export default {
       connected.value = true;
       stopAppPoll();
       appPoll=setInterval(()=>void pollApp(),2500);
-      audioState.value = 'idle';
       append('\n[serial] connected\n');
       reading = (async () => {
         try {
@@ -409,31 +328,16 @@ export default {
             if (lineBuffer.length > 4096) lineBuffer = lineBuffer.slice(-2048);
           }
         } catch (error) {
-          append('\n[serial] ' + error + '\n');
+          connectionError.value = String(error);
         } finally {
           connected.value = false; stopAppPoll();
           if(['preparing','awaiting'].includes(txState.value)) clearReview();
-          activeAudioId = null;
-          audioState.value = 'idle';
-        }
+                }
       })();
-    }
-
-    async function confirmAudio(heard) {
-      if (!activeAudioId) return;
-      const status = heard ? 'PASS' : 'FAIL';
-      const line = formatAudioResult(activeAudioId, status);
-      await sendLine(line);
-      audioResult.value = status;
-      audioState.value = 'complete';
-      append('\n[companion] ' + line + '\n');
-      activeAudioId = null;
     }
 
     async function disconnect() {
       connected.value = false; stopAppPoll();
-      activeAudioId = null;
-      audioState.value = 'idle';
       await reader?.cancel();
       await reading;
       reader?.releaseLock();
@@ -443,43 +347,26 @@ export default {
       append('\n[serial] disconnected\n');
     }
 
-    async function submit() {
-      if (busy.value || !command.value.trim()) return;
-      await sendLine(command.value.trim());
-      command.value = '';
-    }
-
-    function save() {
-      const url = URL.createObjectURL(new Blob([log.value], { type: 'text/plain' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'baobab-session.log';
-      link.click();
-      URL.revokeObjectURL(url);
-    }
-
     async function safe(fn) {
-      try { await fn(); } catch (error) { append('\n[error] ' + error + '\n'); }
+      try { connectionError.value = ''; await fn(); } catch (error) { connectionError.value = String(error); }
     }
 
     onBeforeUnmount(() => {
       stopAppPoll();
       reader?.cancel().catch(() => {});
-      audioContext?.close().catch(() => {});
     });
 
     return {
       swapAmount,swapBps,swapQuote,swapAllowance,swapError,swapBusy,refreshSwap,stageSwap,formatUnits,
       contractAddress, contractResult, contractError, contractBusy, registryEntries, inspectToken, invalidateContract, saveDiscovered, deleteContract,
       guardianCases, guardianSelected, honeyResult, honeyBusy, honeyError, runHoneyProbe, HONEYPOT_FIXTURE,
-      connected, appActive, log, command, busy, audioState, audioPrompt, audioResult,
+      connected, appActive, busy, connectionError,
       debugEnabled, debugLog, clearDebug:()=>{debugLog.value='';},
       nonceOverride, txNonce, txState, txMessage, txHash, requestSigning, broadcast,
       contacts, contactName, contactAddress, recipient, amount, asset, operation, draft, reviewStep, contactError, speechStatus, addContact, removeContact, clearReview, prepareReview, replayReview, confirmReview, readRecipientOut,
       protocolVersion, browserSupported, networks, network, rpc, address, balance, walletError, balanceBusy,
       changeNetwork, resetRpc, invalidateBalance, refreshBalance, readAddress: () => safe(readAddress),
       connect: () => safe(connect), disconnect: () => safe(disconnect),
-      submit: () => safe(submit), confirmAudio: heard => safe(() => confirmAudio(heard)), save
     };
   }
 }
@@ -499,12 +386,12 @@ function wireCrc32(hex) {
 
 <template>
 <main class="shell">
-      <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBaB Lab</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
+      <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBabConn</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
       <section class="panel connection">
         <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
         <div class="actions"><button @click="connect" :disabled="connected||!browserSupported">Connect device</button><button class="secondary" @click="disconnect" :disabled="!connected">Disconnect</button></div>
         <p role="status">{{!connected ? "Please connect your BaoBAB device." : !appActive ? "Please open the Ethereum app on your BaoBAB." : "Ethereum app active."}}</p>
-        <p class="muted small">Protocol: {{protocolVersion}} · Audio is unlocked by the Connect gesture.</p>
+        <p v-if="connectionError" role="alert">{{connectionError}}</p><p class="muted small">Protocol: {{protocolVersion}}</p>
       </section>
       <section class="panel">
         <p class="eyebrow">ETHEREUM · READ ONLY</p><h2>Wallet</h2>
@@ -617,22 +504,7 @@ function wireCrc32(hex) {
           <p class="muted">This tests fixture execution, not arbitrary DEX honeypot detection.</p>
         </div>
       </section>
-      <section v-if="audioState!=='idle'" class="panel audio">
-        <p class="eyebrow">CLIENT-SIDE AUDIO TEST</p><h2>Birdsong</h2>
-        <p>{{audioPrompt}}</p>
-        <p v-if="audioState==='playing'" class="muted">Playing a short, original synthesized bird-call sequence…</p>
-        <template v-if="audioState==='confirm'">
-          <strong>Could you hear the sound from your computer?</strong>
-          <div class="actions"><button @click="confirmAudio(true)">Yes, I heard it</button><button class="secondary" @click="confirmAudio(false)">No sound</button></div>
-        </template>
-        <p v-if="audioState==='complete'">Client audio result: <strong>{{audioResult}}</strong></p>
-        <p v-if="audioState==='error'" class="muted">Reconnect after checking browser audio permission.</p>
-      </section>
-      <section class="panel"><div class="section-head"><div><p class="eyebrow">DEVICE OUTPUT</p><h2>Serial console</h2></div><button class="secondary" @click="save">Export log</button></div>
-        <pre>{{log}}</pre>
-        <form @submit.prevent="submit"><input v-model="command" :disabled="!connected||busy" placeholder="Enter console command"><button :disabled="!connected||busy">Send</button></form>
-      </section>
       <section v-if="debugEnabled" class="panel"><h2>Vue transaction debug</h2><p>Development only. Public transaction fields; no wallet secrets.</p><button class="secondary" @click="clearDebug">Clear debug log</button><pre>{{debugLog}}</pre></section>
-      <footer>Audio is played by this computer. It does not test a physical speaker connected to BaoBaB.</footer>
+      <footer>Transaction speech is played locally by your browser.</footer>
     </main>
 </template>
