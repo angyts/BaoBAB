@@ -171,3 +171,7 @@ Phase 2 target compiler errors corrected in `adbd9e8`; owner reports flashed suc
 ## Phase 3 — feature-first source migration
 
 `8c6cc4b` moves existing companion JS modules, tests and stylesheet into src/app, src/assets and src/features/{device,ethereum,contacts}, updates relative imports and HTML entry point. Old flat paths removed as moves, not functionality deletion. Legacy Vue root remains transitional; SFC compilation, audio extraction, diagnostics removal and CSP pending. No tests executed. Check README/dev script references to old paths. Firmware unchanged; owner Phase 2 UAT ongoing.
+
+## Phase 3 — root SFC checkpoint
+
+`d627fd9` replaces legacy-app.js with App.vue and a runtime-only Vue entry point; adds minimal Vite transform using existing vue/compiler-sfc for conventional script/template components. No new dependencies. Custom transform is intentionally limited and untested; prefer standard Vue plugin if broader SFC support becomes necessary. Existing USB and transaction logic retained. No tests executed. Next: npm ci, npm test, npm run build; then remove legacy diagnostics and extract feature composables. Firmware unchanged.
