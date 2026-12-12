@@ -1,4 +1,10 @@
 
+## Phase 3 — BaoBabConn initial checkpoint
+
+Phase 2 target compiler errors corrected in `adbd9e8`; owner reports flashed successfully and physical testing in progress, not yet final UAT pass. `18232e6` renames browser package/title to BaoBabConn and pins Vue/Vite to existing lockfile versions; viem unchanged. No dependency upgrades, files deleted or tests executed. Next: precompiled SFC and feature-first source migration; preserve USB pacing and transaction protocol. Vulnerability review pending.
+
+---
+
 ## Phase 2 — launcher animation extraction
 
 `1366b3c` moves elephant pose and animation state to launcher.rs and corrects inactivity settings navigation hint. Foreground event loop and signing activation policy remain in main.rs. No files deleted or tests executed. Next: consolidated target regression before further control or launcher changes; verify recovery, signing, cancellation and haptics. Remaining control standardization and full launcher separation not complete.
