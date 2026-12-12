@@ -1,9 +1,10 @@
 //! Trusted local backup of a TRNG-generated wallet root. No secret IPC or logging.
 use crate::{button_matrix::{Button, ButtonMatrix}, entropy, screen, wallet_crypto};
 use zeroize::Zeroizing;
+use crate::physical_input::PhysicalInput;
 use crate::reset_feedback::{wallet_feedback, WalletStage};
 
-fn gesture(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer) -> Option<Button> {
+fn gesture(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer) -> Option<Button> {
     // All approvals use the same debounced press/release event source.
     // Discard events from before the currently displayed prompt.
     let visible = timer.elapsed_ms();
@@ -34,7 +35,7 @@ pub struct Wallet {
 pub fn create(
     names: &xous_names::XousNames,
     cid: &mut Option<xous::CID>,
-    matrix: &RecoveryInput,
+    matrix: &PhysicalInput,
     timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>,
 ) -> Option<Wallet> {
@@ -90,7 +91,7 @@ pub fn create(
 }
 
 /// Collect three independent local approvals. This does not erase storage.
-pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
+pub fn confirm_reset(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     let stages = [
         ["Reset wallet? 1/3", "Delete existing wallet?", "SELECT: yes", "UL: cancel"],
@@ -129,7 +130,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
 }
 
 // Fresh, exact raw hold after a neutral interval on each displayed stage.
-fn reset_hold(input: &RecoveryInput, timer: &ticktimer::Ticktimer, expected: u16, cancel: u16, duration: u64) -> bool {
+fn reset_hold(input: &PhysicalInput, timer: &ticktimer::Ticktimer, expected: u16, cancel: u16, duration: u64) -> bool {
     let visible = timer.elapsed_ms();
     input.clear();
     let mut armed = false;
@@ -157,213 +158,7 @@ fn reset_hold(input: &RecoveryInput, timer: &ticktimer::Ticktimer, expected: u16
     result
 }
 
-// Dedicated CPU input worker, independent of blocking display refresh.
-// Only directional gestures may be buffered across a display update.
-pub struct RecoveryInput {
-    raw: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    signing_sample: std::sync::Arc<std::sync::Mutex<(u64,u16,u64)>>,
-    queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(Button,u64,bool)>>>,
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    worker: Option<std::thread::JoinHandle<()>>,
-    last_event_ms: std::cell::Cell<u64>,
-}
-impl RecoveryInput {
-    pub fn new() -> Self {
-        use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}};
-        let queue = Arc::new(Mutex::new(std::collections::VecDeque::with_capacity(32)));
-        let stop = Arc::new(AtomicBool::new(false));
-        let raw = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
-        let sample = raw.clone();
-        let signing_sample = Arc::new(Mutex::new((0u64, u16::MAX, 0u64)));
-        let signing_worker = signing_sample.clone();
-        let q = queue.clone(); let s = stop.clone();
-        let worker = std::thread::spawn(move || {
-            let Ok(timer) = ticktimer::Ticktimer::new() else { s.store(true,Ordering::Release); return; };
-            let Some(mut matrix) = crate::bio_matrix::BioMatrix::new() else {
-                log::error!("[BIO-BUTTONS] initialization failed");
-                s.store(true,Ordering::Release);
-                return;
-            };
-            log::info!("[BIO-BUTTONS] scanner active");
-            // Independent timestamp-based debounce, following QMK deferred per-key
-            // and Zephyr asymmetric press/release timing. No external dependency.
-            let mut repeat_at = [0u64; 9];
-            let mut select_fired = false;
-            let mut candidate = 0u16;
-            let mut stable_mask = 0u16;
-            let mut changed_at = [timer.elapsed_ms(); 10];
-            let mut release_since = timer.elapsed_ms();
-            let mut armed = false;
-            let mut pressed = 0;
-            let mut began = 0;
-            let mut scans = 0u32;
-            let mut rejected = 0u32;
-            let mut emitted = 0u32;
-            let mut report = timer.elapsed_ms();
-            while !s.load(Ordering::Acquire) {
-                let Some(raw) = matrix.scan(&timer) else {
-                    log::error!("[BIO-BUTTONS] scan failed");
-                    break;
-                };
-                sample.store(raw as u32,Ordering::Release);
-                { let mut state=signing_worker.lock().unwrap(); let now=timer.elapsed_ms(); if state.1!=raw || now.saturating_sub(state.0)>100 { state.2=now; } state.0=now; state.1=raw; }
-                scans = scans.saturating_add(1);
-                if timer.elapsed_ms().saturating_sub(report) >= 5000 {
-                    log::debug!("[BIO-BUTTONS] worker alive scans={} interval_ms={}", scans, timer.elapsed_ms().saturating_sub(report));
-                    log::debug!("[BIO-BUTTONS] interval rejected_samples={} emitted={}", rejected, emitted);
-                    rejected=0; emitted=0;
-                    scans = 0; report = timer.elapsed_ms();
-                }
-                let now = timer.elapsed_ms();
-                let mut changed = false;
-                let old_stable = stable_mask;
-                for bit in 0..10 {
-                    let mask = 1u16 << bit;
-                    if (candidate ^ raw) & mask != 0 {
-                        candidate ^= mask;
-                        changed_at[bit] = now;
-                    }
-                    let delay = if candidate & mask != 0 { 10 } else { 20 };
-                    if (stable_mask ^ candidate) & mask != 0 && now.saturating_sub(changed_at[bit]) >= delay {
-                        stable_mask ^= mask;
-                        changed = true;
-                    }
-                }
-                // One cancel request per debounced centre-button hold.
-                let select = Button::Select as u16;
-                if stable_mask & select == 0 { select_fired = false; }
-                if !select_fired && stable_mask & select != 0 && raw & select != 0
-                    && !ButtonMatrix::ambiguous(raw)
-                    && now.saturating_sub(changed_at[3]) >= 2000 {
-                    let mut queue = q.lock().unwrap();
-                    if queue.len() < 32 {
-                        queue.push_back((Button::Select, changed_at[3], false));
-                        select_fired = true;
-                    }
-                }
-                // Conventional key-down events with directional auto-repeat.
-                // Security prompts consume only the separate strict gesture stream.
-                if ButtonMatrix::ambiguous(raw) {
-                    repeat_at = [0; 9];
-                } else {
-                    let rising = stable_mask & !old_stable & raw;
-                    for button in crate::button_matrix::BUTTONS {
-                        if button == Button::Select { continue; }
-                        let mask = button as u16;
-                        let bit = mask.trailing_zeros() as usize;
-                        let directional = mask & 0x17 != 0;
-                        if raw & mask == 0 || stable_mask & mask == 0 {
-                            repeat_at[bit] = 0;
-                            continue;
-                        }
-                        let down = rising & mask != 0;
-                        let repeat = directional && repeat_at[bit] != 0 && now >= repeat_at[bit];
-                        if down || repeat {
-                            let mut q = q.lock().unwrap();
-                            if q.len() < 32 { q.push_back((button,now,false)); }
-                            else { q.clear(); log::warn!("[KEYBOARD] input queue overflow"); }
-                            repeat_at[bit] = now.saturating_add(if down {350} else {120});
-                        }
-                    }
-                }
-                // Never turn a multi-contact gesture into an approval.
-                // Require a clean release before rearming after ambiguity.
-                if raw != 0 { release_since = now; }
-                if ButtonMatrix::ambiguous(raw) || raw.count_ones()>1 || (pressed!=0 && raw!=0 && raw!=pressed) {
-                    rejected+=1;
-                    armed=false; pressed=0;
-                } else if raw == 0 && stable_mask == 0 && now.saturating_sub(release_since) >= 20 {
-                    if armed && pressed!=0 {
-                        if let Some(button)=crate::button_matrix::BUTTONS.into_iter().find(|b| *b as u16==pressed) {
-                            let mut q=q.lock().unwrap();
-                            if q.len()<32 { q.push_back((button,began,true)); emitted+=1; }
-                            else { q.clear(); log::warn!("[KEYBOARD] input queue overflow; pending events discarded"); }
-                        }
-                    }
-                    armed=true; pressed=0;
-                } else if armed && changed && stable_mask != 0 && stable_mask == raw && raw.count_ones()==1 && pressed==0 {
-                    pressed=stable_mask; began=changed_at[raw.trailing_zeros() as usize];
-                }
-                if timer.sleep_ms(1).is_err() { break; }
-            }
-            s.store(true,Ordering::Release);
-        });
-        Self { raw, signing_sample, queue, stop, worker:Some(worker), last_event_ms: std::cell::Cell::new(0) }
-    }
-    pub fn scan_raw(&self) -> Option<u16> {
-        use std::sync::atomic::Ordering;
-        if self.stop.load(Ordering::Acquire) { return None; }
-        let raw=self.raw.load(Ordering::Acquire);
-        if raw>1023 { None } else { Some(raw as u16) }
-    }
-    // Nonblocking foreground consumer. Only fresh, completed single-key
-    // gestures are accepted; never consume signing authorization here.
-    pub fn foreground_button(&self, visible_since: u64) -> Option<Button> {
-        use std::sync::atomic::Ordering;
-        if self.stop.load(Ordering::Acquire) { return None; }
-        let mut queue = self.queue.lock().ok()?;
-        while let Some((button, began, strict)) = queue.pop_front() {
-            if strict && began > visible_since { return Some(button); }
-        }
-        None
-    }
-
-    pub fn clear_foreground_input(&self) { self.clear(); }
-
-    fn next(&self,timer:&ticktimer::Ticktimer, visible_since:u64, navigation:bool)->Option<Button> {
-        use std::sync::atomic::Ordering;
-        loop {
-            if self.stop.load(Ordering::Acquire) { return None; }
-            let event=self.queue.lock().unwrap().pop_front();
-            if let Some((button,began,strict))=event {
-                let directional=matches!(button,Button::Up|Button::Down|Button::Left|Button::Right);
-                if (strict && (began>visible_since || (navigation && directional))) || (!strict && button == Button::Select && began>visible_since) { self.last_event_ms.set(began); return Some(button); }
-                log::debug!("[INPUT] stale action discarded");
-            } else { timer.sleep_ms(5).ok()?; }
-        }
-    }
-    // Consume only consecutive navigation events. Never cross an action boundary.
-    fn coalesce(&self, mut selected:usize, count:usize) -> usize {
-        let mut queue=self.queue.lock().unwrap();
-        while let Some(&(button,began,strict))=queue.front() {
-            if !matches!(button,Button::Up|Button::Down|Button::Left|Button::Right) { break; }
-            queue.pop_front();
-            if strict { continue; }
-            selected=keyboard_move(selected,count,button);
-            self.last_event_ms.set(began);
-        }
-        selected
-    }
-    // Shared keyboard event loop: consume navigation exactly as the benchmark does.
-    // Text-entry actions are FIFO ordered; final approvals use next() separately.
-    fn keyboard_event(&self, timer: &ticktimer::Ticktimer, selected: &mut usize, count: usize) -> Option<Button> {
-        use std::sync::atomic::Ordering;
-        loop {
-            if self.stop.load(Ordering::Acquire) { return None; }
-            let event = self.queue.lock().unwrap().pop_front();
-            if let Some((button, began, strict)) = event {
-                let directional = matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
-                if strict { continue; }
-                self.last_event_ms.set(began);
-                if directional {
-                    *selected = self.coalesce(keyboard_move(*selected,count,button),count);
-                }
-                return Some(button);
-            }
-            timer.sleep_ms(5).ok()?;
-        }
-    }
-    fn clear(&self) { self.queue.lock().unwrap().clear(); }
-    
-}
-impl Drop for RecoveryInput {
-    fn drop(&mut self) {
-        self.stop.store(true,std::sync::atomic::Ordering::Release);
-        if let Some(worker)=self.worker.take() { let _=worker.join(); }
-    }
-}
-
-fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
+fn confirm_quit(input: &PhysicalInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<bool> {
     input.clear();
     if !screen::recovery_page(display, &["Quit restoration?", "Entered words will be lost", "UL: quit  UR: resume"]) { return None; }
@@ -379,7 +174,7 @@ fn confirm_quit(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
 }
 
 /// Local dictionary selection. No mnemonic material crosses USB.
-pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
+pub fn restore(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> Option<Zeroizing<[u8;32]>> {
     let input = matrix;
     log::info!("[WALLET-UI] input session begin");
@@ -446,7 +241,7 @@ pub fn restore(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
             if unique_page {
                 if !screen::recovery_page(display, &[&heading, &shown, "UL: accept word", "UR back Hold SEL cancel"]) { return None; }
             } else if !screen::recovery_page(display, &[&heading, &shown, &rows[0], &rows[1], &rows[2], "UL OK UR back Hold SEL"]) { return None; }
-            match input.keyboard_event(timer,&mut selected,count)? {
+            match input.keyboard_event(timer,&mut selected,count, keyboard_move)? {
                 Button::Up | Button::Down | Button::Left | Button::Right => {},
                 Button::UpperLeft if unique_page || keys[selected] == b'*' => {
                     let chosen = if matches == 1 { first } else { dictionary.binary_search(&prefix.as_str()).ok()? };
@@ -528,7 +323,7 @@ fn fill_keyboard_rows(rows: &mut [Zeroizing<String>;3], keys: &[u8], selected: u
     }
 }
 
-pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
+pub fn keyboard_test(matrix: &PhysicalInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
     let input = matrix;
     input.clear();
     let result = (|| {
@@ -540,7 +335,7 @@ pub fn keyboard_test(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer, displ
         if !screen::recovery_page(display, &["Keyboard test", &rows[0], &rows[1], &rows[2], "Hold SELECT: exit"]) { return false; }
         let finished = timer.elapsed_ms();
         log::info!("[KEYBOARD] event_batches={} present_ms={} press_to_visible_ms={}", events, finished.saturating_sub(start), if events == 0 { 0 } else { finished.saturating_sub(input.last_event_ms.get()) });
-        match input.keyboard_event(timer,&mut selected,27) {
+        match input.keyboard_event(timer,&mut selected,27, keyboard_move) {
             Some(Button::Select) => return true,
             Some(_) => { events += 1; },
             None => return false,
@@ -581,7 +376,7 @@ mod keyboard_tests {
 }
 
  /// Separate signing policy; never consume queued navigation events for authorization.
- pub fn authorize_signing(input: &RecoveryInput, timer: &ticktimer::Ticktimer,
+ pub fn authorize_signing(input: &PhysicalInput, timer: &ticktimer::Ticktimer,
      display: &mut Option<screen::Screen>, stage:u8,total:u8) -> bool {
      use crate::reset_feedback::{signing_haptic, SigningStage};
      let result=(|| -> Option<bool> {
@@ -629,7 +424,7 @@ mod keyboard_tests {
  }
 
  // Review the exact immutable transaction that will be signed.
- pub fn review_transfer(tx: &crate::transaction::Transfer, input: &RecoveryInput,
+ pub fn review_transfer(tx: &crate::transaction::Transfer, input: &PhysicalInput,
      timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> bool {
      fn eth(n:u128)->String {
          let mut s=format!("{}.{:018}",n/1_000_000_000_000_000_000,n%1_000_000_000_000_000_000);
@@ -735,7 +530,7 @@ mod keyboard_tests {
 
 // Each stage requires a fresh neutral sample after its screen is visible.
 // A continuous hold cannot authorize the second stage.
-pub fn authorize_repeated(input:&RecoveryInput,timer:&ticktimer::Ticktimer,display:&mut Option<screen::Screen>,unlimited:bool)->bool {
+pub fn authorize_repeated(input:&PhysicalInput,timer:&ticktimer::Ticktimer,display:&mut Option<screen::Screen>,unlimited:bool)->bool {
     let total=if unlimited {2}else{1};
     for stage in 1..=total {
         if !authorize_signing(input,timer,display,stage,total){return false;}

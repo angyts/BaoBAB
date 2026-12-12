@@ -32,6 +32,8 @@ mod wallet_storage;
 mod reset_feedback;
 #[cfg(target_os = "xous")]
 mod wallet_ui;
+#[cfg(target_os = "xous")]
+mod physical_input;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod storage_test;
 
@@ -62,7 +64,7 @@ fn main() -> ! {
     let mut tx_offset = 0usize;
     let mut foreground = Foreground::Welcome;
     let mut visible_since = {
-        matrix = Some(wallet_ui::RecoveryInput::new());
+        matrix = Some(physical_input::PhysicalInput::new());
         display_attempted = true;
         display = screen::init();
         let _ = screen::launcher_page(&mut display, false);
@@ -420,7 +422,7 @@ fn main() -> ! {
             if [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0;4] {
                 if matches!(scalar.id, 1 | 3 | 4 | 12 | 14 | 15 | 16) && matrix.is_none() {
                     log::info!("[BIO-BUTTONS] explicit first initialization");
-                    matrix = Some(wallet_ui::RecoveryInput::new());
+                    matrix = Some(physical_input::PhysicalInput::new());
                 }
                 if matches!(scalar.id, 2 | 3 | 12 | 13 | 14 | 15 | 16 | 17) && !display_attempted {
                     display_attempted = true;
@@ -495,7 +497,7 @@ fn main() -> ! {
                         tx_wire.fill(0);
                         let result=(|| -> Option<Vec<u8>> {
                             let tx=tx?;
-                            if matrix.is_none() { matrix=Some(wallet_ui::RecoveryInput::new()); }
+                            if matrix.is_none() { matrix=Some(physical_input::PhysicalInput::new()); }
                             if !display_attempted { display_attempted=true; display=screen::init(); }
                             let mut store=wallet_storage::XousKeystore::connect(&names).ok()?;
                             // Bind approval to the wallet identity, not a long-lived plaintext root.
@@ -640,7 +642,7 @@ fn main() {
 }
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-fn menu_test(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+fn menu_test(matrix: &physical_input::PhysicalInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
     use button_matrix::{Button, Debouncer};
     let mut selected = 0;
     log::info!("Menu start: rendering initial frame");
@@ -713,7 +715,7 @@ fn menu_test(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, di
 }
 
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
-fn monitor_buttons(matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer) -> usize {
+fn monitor_buttons(matrix: &physical_input::PhysicalInput, timer: &ticktimer::Ticktimer) -> usize {
     let start = timer.elapsed_ms();
     let mut last = None;
     let mut changed = start;
@@ -829,7 +831,7 @@ fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Sc
 }
 
 #[cfg(target_os = "xous")]
-fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mut Option<xous::CID>, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mut Option<xous::CID>, matrix: &physical_input::PhysicalInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let started = timer.elapsed_ms();
                 log::info!("[WALLET] operation={} begin", op);
                 let result = (|| -> Option<usize> {
@@ -890,7 +892,7 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
 }
 
 #[cfg(target_os = "xous")]
-fn wipe_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+fn wipe_wallet(names: &xous_names::XousNames, matrix: &physical_input::PhysicalInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
                     let expected = wallet_storage::load_wrapped(&mut store).ok()?;
@@ -915,7 +917,7 @@ fn wipe_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput,
 }
 
 #[cfg(target_os = "xous")]
-fn restore_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
+fn restore_wallet(names: &xous_names::XousNames, matrix: &physical_input::PhysicalInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
                     if wallet_storage::inspect(&mut store) != wallet_storage::WalletState::BlankCandidate { return Some(61); }
