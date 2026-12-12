@@ -258,7 +258,7 @@ fn main() -> ! {
                             let caption = match button {
                                 Button::Left => { animation.walk(-1); "stomp stomp!" }
                                 Button::Right => { animation.walk(1); "stomp stomp!" }
-                                Button::Up => { animation.jump(); "wheee!" }
+                                Button::Up => { animation.jump(); "looking up!" }
                                 Button::Down => { animation.sit(); "little sit" }
                                 Button::Select => { next_fruit = !fruit; if fruit { "nom nom!" } else { "it grew back!" } }
                                 Button::UpperLeft => { animation.wave(); "hello!" }
@@ -1003,24 +1003,7 @@ impl WelcomeAnimation {
     fn jump(&mut self) { self.pose=ElephantPose::Jump; self.pose_until=0; }
     fn sit(&mut self) { self.pose=ElephantPose::Sit; }
     fn wave(&mut self) { self.pose=ElephantPose::Wave; }
-    fn tick(&mut self, now:u64)->bool {
-        if now<self.next_frame { return false; }
-        self.next_frame=now+240;
-        if self.pose_until>0 && now>=self.pose_until { self.pose=ElephantPose::Idle; self.pose_until=0; }
-        if self.pose==ElephantPose::Idle && now>=self.next_roam {
-            self.direction=if self.x>132 {-1} else if self.x<8 {1} else if self.frame&1==0 {1} else {-1};
-            self.x=(self.x+self.direction*4).clamp(0,152);
-            self.pose=if self.frame&3==0 {ElephantPose::Wave} else {ElephantPose::WalkA};
-            self.frame=self.frame.wrapping_add(1);
-            self.pose_until=now+480;
-            self.next_roam=now+1800;
-            return true;
-        }
-        if matches!(self.pose,ElephantPose::WalkA|ElephantPose::WalkB) {
-            self.pose=if self.pose==ElephantPose::WalkA {ElephantPose::WalkB} else {ElephantPose::WalkA};
-            return true;
-        }
-        false
+    fn tick(&mut self, _now:u64)->bool { false
     }
 }
 
