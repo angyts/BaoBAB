@@ -195,3 +195,7 @@ Owner reports previous audio/protocol batch working without issues. `450d841` ce
 ## Phase 3 — device connection component
 
 Owner reports prior speech extraction working without issues. `180cac3` extracts DeviceConnection.vue with explicit props and connect/disconnect events; transport and transaction logic unchanged. No files deleted or tests executed for latest change. Verify SFC component rendering and connection events. Next wallet balance panel extraction. Firmware unchanged.
+
+## Phase 3 — wallet balance component
+
+Owner reports previous device component working without issues. `96efdc1` extracts WalletBalance.vue with props and events; parent retains network/RPC changes and review invalidation. No files deleted, dependencies added or tests executed for latest commit. Verify network switching, RPC editing, address retrieval and balance refresh. Firmware unchanged. Next contacts and transaction panels.
