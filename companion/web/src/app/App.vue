@@ -1,4 +1,8 @@
 <script>
+import HoneypotPanel from '../features/ethereum/HoneypotPanel.vue';
+import GuardianPanel from '../features/ethereum/GuardianPanel.vue';
+import SwapPanel from '../features/ethereum/SwapPanel.vue';
+import ContractsPanel from '../features/ethereum/ContractsPanel.vue';
 import TransactionPanel from '../features/ethereum/TransactionPanel.vue';
 import ContactsPanel from '../features/contacts/ContactsPanel.vue';
 import WalletBalance from '../features/ethereum/WalletBalance.vue';
@@ -20,7 +24,7 @@ import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {
-  components: { DeviceConnection, WalletBalance, ContactsPanel, TransactionPanel },
+  components: { DeviceConnection, WalletBalance, ContactsPanel, TransactionPanel, ContractsPanel, SwapPanel, GuardianPanel, HoneypotPanel },
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -342,76 +346,12 @@ function wireCrc32(hex) {
       <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBabConn</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
       <DeviceConnection :connected="connected" :app-active="appActive" :browser-supported="browserSupported" :connection-error="connectionError" :protocol-version="protocolVersion" @connect="connect" @disconnect="disconnect" />
       <WalletBalance :networks="networks" :network="network" :rpc="rpc" :connected="connected" :app-active="appActive" :address="address" :balance="balance" :balance-busy="balanceBusy" :wallet-error="walletError" @network-change="network = $event; changeNetwork()" @rpc-change="rpc = $event; invalidateBalance(); clearReview()" @reset-rpc="resetRpc" @read-address="readAddress" @refresh-balance="refreshBalance" />
-      <section class="panel">
-        <p class="eyebrow">CONTRACT ADDRESS BOOK</p><h2>Contracts and token balances</h2>
-        <p class="muted">Identity sources are not safety guarantees. Token signing requires the updated firmware. Use testnet funds only.</p>
-        <div v-for="item in registryEntries()" :key="item.address">
-          <strong>{{item.name}} · {{item.symbol}}</strong> <span>{{item.source}}</span>
-          <p style="overflow-wrap:anywhere">{{item.address}}</p>
-          <button @click="inspectToken(item.address)" :disabled="!address||contractBusy">Read token balance</button>
-          <button v-if="item.source==='user'" class="secondary" @click="deleteContract(item)">Remove</button>
-        </div>
-        <form @submit.prevent="inspectToken()"><input v-model="contractAddress" @input="invalidateContract" placeholder="Custom token contract 0x..." required><button :disabled="!address||contractBusy">Discover token</button></form>
-        <p v-if="contractError" role="alert">{{contractError}}</p>
-        <div v-if="contractResult">
-          <strong>{{contractResult.known?.name || contractResult.metadata.name}}</strong>
-          <p>{{contractResult.displayBalance}} {{contractResult.known?.symbol || contractResult.metadata.symbol}}</p>
-          <p>Identity: {{contractResult.known?.source || 'Unverified on-chain metadata'}}</p>
-          <p v-if="contractResult.metadataMismatch" role="alert">Warning: reported decimals differ from saved registry.</p>
-          <p style="overflow-wrap:anywhere">{{contractResult.metadata.address}}</p>
-          <button v-if="!contractResult.known" @click="saveDiscovered">Save custom contract</button>
-        </div>
-      </section>
-      <section class="panel" v-if="network==='sepolia'">
-        <p class="eyebrow">UNISWAP V3 · SEPOLIA</p><h2>Swap USDC to WETH</h2>
-        <label>USDC amount <input v-model="swapAmount" inputmode="decimal" :disabled="busy||swapBusy"></label>
-        <label>Slippage (basis points) <input v-model.number="swapBps" type="number" min="0" max="500" :disabled="busy||swapBusy"></label>
-        <button @click="refreshSwap" :disabled="!address||busy||swapBusy">Refresh quote and allowance</button>
-        <p v-if="swapError" role="alert">{{swapError}}</p>
-        <div v-if="swapQuote">
-          <p>Expected: {{formatUnits(swapQuote.quotes[0].amountOut,18)}} WETH</p>
-          <p>Minimum: {{formatUnits(swapQuote.quotes[0].minimumOut,18)}} WETH</p>
-          <p>Pool fee: {{swapQuote.quotes[0].fee/10000}}% · Allowance: {{formatUnits(swapAllowance,6)}} USDC</p>
-          <button @click="stageSwap('exact')" :disabled="busy||!connected||!appActive">Review exact approval</button>
-          <button @click="stageSwap('unlimited')" :disabled="busy||!connected||!appActive">Review unlimited approval</button>
-          <button class="secondary" @click="stageSwap('revoke')" :disabled="busy||!connected||!appActive||swapAllowance===0n">Revoke router allowance</button>
-          <button @click="stageSwap('swap')" :disabled="busy||!connected||!appActive||swapAllowance<swapQuote.amountIn">Review swap</button>
-          <p>Continue in the transaction review below. Refresh quote after approval confirmation. Quotes expire after 60 seconds.</p>
-        </div>
-      </section>
+      <ContractsPanel :registry-entries="registryEntries()" :address="address" :contract-busy="contractBusy" :contract-address="contractAddress" @update:contract-address="contractAddress = $event; invalidateContract()" :contract-error="contractError" :contract-result="contractResult" @inspect-token="inspectToken" @delete-contract="deleteContract" @save-discovered="saveDiscovered" />
+      <SwapPanel :network="network" :swap-amount="swapAmount" @update:swap-amount="swapAmount = $event" :swap-bps="swapBps" @update:swap-bps="swapBps = $event" :busy="busy" :swap-busy="swapBusy" :address="address" :swap-error="swapError" :swap-quote="swapQuote" :swap-allowance="swapAllowance" :connected="connected" :app-active="appActive" @refresh-swap="refreshSwap" @stage-swap="stageSwap" />
       <ContactsPanel :contacts="contacts" :chain-id="networks[network].chainId" v-model:contact-name="contactName" v-model:contact-address="contactAddress" @add-contact="addContact" @use-recipient="recipient = $event; clearReview()" @remove-contact="removeContact" />
       <TransactionPanel :recipient="recipient" :asset="asset" :operation="operation" :amount="amount" :nonce-override="nonceOverride" :busy="busy" :registry-entries="registryEntries()" :contact-error="contactError" :draft="draft" :speech-status="speechStatus" :review-step="reviewStep" :tx-state="txState" :tx-message="txMessage" :connected="connected" :address="address" :tx-nonce="txNonce" :tx-hash="txHash" @change-field="changeTransactionField" @prepareReview="prepareReview" @replayReview="replayReview" @readRecipientOut="readRecipientOut" @confirmReview="confirmReview" @clearReview="clearReview" @requestSigning="requestSigning" @broadcast="broadcast" />
-      <section class="panel">
-        <p class="eyebrow">TRANSACTION GUARDIAN · EDUCATIONAL FIXTURES</p>
-        <h2>Clear signing versus blind signing</h2>
-        <p class="muted">Read-only examples. No deployment, signing, simulation or broadcast. Host interpretation is not hardware verification.</p>
-        <label>Scenario <select v-model.number="guardianSelected"><option v-for="(item,i) in guardianCases" :key="i" :value="i">{{item.title}}</option></select></label>
-        <div v-if="guardianCases[guardianSelected]" style="overflow-wrap:anywhere">
-          <h3>{{guardianCases[guardianSelected].report.kind}}</h3>
-          <p>Contract: {{guardianCases[guardianSelected].report.target}}</p>
-          <p>Chain ID: {{guardianCases[guardianSelected].report.chainId}}</p>
-          <p>Registry identity: {{guardianCases[guardianSelected].report.token || 'Not established'}}</p>
-          <p v-if="guardianCases[guardianSelected].report.recipient">Recipient / spender: {{guardianCases[guardianSelected].report.recipient}}</p>
-          <p v-if="guardianCases[guardianSelected].report.amount !== undefined">Raw amount: {{String(guardianCases[guardianSelected].report.amount)}}</p>
-          <ul><li v-for="warning in guardianCases[guardianSelected].report.warnings" :key="warning">{{warning}}</li></ul>
-          <p class="muted">Contract behaviour has not been verified.</p>
-        </div>
-      </section>
-      <section class="panel">
-        <p class="eyebrow">LIVE SEPOLIA EXECUTION · EDUCATIONAL FIXTURE</p>
-        <h2>Honeypot simulation</h2>
-        <p>Read-only calls to a demonstration contract. No actual trades, custody or liquidity.</p>
-        <p style="overflow-wrap:anywhere">{{HONEYPOT_FIXTURE}}</p>
-        <button @click="runHoneyProbe" :disabled="honeyBusy">{{honeyBusy?'Running probes…':'Run buy and sell probes'}}</button>
-        <p v-if="honeyError" role="alert">{{honeyError}}</p>
-        <div v-if="honeyResult">
-          <p>Block: {{String(honeyResult.blockNumber)}}</p>
-          <p>Buy: {{honeyResult.buy.status}}</p>
-          <p>Sell: {{honeyResult.sell.status}} {{honeyResult.sell.reason || ''}}</p>
-          <strong role="status">{{honeyResult.restricted?'Warning: demonstrated selling restriction':'Inconclusive: expected restriction not established'}}</strong>
-          <p class="muted">This tests fixture execution, not arbitrary DEX honeypot detection.</p>
-        </div>
-      </section>
+      <GuardianPanel :guardian-selected="guardianSelected" @update:guardian-selected="guardianSelected = $event" :guardian-cases="guardianCases"  />
+      <HoneypotPanel :HONEYPOT_FIXTURE="HONEYPOT_FIXTURE" :honey-busy="honeyBusy" :honey-error="honeyError" :honey-result="honeyResult" @run-honey-probe="runHoneyProbe" />
       <section v-if="debugEnabled" class="panel"><h2>Vue transaction debug</h2><p>Development only. Public transaction fields; no wallet secrets.</p><button class="secondary" @click="clearDebug">Clear debug log</button><pre>{{debugLog}}</pre></section>
       <footer>Transaction speech is played locally by your browser.</footer>
     </main>
