@@ -1,3 +1,11 @@
+## Welcome artwork update — 2026-12-12
+
+The Ethereum launcher welcome screen uses packed monochrome elephant, seated elephant, tree, fruit and handwritten title assets. Left/right mirror and move eight pixels within x=0..70; Up uses a fixed-point bitmap tilt (not independently articulated head movement); Down selects the seated sprite. Idle wandering is disabled. Existing Select fruit interaction and UL+UR application launch gesture are retained. Display driver and refresh policy are unchanged.
+
+Artwork source data: `artwork/welcome-sprites.json`; regenerate with `python3 artwork/export_sprites.py`. Host regression command: `python3 -m unittest discover -s artwork -v`. Independent source regeneration matched the five committed arrays; Python tests, target build and physical acceptance remain unverified. Full-resolution generated illustration masters are not yet archived in the repository. Verify visual fidelity, pose orientation, clipping, fruit overlap, refresh budget and app launch on hardware. Do not treat these commits as a qualified flash candidate; follow existing build, ABI, UF2 and rollback checks.
+
+Implementation through 1a6b39b. Owner will perform testing later.
+
 
 ## Phase 1 — residual audio and dependency checkpoint
 
