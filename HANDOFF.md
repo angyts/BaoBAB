@@ -1,4 +1,10 @@
 
+## Phase 3 — speech extraction completion
+
+Owner reports previous audio/protocol batch working without issues. `450d841` centralizes recipient readout and speech cancellation in features/audio/speech.js, preserving local voice selection and readout rate; adds visual fallback on readout failure. No files deleted or tests executed for latest commit. Firmware unchanged. Next extract feature UI components and review CSP/dependencies.
+
+---
+
 ## Phase 3 — speech and protocol cleanup
 
 Owner reports previous serial extraction working without issues. `ca66acd` moves review speech into features/audio/speech.js and removes obsolete birdsong parsing/result formatting, replacing obsolete tests with rejection coverage. Recipient readout remains in App.vue. No files deleted, dependencies added or tests executed for latest change. Firmware unchanged. Next extract remaining speech and UI components, CSP and vulnerability review.
