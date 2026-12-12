@@ -1,5 +1,5 @@
 <script>
-import { speakReview } from '../features/audio/speech.js';
+import { speakReview, speakRecipient, cancelSpeech } from '../features/audio/speech.js';
 import { createSerialTransport } from '../features/device/serial.js';
 import { ref, onBeforeUnmount } from 'vue';
 import { parseCompanionLine } from '../features/device/protocol.js';
@@ -130,7 +130,7 @@ export default {
         if(epoch===txEpoch){debug('receipt',receipt.status);txState.value='complete';txMessage.value=receipt.status==='success'?'Confirmed on chain':'Transaction reverted';}
       } catch(e) {if(epoch===txEpoch){debug('broadcast.error',String(e.shortMessage||e.message).replace(/https?:\/\/\S+/g,'[RPC URL]'));txState.value='uncertain';txMessage.value='Submission or confirmation unavailable. Retry checks the same transaction hash and uses the same signed bytes; do not create a replacement transfer blindly.';}}
     }
-    function clearReview() { resetTransfer(); busy.value=false; draft.value=null; reviewStep.value=0; speechStatus.value=''; globalThis.speechSynthesis?.cancel(); }
+    function clearReview() { resetTransfer(); busy.value=false; draft.value=null; reviewStep.value=0; speechStatus.value=''; cancelSpeech(); }
     function saveContacts(next) {
       localStorage.setItem(contactKey,JSON.stringify(next)); contacts.value=next; clearReview();
     }
@@ -204,13 +204,9 @@ export default {
     }
     function readRecipientOut() {
       if (!draft.value) return;
-      const synth=globalThis.speechSynthesis;
-      const voice=synth?.getVoices().find(v=>v.localService && /^en(?:-|$)/i.test(v.lang));
-      if (!voice) {speechStatus.value='Local voice unavailable';return;}
-      const chars=draft.value.address.slice(2).toLowerCase().match(/.{1,4}/g);
-      synth.cancel();
-      const utterance=new SpeechSynthesisUtterance('Recipient address. Zero X. '+chars.map(g=>g.split('').join(' ')).join('. '));
-      utterance.voice=voice; utterance.rate=0.8; synth.speak(utterance);
+      try {
+        if (!speakRecipient(draft.value.address)) speechStatus.value='Local voice unavailable';
+      } catch { speechStatus.value='Speech unavailable; read the address on screen'; }
     }
     function confirmReview() {
       if (!draft.value) return;
