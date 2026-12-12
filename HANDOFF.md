@@ -1,3 +1,10 @@
+
+## Phase 1 — interactive firmware checkpoint
+
+Commits `d6bc80c`, `d99ef99`, `3151240`: remove remaining retired storage flag reference; enable haptic feedback and interactive wallet/launcher/signing compilation independently of debug-tools. Diagnostic IPC handlers remain feature-gated. Info logging retained because signed transaction delivery currently depends on it. Normal console overlay and default build switch remain pending. Source only; no compilation or physical tests executed. Do not flash this intermediate checkpoint.
+
+---
+
 ## 2026-12-12 SGT — Post-audit remediation execution
 
 First Phase 1 source change committed: `88abaf2b6c5ab32721d711ae906cf3b7b0dd4c21` removes `EXPERIMENTAL_SEPOLIA_STORAGE_ENABLED` from `firmware/apps/ethereum/src/wallet_storage.rs`. Storage writes, provisioning, KWP transforms and logical reset are no longer silently disabled by `debug-tools`; existing slot-index bounds, record validation, wrapped-data checksum, KWP round-trip verification, commit readback and reset readback remain. This is the owner-approved experimental testnet storage path, not a production security qualification. No build or tests were run through the GitHub connector.
