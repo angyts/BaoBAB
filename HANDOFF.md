@@ -1,4 +1,10 @@
 
+## Phase 3 — contract and simulation panel extraction
+
+Owner reports previous transaction panel working without issues. `e589d78` extracts ContractsPanel, SwapPanel, GuardianPanel and HoneypotPanel with props/events. Existing domain algorithms retained; numeric input event behavior and component bindings need regression verification. No files deleted, dependencies added or tests executed for latest commit. Firmware unchanged. Next CSP, vulnerability review and final browser regression.
+
+---
+
 ## Phase 3 — transaction panel extraction
 
 Owner reports contacts component working without issues. `f5ebaf4` extracts TransactionPanel.vue with explicit props and events; parent retains transaction state, field-change review invalidation, asset-change operation reset and signing/broadcast policy. No files deleted, dependencies added or tests executed for latest change. Verify all field edits, review steps, speech, signing and broadcast. Firmware unchanged. Next contract/simulation panels and CSP/dependency review.
