@@ -151,3 +151,7 @@ Owner reported 20/20 host tests passed, then target syntax failure in reset arra
 ## Phase 2 — physical input extraction
 
 `442dfbc` atomically extracts RecoveryInput as PhysicalInput in physical_input.rs, updates main and wallet UI consumers, and passes keyboard movement policy as a callback. Scanner, timing and queue algorithms retained. Transitional crate-visible fields remain; next encapsulate sample/event access and remove keyboard-specific consumption from input owner where practical. No files deleted, compilation or physical tests executed. Target regression required before flashing.
+
+## Phase 2 — input encapsulation
+
+`b47ca3a` makes scanner fields private and exposes stopped(), pop_event(), raw_sample(), last_event_ms() accessors. Wallet consumers no longer directly access synchronization primitives. Queue lock failure in transaction review now rejects rather than panics. Existing timing and gesture checks retained. No tests executed or files deleted. Target compilation and physical regression pending; remaining keyboard policy separation, control hints and launcher extraction.
