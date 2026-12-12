@@ -239,3 +239,7 @@ Owner confirms corrected shared workspace tests pass. `9a6392d` removes unused G
 ## Phase 5 — active setup documentation
 
 `89c8f9b` updates root, firmware and BaoBabConn README files to current architecture, removes obsolete audio instructions, clarifies Sepolia-tested multi-chain signing, adds npm preview script. Owner reports previous cleanup working; exact test output not supplied. No files deleted or tests executed in this batch. Historical docs and hardware experiment archival remain pending.
+
+## Phase 5 — diagnostic archival
+
+Archived GPIO SPI and BIO round-trip diagnostic modules in angyts/baobab-hardware-tests commit `31cea1b8b2f9cb12b6006b39d0dce4282437ee95`; verified exact source text before removing two files in BaoBAB `c9854309e2591b979bbb059a1616f95468c7c396`. Archive is historical source, not standalone buildable firmware. Active drivers untouched. Owner reports previous documentation batch working. No tests executed for latest deletion; target regression pending. Next consolidate obsolete companion protocol and historical design docs.
