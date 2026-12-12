@@ -72,3 +72,27 @@ Per-app Keystore and IPC authorization, hardware root of trust, authenticated bo
 - [Client](../../companion/web/src.js), [transfer](../../companion/web/transfer.js), [registry](../../companion/web/contract-registry.js), [honeypot](../../companion/web/honeypot.js), [exporter](../../artwork/export_sprites.py).
 
 Next action: Phase 1, inspect current source and build gates, implement in bounded steps. This document records decisions, not completed remediation.
+
+
+## AUD-012I — Remote branch retirement and repository hygiene
+
+Owner decision: retain only main; retire all obsolete remote branches. Branch deletion deferred because connected GitHub tooling does not support deleting refs. No branches deleted. Inventory at audit time (14 non-main branches):
+
+- audio/max98357a-rev16-conformance
+- bio-i2s-streaming-candidate-2026-12-02
+- docs/xous-upgrade-wallet-storage-spec
+- feat/trusted-display-mvp
+- feat/xous-upgrade-app-keys
+- feature/device-developer-signing
+- fix/usb-cdc-regression
+- perf/bio-epaper-spi
+- refactor/component-drivers
+- refactor/repository-layout
+- research/silicon-diagnostics-2026-12
+- verify/epaper-host-tests-2026-11-29
+- wallet-storage-spec-migration
+- work/bio-audio-sim-first
+
+Before retirement, refresh inventory, compare branch tips against main, identify unique commits and preserve valuable research or rollback references as appropriate. Owner can delete remote refs using git push origin --delete <branch>; never delete main. Branch retirement does not clean the main tree.
+
+Owner also explicitly requests a thorough repository cleanup, beyond build script consolidation. Inventory the entire tracked tree, classify active product code, canonical drivers, build inputs, tests, documentation and obsolete experiments. Trace Cargo modules/features, scripts, CI, imports and documentation references before deleting. Remove dead code, duplicate drivers, obsolete Welcome/diagnostic applications where unused, superseded overlays, native audio remnants, stale generated artifacts and redundant development notes where safe. Preserve original artwork, licence notices, required lockfiles, qualified drivers, rollback evidence and useful research (move standalone experiments to baobab-hardware-tests where appropriate). Do not delete generated sprite source if required by the build. Update references and verify normal/debug builds and tests after cleanup. No blanket deletion based on filenames; report actual removals and remaining dependencies. This is an explicit Phase 5 deliverable, with obvious dead code removable in earlier phases.
