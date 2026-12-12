@@ -1,4 +1,10 @@
 
+## Feedback cleanup checkpoint
+
+`74a0205` removes inert reset speech/vibration calls without changing three-stage approval or final risk haptics. `982d4ca` deletes unused native speech and feedback stubs and misleading playback logs; preserves nonblocking haptic mailbox. No files deleted, no new tests executed. Browser audio untouched. Native audio inventory and build consolidation remain pending.
+
+---
+
 ## Normal firmware UAT — 12 December
 Owner reports normal firmware working after build and physical UAT request. Individual case transcripts not supplied; record as aggregate owner-reported pass, not independently verified per-case evidence. Preserve working candidate before further changes. Next: native audio and build cleanup.
 
