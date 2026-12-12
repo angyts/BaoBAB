@@ -1,3 +1,9 @@
+
+## Hackathon submission freeze — 12 December 2026
+
+Owner reports proceeding with submission. Freeze feature development; only release-blocking fixes with explicit owner approval. Source checkpoint before this documentation-only commit: 20d26490f9d26e014c4a08084122a0349ad10932. Prior owner-reported working firmware and companion checkpoints are recorded below/in the audit history. Final build hashes, detailed final UAT and npm audit output have not been supplied in this conversation; do not claim final qualification. Artwork completed separately by owner direction. Outstanding: engineering-profile regression, remaining resource/documentation review, obsolete remote branch cleanup, dependency vulnerability review and production security requirements. Preserve known-good firmware and use disposable testnet assets only. Submission acceptance is not yet confirmed.
+
+---
 # BaoBAB code audit — 12 December 2026 (SGT)
 
 Status: initial source walkthrough and owner decisions; remediation not started. Experimental testnet prototype only, no real funds. This is not an exhaustive security audit or certification. Prior physical observations are owner-reported or historical evidence, not new tests. No source changes or builds performed during walkthrough.

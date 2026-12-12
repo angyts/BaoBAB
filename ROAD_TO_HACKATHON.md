@@ -1,3 +1,9 @@
+
+## Hackathon submission freeze — 12 December 2026
+
+Owner reports proceeding with submission. Freeze feature development; only release-blocking fixes with explicit owner approval. Source checkpoint before this documentation-only commit: 20d26490f9d26e014c4a08084122a0349ad10932. Prior owner-reported working firmware and companion checkpoints are recorded below/in the audit history. Final build hashes, detailed final UAT and npm audit output have not been supplied in this conversation; do not claim final qualification. Artwork completed separately by owner direction. Outstanding: engineering-profile regression, remaining resource/documentation review, obsolete remote branch cleanup, dependency vulnerability review and production security requirements. Preserve known-good firmware and use disposable testnet assets only. Submission acceptance is not yet confirmed.
+
+---
 # Release candidate checklist — 12 December 2026
 
 Current execution checklist; historical checkpoints below are evidence, not current instructions. Submission deadline December 15, 9pm ET.

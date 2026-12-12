@@ -1,4 +1,10 @@
 
+## Hackathon submission freeze — 12 December 2026
+
+Owner reports proceeding with submission. Freeze feature development; only release-blocking fixes with explicit owner approval. Source checkpoint before this documentation-only commit: 20d26490f9d26e014c4a08084122a0349ad10932. Prior owner-reported working firmware and companion checkpoints are recorded below/in the audit history. Final build hashes, detailed final UAT and npm audit output have not been supplied in this conversation; do not claim final qualification. Artwork completed separately by owner direction. Outstanding: engineering-profile regression, remaining resource/documentation review, obsolete remote branch cleanup, dependency vulnerability review and production security requirements. Preserve known-good firmware and use disposable testnet assets only. Submission acceptance is not yet confirmed.
+
+---
+
 ## Phase 5 — obsolete firmware retirement
 
 `42510c0` removes 31 files: Welcome and Welcome-device packages, standalone system-device service, historical console overlay and old Welcome CI. Root workspace/lock remove Welcome; new firmware host-test workflow covers retained core/API and Ethereum. Shared core and API retained, current signer and artwork untouched. Previous source/tests recoverable from parent `743559ef346fe6629b7128b68b4ab4e5bea998fe`; useful legacy tests have not yet been ported or archived separately. No tests executed by assistant; target CI replacement and historical documentation references pending. Next inspect remaining drivers/scripts and preserve useful research before further deletion.
