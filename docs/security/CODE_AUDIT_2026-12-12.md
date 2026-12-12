@@ -251,3 +251,7 @@ Archived GPIO SPI and BIO round-trip diagnostic modules in angyts/baobab-hardwar
 ## Phase 5 — historical Welcome documentation
 
 `b905304` relocates eight retired Welcome/audio design and UAT records into docs/archive/welcome using original blob IDs; archive index warns that historical relative links and commands may be stale. No evidence deleted. Owner confirms previous batch working. No runtime changes or tests executed. Active documentation links still need review; next inspect resource claims and final release checklist.
+
+## Phase 5 — hardware documentation consolidation
+
+`f1ce988` separates active BOM and wiring from historical audio/HAT proposals; original records archived under docs/archive/hardware. Updates driver README. Retired audio pins may remain physically wired and must not be reclaimed blindly. Display pin lease is a pure policy model with useful tests, not an audio resource claim; retained. No runtime changes, files deleted or tests executed. Actual remaining resource claims and documentation links still require review. Owner reports previous archive batch working.
