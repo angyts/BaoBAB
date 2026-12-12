@@ -1,27 +1,27 @@
 //! Ethereum IPC and hardware diagnostics. No signing yet.
 // Conditional compilation: only include this entry point on Xous, like C #ifdef.
 // The other main below is for host builds. The ! return type means never returns.
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/buttons/matrix.rs"]
 mod button_matrix;
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/display/gpio_spi.rs"]
 mod gpio_spi;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/display/bio_spi.rs"]
 mod bio_spi;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/buttons/bio_matrix.rs"]
 mod bio_matrix;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 mod screen;
 #[cfg(target_os = "xous")]
 mod entropy;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/motion/mpu6050.rs"]
 mod motion_driver;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 #[path = "../../../drivers/haptic/drv2605l.rs"]
 mod haptic_driver;
 #[cfg(feature = "debug-tools")]
@@ -30,7 +30,7 @@ mod wallet_crypto;
 mod transaction;
 mod wallet_storage;
 mod reset_feedback;
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 mod wallet_ui;
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod storage_test;
@@ -43,10 +43,8 @@ fn main() -> ! {
     // logging at compile time. Owner requested debug-only ping and logging;
     // see ROAD_TO_HACKATHON.md for coordinated client/server build changes.
     // Never gate security checks on debug settings.
-    #[cfg(feature = "debug-tools")]
+    // Signed transaction delivery currently uses the Info log transport.
     log::set_max_level(log::LevelFilter::Info);
-    #[cfg(not(feature = "debug-tools"))]
-    log::set_max_level(log::LevelFilter::Warn);
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] started PID {}", xous::process::id());
     // Register a named IPC endpoint; the console discovers it through Xous Names.
@@ -54,24 +52,15 @@ fn main() -> ! {
     let sid = names.register_name("_BaoBAB Ethereum_", None).expect("Register Ethereum");
     #[cfg(feature = "debug-tools")]
     log::info!("[BAOBAB-ETHEREUM] IPC ready");
-    #[cfg(feature = "debug-tools")]
     let mut matrix = None;
-    #[cfg(feature = "debug-tools")]
     let timer = ticktimer::Ticktimer::new().expect("Ticktimer unavailable");
-    #[cfg(feature = "debug-tools")]
     let mut display = None;
-    #[cfg(feature = "debug-tools")]
     let mut display_attempted = false;
-    #[cfg(feature = "debug-tools")]
     let mut trng_cid = None;
-    #[cfg(feature = "debug-tools")]
     let mut tx_wire = [0u8; transaction::SWAP_WIRE_LEN];
     let mut tx_len=0usize;
-    #[cfg(feature = "debug-tools")]
     let mut tx_offset = 0usize;
-    #[cfg(feature = "debug-tools")]
     let mut foreground = Foreground::Welcome;
-    #[cfg(feature = "debug-tools")]
     let mut visible_since = {
         matrix = Some(wallet_ui::RecoveryInput::new());
         display_attempted = true;
@@ -79,56 +68,33 @@ fn main() -> ! {
         let _ = screen::launcher_page(&mut display, false);
         timer.elapsed_ms()
     };
-    #[cfg(feature = "debug-tools")]
     let mut neutral = false;
-    #[cfg(feature = "debug-tools")]
     let mut chord_since = None::<u64>;
-    #[cfg(feature = "debug-tools")]
     let mut selected = 0usize;
-    #[cfg(feature = "debug-tools")]
     let mut receiving = false;
-    #[cfg(feature = "debug-tools")]
     let mut wallet_submenu = None::<(bool, usize)>;
-    #[cfg(feature = "debug-tools")]
     let mut elephant_x = 16i32;
-    #[cfg(feature = "debug-tools")]
     let mut fruit = true;
-    #[cfg(feature = "debug-tools")]
     let mut animation = WelcomeAnimation::new(elephant_x);
 
-    #[cfg(feature = "debug-tools")]
     let mut last_activity = timer.elapsed_ms();
-    #[cfg(feature = "debug-tools")]
     let mut sleeping = false;
-    #[cfg(feature = "debug-tools")]
     let mut motion_job = None::<std::thread::JoinHandle<Option<[i16; 3]>>>;
-    #[cfg(feature = "debug-tools")]
     let mut pickup = PickupDetector::new();
-    #[cfg(feature = "debug-tools")]
     let mut next_motion = 0u64;
-    #[cfg(feature = "debug-tools")]
     let mut motion_failed = false;
-    #[cfg(feature = "debug-tools")]
     let mut idle_seconds = 180u64;
-    #[cfg(feature = "debug-tools")]
     let mut settings_open = false;
-    #[cfg(feature = "debug-tools")]
     let mut motion_reported = false;
-    #[cfg(feature = "debug-tools")]
     let mut idle_report = 0u64;
-    #[cfg(feature = "debug-tools")]
     let mut previous_raw = None;
-    #[cfg(feature = "debug-tools")]
     let mut haptic_probed = false;
-    #[cfg(feature = "debug-tools")]
     let mut haptic_job = None::<std::thread::JoinHandle<bool>>;
-    #[cfg(feature = "debug-tools")]
     let mut haptic_enabled = true;
 
     loop {
         // Poll IPC in the interactive build so the same owner can service
         // physical navigation between requests. Wallet review remains synchronous.
-        #[cfg(feature = "debug-tools")]
         let msg = match xous::try_receive_message(sid).expect("Ethereum IPC receive") {
             Some(msg) => msg,
             None => {
@@ -426,8 +392,6 @@ fn main() -> ! {
                 continue;
             }
         };
-        #[cfg(not(feature = "debug-tools"))]
-        let msg = xous::receive_message(sid).expect("Ethereum IPC receive");
         // IPC is inter-process communication: the kernel delivers an envelope
         // with a sender token and message body. Scalar messages carry an opcode
         // and four machine-word arguments (32 bits each on this target).
@@ -435,7 +399,6 @@ fn main() -> ! {
         // A blocking caller waits for a reply; nonblocking scalar callers do not.
         // Only blocking scalar requests are allowed; never reply to a nonblocking message.
         if let xous::Message::BlockingScalar(scalar) = &msg.body {
-            #[cfg(feature = "debug-tools")]
             if scalar.id != 21 && scalar.id != 0 {
                 if sleeping || motion_job.is_some() || haptic_job.is_some() {
                     let _ = xous::return_scalar(msg.sender, 63);
@@ -499,7 +462,6 @@ fn main() -> ! {
                 continue;
             }
             // Sequential 12-byte chunks; begin resets any incomplete request.
-            #[cfg(feature = "debug-tools")]
             if (18..=20).contains(&scalar.id) {
                 if !foreground.signing_allowed() || wallet_submenu.is_some() || settings_open {
                     tx_wire.fill(0); tx_len = 0; tx_offset = 0;
@@ -568,7 +530,6 @@ fn main() -> ! {
                 continue;
             }
             // Public foreground status: USB connectivity does not imply wallet activation.
-            #[cfg(feature = "debug-tools")]
             if scalar.id == 21 && [scalar.arg1, scalar.arg2, scalar.arg3, scalar.arg4] == [0; 4] {
                 let _ = xous::return_scalar(msg.sender, if foreground.signing_allowed() { 81 } else { 80 });
                 continue;
@@ -814,7 +775,7 @@ impl Foreground {
     fn signing_allowed(self) -> bool { self == Self::Wallet }
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Screen>) -> usize {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
@@ -832,7 +793,7 @@ fn receive_wallet(names: &xous_names::XousNames, display: &mut Option<screen::Sc
     result
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mut Option<xous::CID>, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let started = timer.elapsed_ms();
                 log::info!("[WALLET] operation={} begin", op);
@@ -890,7 +851,7 @@ fn wallet_create_or_info(op: usize, names: &xous_names::XousNames, trng_cid: &mu
     result
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn wipe_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
@@ -915,7 +876,7 @@ fn wipe_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput,
     result
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn restore_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInput, timer: &ticktimer::Ticktimer, display: &mut Option<screen::Screen>) -> usize {
                 let result = (|| -> Option<usize> {
                     let mut store = wallet_storage::XousKeystore::connect(names).ok()?;
@@ -951,7 +912,7 @@ fn restore_wallet(names: &xous_names::XousNames, matrix: &wallet_ui::RecoveryInp
     result
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn wallet_submenu_page(display: &mut Option<screen::Screen>, exists: bool, choice: usize) -> bool {
     let labels = match (exists, choice) {
         (false, 0) => ["> Create wallet", "  Restore wallet"],
@@ -1005,7 +966,7 @@ fn pickup_detector_rejects_single_excursion_and_detects_sustained_change() {
     assert!(!d.sample([3100,0,16000]));
 }
 
-#[cfg(all(target_os = "xous", feature = "debug-tools"))]
+#[cfg(target_os = "xous")]
 fn idle_settings_page(display: &mut Option<screen::Screen>, seconds: u64) -> bool {
     let value = format!("Sleep after {} seconds", seconds);
     screen::recovery_page(display, &["Settings / inactivity", &value, "UL/UR change", "SELECT done"])
