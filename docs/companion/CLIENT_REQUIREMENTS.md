@@ -1,5 +1,9 @@
-# Mac client
+# BaoBabConn client requirements
 
-Planned Python modules: Ethereum transaction preparation, Anvil simulation, ABI/clear signing, deterministic risk rules, voice generation and USB transport.
+The implemented companion is a static JavaScript Vue/Vite application using viem and Web Serial. No Python daemon or backend is required.
 
-No executable client has been committed yet. The first implementation milestone is a reproducible Anvil simulation and risk report with test fixtures.
+Features: device connection, public wallet address and balance, contacts, transaction preparation and review, local speech, supported ERC-20 approvals and transfers, Sepolia swaps, educational simulation fixtures, signed-transaction verification and broadcast.
+
+The browser is untrusted. Physical device review and approval are mandatory. Custom RPC endpoints are supported; simulation is advisory. Use disposable testnet keys only.
+
+Future work: external simulation APIs, AI-assisted contract analysis and broader contract support. See [setup](../../companion/web/README.md) and [security](../SECURITY.md).

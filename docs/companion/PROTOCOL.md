@@ -1,51 +1,18 @@
-# BaoBaB browser companion serial protocol
+# BaoBabConn serial protocol
 
-Version 1 is line-oriented UTF-8 over the existing USB CDC console at 1,000,000 baud. Device event lines may contain logger prefixes; the companion finds the protocol marker within each line. The browser must be the only serial-console owner during companion use; close `tio` first.
+Normal firmware accepts only:
 
-## Device-to-browser audio request
+- `?`
+- `version`
+- `eth app status`
+- `eth wallet status`
+- `eth wallet address`
+- `eth sign <hex>:<crc32>`
 
-Welcome emits:
+USB CDC uses 1,000,000 baud; commands terminate with carriage return. Signing uploads use eight-byte chunks separated by 40 ms in BaoBabConn. The console accepts 92, 128, 144 or 188 decoded bytes and an eight-digit hexadecimal CRC32. CRC32 detects accidental corruption, not authentication.
 
-```
-BAOBAB/1 EVENT AUDIO_PLAY <numeric-request-id> birdsong
-```
+Application status responses are `BAOBAB/1 APP INACTIVE` and `BAOBAB/1 APP ETHEREUM`. Signing returns `BAOBAB/1 TX_OK` or `BAOBAB/1 TX_FAILED`; the signed transaction is delivered through the `BAOBAB/1 TX_SIGNED` log marker. The browser independently verifies the signed transaction before broadcast.
 
-The browser plays a short original synthesized bird-call sequence using Web Audio and asks the user whether it was audible. No PCM is transferred to the device.
+Wallet lifecycle operations are physical-only. The device independently reviews the actual signing payload. Browser data is untrusted. The obsolete birdsong protocol is retired.
 
-## Browser-to-device result
-
-The browser uses the existing custom Xous console overlay command:
-
-```
-app audio-result <numeric-request-id> PASS
-app audio-result <numeric-request-id> FAIL
-app audio-result <numeric-request-id> INCONCLUSIVE
-```
-
-The command forwards the result to the Welcome control service. Request IDs are 1–10 decimal digits. Only the currently outstanding ID is accepted, once. Welcome expires unanswered requests after 30 seconds and emits:
-
-```
-BAOBAB/1 EVENT AUDIO_EXPIRED <numeric-request-id>
-```
-
-The companion then clears the stale confirmation UI. Duplicate, stale, malformed and out-of-range results must not create PASS.
-
-## Starting the test
-
-- On device: Hardware tests -> Audio -> Select.
-- From console: `app test audio`.
-
-The browser must already be connected. If not, the device times out and records INCONCLUSIVE.
-
-## Evidence semantics
-
-This test records `ClientAudio` separately using `HumanConfirmed` evidence. PASS means the user confirmed hearing audio from the computer. It does not qualify the BaoBaB native speaker, amplifier, audio codec or any device-side audio hardware. The existing native `Audio` diagnostic remains UNAVAILABLE until an on-device output path is qualified.
-
-## Security and bounded behaviour
-
-- No arbitrary shell commands are accepted by the firmware audio IPC; only the fixed console subcommand and three enumerated outcomes are supported.
-- The request ID must match the sole pending request.
-- Only one request can be pending.
-- Device timeout is 30 seconds.
-- Audio is generated locally by Web Audio; no microphone or network access is used.
-- Do not send PCM samples for this test.
+Authoritative implementations: [normal console](../../firmware/apps/ethereum/console-normal.rs), [serial transport](../../companion/web/src/features/device/serial.js), [transaction implementation](../../firmware/apps/ethereum/src/transaction.rs).
