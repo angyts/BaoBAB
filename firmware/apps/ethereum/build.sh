@@ -54,7 +54,7 @@ platform_key() {
         rustc -vV
         cargo -V
         rustup show active-toolchain
-        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$APP_DIR/console-normal.rs" "$APP_DIR/build.sh" devkey/dev.key
+        shasum -a 256 "$USB_PATCH" "$APP_DIR/console-ping.py" "$APP_DIR/console-normal.rs" "$APP_DIR/build.sh" Cargo.lock devkey/dev.key
         printf '%s\n' "$DEBUG_TOOLS" "${RUSTFLAGS:-}" "${CARGO_ENCODED_RUSTFLAGS:-}" "${CARGO_TARGET_RISCV32IMAC_UNKNOWN_XOUS_ELF_RUSTFLAGS:-}"
     ) | shasum -a 256 | awk '{print $1}'
 }
@@ -140,6 +140,13 @@ if [[ "$DEBUG_TOOLS" == 1 ]]; then
     grep -F '[BAOBAB-ETHEREUM]' "$STAGE/markers.txt"
 else
     if grep -F '[BAOBAB-ETHEREUM]' "$STAGE/markers.txt"; then exit 1; fi
+    strings "$CONSOLE_ELF" > "$STAGE/console-strings.txt"
+    for forbidden in "eth ping" "eth wallet create" "eth wallet restore" "eth wallet reset" "eth trng test" "eth keyboard test" "eth storage test"; do
+        if grep -F "$forbidden" "$STAGE/console-strings.txt"; then
+            echo "Forbidden normal console command: $forbidden" >&2
+            exit 1
+        fi
+    done
 fi
 grep -F 'dabao-console' "$STAGE/markers.txt" >/dev/null
 cp "$RELEASE/xous.uf2" "$RELEASE/loader.uf2" "$STAGE/"
