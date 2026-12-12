@@ -219,3 +219,7 @@ Owner reports prior contract/swap/simulation panel extraction working without is
 ## Phase 4 — original artwork extraction
 
 Owner reports production browser regression working; npm audit output not supplied, vulnerability review remains pending. Inspected actual 1536x1024 elephant breakdown PNG. `2a2c341` adds Pillow-based artwork-only crop exporter for eleven original part cells, thresholding to transparent black ink. Crop coordinates chosen visually and not executed or verified; generated PNGs and packed sprite integration pending. No firmware changes or files deleted. Next run exporter, inspect crops and compose fixed-coordinate poses.
+
+## Phase 5 — initial repository cleanup
+
+Owner explicitly skipped Phase 4 because artwork already redone. `c9b29ea` removes unused crop exporter introduced in `2a2c341`; artwork and renderer untouched. Inventory confirms Ethereum directly depends on services/system (baobab-system-core); retain it and trace API dependencies. Welcome, welcome-device, system-device and old overlay are removal candidates pending CI/script references and preservation of useful tests/research. No tests executed. Browser audit output still outstanding.
