@@ -155,3 +155,7 @@ Owner reported 20/20 host tests passed, then target syntax failure in reset arra
 ## Phase 2 — input encapsulation
 
 `b47ca3a` makes scanner fields private and exposes stopped(), pop_event(), raw_sample(), last_event_ms() accessors. Wallet consumers no longer directly access synchronization primitives. Queue lock failure in transaction review now rejects rather than panics. Existing timing and gesture checks retained. No tests executed or files deleted. Target compilation and physical regression pending; remaining keyboard policy separation, control hints and launcher extraction.
+
+## Phase 2 — keyboard policy separation
+
+`34754d1` moves keyboard event interpretation and cursor movement into wallet_ui.rs; physical_input.rs exposes generic atomic matching-event drain and event timestamp recording. Existing FIFO boundaries and strict-event filtering retained by source inspection; poisoned queue rejects. No files deleted or tests executed. Next: launcher extraction, remaining control hints and consolidated target regression.
