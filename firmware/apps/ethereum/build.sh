@@ -67,6 +67,7 @@ else
     echo "Platform cache MISS: building matching console, Xous and loader"
 (
     cd "$STOCK_DIR"
+    LOCK_BEFORE="$(shasum -a 256 Cargo.lock)"
     cargo xtask install-toolkit
     if ! cargo xtask dabao dabao-console --no-timestamp; then
         APP_SVD="$STOCK_DIR/target/$TARGET/release/build/SVD_PATH"
@@ -77,6 +78,10 @@ else
         else
             exit 1
         fi
+    fi
+    if [[ "$(shasum -a 256 Cargo.lock)" != "$LOCK_BEFORE" ]]; then
+        echo "Upstream xtask changed Cargo.lock; refusing candidate" >&2
+        exit 1
     fi
 )
     RELEASE="$STOCK_DIR/target/$TARGET/release"
