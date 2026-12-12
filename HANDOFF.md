@@ -449,3 +449,7 @@ Build integration update: main now applies the guarded USB baseline in both Welc
 
 ## Closure — 2026-12-09
 Owner confirmed Ethereum build at BaoBAB 0479776 completed, USB workaround verified, application RRAM boundary passed (368 KiB remaining), and all three hashes checked. Kernel SHA256 bbc23d670feb021f870a84ece6383be9bc47365fe85f0272942792f127902999 and loader SHA256 b3ee8e70c35b22b863246755b3ff54c920848de6ed31c3f3c827fd4e7c802566 match the physically tested workaround; apps SHA256 c46314565a976a2b2e471720e73ea4b0013e9acd5fe0f78469886bd5e2d2c9a9 matches the prior Ethereum image. Owner confirmed apps-only flash and operation successful; individual final test logs not supplied. Close local investigation and resume Ethereum development on this mandatory baseline. Welcome build/physical validation, extended USB integrity and upstream permanent fix remain pending. No production qualification claimed.
+
+## Phase 5 — shared display regression
+
+Owner workspace test reported 78 passed, 1 failed in system core. `c7b11cd` corrects stale experimental FC test expectation: unchanged frame performs no I/O at budget; changed frame forces full refresh and resets counter. Production code unchanged. Rerun workspace tests pending; no tests executed by assistant.
