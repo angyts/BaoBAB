@@ -203,3 +203,7 @@ Owner reports previous device component working without issues. `96efdc1` extrac
 ## Phase 3 — contacts component
 
 Owner reports wallet balance component working without issues. `a6282fb` extracts ContactsPanel.vue, separates contacts and transaction panels, retains chain filtering, storage keys and parent review invalidation. No files deleted or tests executed for latest change. Verify contact add/remove/select and network switching. Firmware unchanged. Next transaction and simulation panels, CSP and dependency review.
+
+## Phase 3 — transaction panel extraction
+
+Owner reports contacts component working without issues. `f5ebaf4` extracts TransactionPanel.vue with explicit props and events; parent retains transaction state, field-change review invalidation, asset-change operation reset and signing/broadcast policy. No files deleted, dependencies added or tests executed for latest change. Verify all field edits, review steps, speech, signing and broadcast. Firmware unchanged. Next contract/simulation panels and CSP/dependency review.
