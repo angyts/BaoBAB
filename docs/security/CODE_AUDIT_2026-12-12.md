@@ -247,3 +247,7 @@ Archived GPIO SPI and BIO round-trip diagnostic modules in angyts/baobab-hardwar
 ## Phase 5 — companion documentation consolidation
 
 `bc42706` replaces obsolete birdsong protocol and planned Python client requirements with current restricted console protocol and BaoBabConn requirements. Source checked against normal dispatcher; no runtime changes or tests executed. Owner reports previous archival batch working. Historical design documentation consolidation remains pending.
+
+## Phase 5 — historical Welcome documentation
+
+`b905304` relocates eight retired Welcome/audio design and UAT records into docs/archive/welcome using original blob IDs; archive index warns that historical relative links and commands may be stale. No evidence deleted. Owner confirms previous batch working. No runtime changes or tests executed. Active documentation links still need review; next inspect resource claims and final release checklist.
