@@ -34,6 +34,10 @@ mod reset_feedback;
 mod wallet_ui;
 #[cfg(target_os = "xous")]
 mod physical_input;
+#[cfg(target_os = "xous")]
+mod launcher;
+#[cfg(target_os = "xous")]
+use launcher::{ElephantPose, WelcomeAnimation};
 #[cfg(all(target_os = "xous", feature = "debug-tools"))]
 mod storage_test;
 
@@ -1009,28 +1013,9 @@ fn pickup_detector_rejects_single_excursion_and_detects_sustained_change() {
 #[cfg(target_os = "xous")]
 fn idle_settings_page(display: &mut Option<screen::Screen>, seconds: u64) -> bool {
     let value = format!("Sleep after {} seconds", seconds);
-    screen::recovery_page(display, &["Settings / inactivity", &value, "UL/UR change", "SELECT done"])
+    screen::recovery_page(display, &["Settings / inactivity", &value, "Left/Right change", "SELECT done"])
 }
 
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ElephantPose { Idle, WalkA, WalkB, Jump, Sit, Wave, Sleep }
-struct WelcomeAnimation { x:i32, direction:i32, pose:ElephantPose, frame:u8, next_frame:u64, pose_until:u64, next_roam:u64 }
-impl WelcomeAnimation {
-    const fn new(x:i32)->Self { Self{x,direction:1,pose:ElephantPose::Idle,frame:0,next_frame:0,pose_until:0,next_roam:0} }
-    fn user_activity(&mut self, now:u64) { self.pose=ElephantPose::Idle; self.pose_until=0; self.next_roam=now+7000; }
-    fn walk(&mut self, direction:i32) { self.direction=direction; self.x=(self.x+direction*8).clamp(0,70); self.pose=if self.frame&1==0 {ElephantPose::WalkA} else {ElephantPose::WalkB}; self.frame=self.frame.wrapping_add(1); }
-    fn jump(&mut self) { self.pose=ElephantPose::Jump; self.pose_until=0; }
-    fn sit(&mut self) { self.pose=ElephantPose::Sit; }
-    fn wave(&mut self) { self.pose=ElephantPose::Wave; }
-    fn tick(&mut self, now:u64)->bool {
-        if now < self.next_roam || matches!(self.pose, ElephantPose::Sit | ElephantPose::Sleep) { return false; }
-        self.next_roam = now.saturating_add(12_000);
-        let direction = if self.x >= 70 { -1 } else if self.x <= 0 { 1 } else { self.direction };
-        self.walk(direction);
-        true
-    }
-}
 
 fn wire_crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
