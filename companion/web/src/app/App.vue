@@ -1,4 +1,5 @@
 <script>
+import ContactsPanel from '../features/contacts/ContactsPanel.vue';
 import WalletBalance from '../features/ethereum/WalletBalance.vue';
 import DeviceConnection from '../features/device/DeviceConnection.vue';
 import { speakReview, speakRecipient, cancelSpeech } from '../features/audio/speech.js';
@@ -18,7 +19,7 @@ import { contactKey, contact, review } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
 export default {
-  components: { DeviceConnection, WalletBalance },
+  components: { DeviceConnection, WalletBalance, ContactsPanel },
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -369,14 +370,8 @@ function wireCrc32(hex) {
           <p>Continue in the transaction review below. Refresh quote after approval confirmation. Quotes expire after 60 seconds.</p>
         </div>
       </section>
+      <ContactsPanel :contacts="contacts" :chain-id="networks[network].chainId" v-model:contact-name="contactName" v-model:contact-address="contactAddress" @add-contact="addContact" @use-recipient="recipient = $event; clearReview()" @remove-contact="removeContact" />
       <section class="panel">
-        <p class="eyebrow">LOCAL ADDRESS BOOK</p><h2>Contacts</h2>
-        <p class="muted">Contacts are stored in this browser, separately for each network. Verify addresses independently before saving.</p>
-        <form @submit.prevent="addContact"><input v-model="contactName" placeholder="Name" maxlength="48" required><input v-model="contactAddress" placeholder="0x recipient address" required><button>Save contact</button></form>
-        <div v-for="item in contacts.filter(c=>c.chainId===networks[network].chainId)" :key="item.address" style="margin-top:12px">
-          <strong>{{item.name}}</strong><p style="overflow-wrap:anywhere">{{item.address}}</p>
-          <div class="actions"><button class="secondary" @click="recipient=item.address;clearReview()">Use recipient</button><button class="secondary" @click="removeContact(item)">Remove</button></div>
-        </div>
         <h2>Prepare transfer (experimental)</h2>
         <label>{{operation==='transfer'?'Recipient':'Spender'}} <input v-model="recipient" @input="clearReview" placeholder="0x address"></label>
         <label>Asset <select v-model="asset" @change="operation='transfer';clearReview()" :disabled="busy"><option value="">ETH</option><option v-for="item in registryEntries().filter(c=>c.kind==='erc20')" :key="item.address" :value="item.address">{{item.symbol}} · {{item.source}} · {{item.address}}</option></select></label>
