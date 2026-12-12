@@ -172,7 +172,8 @@ fn main() -> ! {
                                 log::info!("[WELCOME] wake reason={}", if motion { "motion" } else { "button" });
                                 neutral = false;
                                 chord_since = None;
-                                let rendered = screen::launcher_scene(&mut display, false, elephant_x, 30, fruit, "hello again!");
+                                animation.user_activity(now);
+                                let rendered = screen::welcome_frame(&mut display, &animation, fruit, "hello again!");
                                 log::info!("[IDLE] wake scene rendered={}", rendered);
                                 visible_since = timer.elapsed_ms();
                                 input.clear_foreground_input();
@@ -182,7 +183,8 @@ fn main() -> ! {
                         }
                         if now.saturating_sub(last_activity) >= idle_seconds * 1000 && haptic_job.is_none() {
                             log::info!("[IDLE] sleep threshold reached");
-                            let rendered = screen::launcher_scene(&mut display, false, elephant_x, 32, fruit, "zzz...");
+                            animation.pose = ElephantPose::Sleep;
+                            let rendered = screen::welcome_frame(&mut display, &animation, fruit, "zzz...");
                             log::info!("[IDLE] sleep scene rendered={}", rendered);
                             if !rendered { last_activity = now; continue; }
                             if let Some(service) = display.as_mut() {
@@ -204,8 +206,9 @@ fn main() -> ! {
                     if raw == Some(0) { neutral = true; }
                     if foreground == Foreground::Welcome && raw == Some(0) && now.saturating_sub(last_activity) > 1500 && now.saturating_sub(last_activity) < idle_seconds * 1000 / 3 {
                         if animation.tick(now) {
-                            elephant_x = animation.x;
-                            let _ = screen::welcome_frame(&mut display, &animation, fruit, "just wandering...");
+                            if screen::welcome_frame(&mut display, &animation, fruit, "just wandering...") {
+                                elephant_x = animation.x;
+                            }
                         }
                     }
                     if foreground == Foreground::Welcome && neutral && raw == Some(0x60) {
@@ -263,7 +266,8 @@ fn main() -> ! {
                                 Button::Select => { next_fruit = !fruit; if fruit { "nom nom!" } else { "it grew back!" } }
                                 Button::UpperLeft => { animation.wave(); "hello!" }
                                 Button::UpperRight => { animation.wave(); "toot!" }
-                                _ => { animation.wave(); "hey there!" }
+                                Button::LowerLeft => { animation.walk(-1); "stomp stomp!" }
+                                Button::LowerRight => { animation.walk(1); "stomp stomp!" }
                             };
                             if screen::welcome_frame(&mut display, &animation, next_fruit, caption) {
                                 elephant_x = animation.x;
@@ -1003,7 +1007,12 @@ impl WelcomeAnimation {
     fn jump(&mut self) { self.pose=ElephantPose::Jump; self.pose_until=0; }
     fn sit(&mut self) { self.pose=ElephantPose::Sit; }
     fn wave(&mut self) { self.pose=ElephantPose::Wave; }
-    fn tick(&mut self, _now:u64)->bool { false
+    fn tick(&mut self, now:u64)->bool {
+        if now < self.next_roam || matches!(self.pose, ElephantPose::Sit | ElephantPose::Sleep) { return false; }
+        self.next_roam = now.saturating_add(12_000);
+        let direction = if self.x >= 70 { -1 } else if self.x <= 0 { 1 } else { self.direction };
+        self.walk(direction);
+        true
     }
 }
 
