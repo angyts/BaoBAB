@@ -94,7 +94,7 @@ pub fn confirm_reset(matrix: &RecoveryInput, timer: &ticktimer::Ticktimer,
     display: &mut Option<screen::Screen>) -> bool {
     let stages = [
         ["Reset wallet? 1/3", "Delete existing wallet?", "SELECT: yes", "UL: cancel"],
-        ["Check backup 2/3", "Have all 24 words?", "SELECT: yes", "UL: cancel"]),
+        ["Check backup 2/3", "Have all 24 words?", "SELECT: yes", "UL: cancel"],
         ["FINAL WARNING 3/3", "Loss without backup", "Hold UL + UR: erase", "Hold SELECT: cancel"],
     ];
     for (i, lines) in stages.into_iter().enumerate() {
