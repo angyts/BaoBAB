@@ -255,3 +255,7 @@ Archived GPIO SPI and BIO round-trip diagnostic modules in angyts/baobab-hardwar
 ## Phase 5 — hardware documentation consolidation
 
 `f1ce988` separates active BOM and wiring from historical audio/HAT proposals; original records archived under docs/archive/hardware. Updates driver README. Retired audio pins may remain physically wired and must not be reclaimed blindly. Display pin lease is a pure policy model with useful tests, not an audio resource claim; retained. No runtime changes, files deleted or tests executed. Actual remaining resource claims and documentation links still require review. Owner reports previous archive batch working.
+
+## Phase 5 — security documentation consistency
+
+`328a94a` aligns security model with approved multi-chain policy, current two-application-process architecture and outstanding production requirements; removes unsupported disconnect-cancellation guarantee. Archives old resident service proposal. Documentation only; no runtime changes or tests executed. Owner reports previous batch working. Remaining: release checklist, actual resource review, npm audit and branch cleanup.
