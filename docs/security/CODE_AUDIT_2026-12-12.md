@@ -100,3 +100,7 @@ Owner also explicitly requests a thorough repository cleanup, beyond build scrip
 ## Phase 1 — interactive firmware checkpoint
 
 Commits `d6bc80c`, `d99ef99`, `3151240`: remove remaining retired storage flag reference; enable haptic feedback and interactive wallet/launcher/signing compilation independently of debug-tools. Diagnostic IPC handlers remain feature-gated. Info logging retained because signed transaction delivery currently depends on it. Normal console overlay and default build switch remain pending. Source only; no compilation or physical tests executed. Do not flash this intermediate checkpoint.
+
+## Phase 1 — restricted console source checkpoint
+
+`9e25b55` separates public address query from physical wallet UI; `9b894fb` adds console-normal.rs with approved allowlist and existing CRC/chunk protocol. Inspected pinned upstream cmds.rs and ver.rs. New dispatcher is not yet integrated into build; verify upstream integration interface, browser address parsing and target compilation. Legacy patch remains active. No tests or flashing performed. Next: guarded overlay installer, normal defaults, build verification. Do not flash intermediate source.
