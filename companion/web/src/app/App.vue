@@ -1,4 +1,5 @@
-import { createApp, ref, onBeforeUnmount } from 'vue/dist/vue.esm-bundler.js';
+<script>
+import { ref, onBeforeUnmount } from 'vue';
 import { parseCompanionLine, formatAudioResult } from '../features/device/protocol.js';
 import '../assets/style.css';
 import {quotePools,readSwapAllowance,swapCall,V3_SEPOLIA} from '../features/ethereum/uniswap.js';
@@ -12,7 +13,7 @@ import { prepareTransfer, verifySigned, broadcastTransfer } from '../features/et
 import { contactKey, contact, review, speakReview } from '../features/contacts/contacts.js';
 import { networks, parseAddress, getBalance } from '../features/ethereum/ethereum.js';
 
-createApp({
+export default {
   setup() {
     const guardianCases=guardianExamples();
     const guardianSelected=ref(0);
@@ -480,9 +481,24 @@ createApp({
       connect: () => safe(connect), disconnect: () => safe(disconnect),
       submit: () => safe(submit), confirmAudio: heard => safe(() => confirmAudio(heard)), save
     };
-  },
-  template: `
-    <main class="shell">
+  }
+}
+
+
+function wireCrc32(hex) {
+  if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex)) throw new Error('Invalid transaction wire');
+  let crc = 0xffffffff;
+  for (let i=0;i<hex.length;i+=2) {
+    crc ^= parseInt(hex.slice(i,i+2),16);
+    for(let j=0;j<8;j++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  return ((~crc)>>>0).toString(16).padStart(8,'0');
+}
+
+</script>
+
+<template>
+<main class="shell">
       <header><div><p class="eyebrow">BAOCHIP · DEVICE COMPANION</p><h1>BaoBaB Lab</h1><p class="muted">A local browser companion. No desktop service or account required.</p></div><span class="status" :class="{online:connected}">{{connected?'Connected':'Disconnected'}}</span></header>
       <section class="panel connection">
         <div><strong>USB serial</strong><p class="muted">{{browserSupported?'Desktop Chrome or Edge · 1,000,000 baud':'Web Serial is not supported in this browser'}}</p></div>
@@ -619,15 +635,4 @@ createApp({
       <section v-if="debugEnabled" class="panel"><h2>Vue transaction debug</h2><p>Development only. Public transaction fields; no wallet secrets.</p><button class="secondary" @click="clearDebug">Clear debug log</button><pre>{{debugLog}}</pre></section>
       <footer>Audio is played by this computer. It does not test a physical speaker connected to BaoBaB.</footer>
     </main>
-  `
-}).mount('#app');
-
-function wireCrc32(hex) {
-  if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex)) throw new Error('Invalid transaction wire');
-  let crc = 0xffffffff;
-  for (let i=0;i<hex.length;i+=2) {
-    crc ^= parseInt(hex.slice(i,i+2),16);
-    for(let j=0;j<8;j++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
-  }
-  return ((~crc)>>>0).toString(16).padStart(8,'0');
-}
+</template>
