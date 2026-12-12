@@ -118,7 +118,8 @@ assert '"eth app status" => 21' in patch
 expected = source.replace(anchor, patch + anchor).encode()
 previous_crc = source.replace(anchor, patch.replace(sign_patch, legacy_sign_patch, 1) + anchor).encode()
 target = root / path
-if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, previous_foreground, previous_crc, expected):
+normal = Path(__file__).with_name('console-normal.rs').read_bytes()
+if target.read_bytes() not in (original, previous, previous_buttons, previous_screen, previous_menu, previous_monitor, previous_trng, previous_benchmark, previous_crypto, previous_storage, previous_wallet, previous_status, previous_reset_restore, previous_keyboard, previous_receive, previous_sign, previous_token, previous_approval, previous_foreground, previous_crc, expected, normal):
     raise SystemExit("Unexpected console modifications; refusing to overwrite")
 dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True).splitlines()
 if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for line in dirty):
@@ -126,4 +127,4 @@ if any(line not in (" M " + path, " M libs/bao1x-hal/src/usb/driver.rs") for lin
 mode = sys.argv[2] if len(sys.argv) > 2 else "1"
 if mode not in ("0", "1"):
     raise SystemExit("Invalid debug profile")
-target.write_bytes(expected if mode == "1" else original)
+target.write_bytes(expected if mode == "1" else normal)
